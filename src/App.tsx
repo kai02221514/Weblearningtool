@@ -17,9 +17,11 @@ import {
   createInitialRouteRuntimeState,
   pickRouteDiagnosisAnswers,
   recordQuizAttempt,
+  recordSubmissionNestingCheck,
   startRouteNode,
 } from './features/route/routeRuntime'
 import { canStartSubmissionNode, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
+import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
 import { Alert, AlertDescription } from './components/ui/alert'
@@ -56,7 +58,6 @@ interface Progress {
   totalNodes: number
   currentStreak: number
   totalHours: number
-  quizScores: number[]
   currentNodeId: string
   currentNodeName: string
   reflections: ReflectionData[]
@@ -69,7 +70,6 @@ const createInitialProgress = (): Progress => ({
   totalNodes: MVP_NODE_IDS.length,
   currentStreak: 0,
   totalHours: 0,
-  quizScores: [],
   currentNodeId: 'html-000',
   currentNodeName: 'HTML入門（タグと要素）',
   reflections: [],
@@ -83,6 +83,9 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const [diagnosisError, setDiagnosisError] = useState('')
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [progress, setProgress] = useState<Progress>(createInitialProgress)
+  const quizScores = quizAttemptHistory
+    .filter(attempt => attempt.passed)
+    .map(attempt => Math.round((attempt.score / attempt.maxScore) * 100))
 
   const resolveDiagnosis = async (accessToken: string) => {
     setDiagnosisError('')
@@ -138,11 +141,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     setPhase('quiz')
   }
 
-  const handleQuizComplete = (score: number) => {
-    setProgress(prev => ({
-      ...prev,
-      quizScores: [...prev.quizScores, score]
-    }))
+  const handleQuizComplete = () => {
     setPhase('practice')
   }
 
@@ -159,6 +158,11 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
       return
     }
     setPhase('reflection')
+  }
+
+  const handleNestingCheck = (check: SubmissionNestingCheck) => {
+    const checkedAt = new Date().toISOString()
+    setRouteState(prev => recordSubmissionNestingCheck(prev, check, checkedAt))
   }
 
   const completeCurrentUnit = (reflectionData?: ReflectionData) => {
@@ -266,6 +270,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           userData={userData}
           progress={{
             ...progress,
+            quizScores,
             totalNodes: submissionMode ? SUBMISSION_NODE_IDS.length : progress.totalNodes,
             completedNodeIds: routeState.progress.completedNodeIds,
             assumedNodeIds: routeState.progress.assumedNodeIds,
@@ -285,6 +290,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onDashboard={handleDashboard}
           currentNodeId={progress.currentNodeId}
           currentNodeName={progress.currentNodeName}
+          includeReflection={!submissionMode}
         />
       )
       
@@ -296,6 +302,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onComplete={handleQuizComplete}
           onAttemptFinalized={handleQuizAttemptFinalized}
           attemptHistory={quizAttemptHistory}
+          includeReflection={!submissionMode}
           onDashboard={handleDashboard}
           onReturnToLearning={handleReturnToLearning}
         />
@@ -310,6 +317,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onStartLearning={handleStartLearning}
           canStartLearning={submissionMode ? nodeId => canStartSubmissionNode(nodeId, routeState.progress) : undefined}
           completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
+          onNestingCheck={submissionMode ? handleNestingCheck : undefined}
         />
       )
       
@@ -318,7 +326,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
         <Completion
           onDashboard={handleDashboard}
           userData={userData}
-          progress={progress}
+          progress={{ ...progress, quizScores }}
         />
       )
       

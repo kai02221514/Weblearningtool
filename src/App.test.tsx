@@ -238,6 +238,21 @@ describe('authenticated diagnosis flow', () => {
         await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
       }
       await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
+      if (nodeId === 'html-021') {
+        await user.click(screen.getByRole('button', { name: '条件を確認' }))
+        await user.click(screen.getByRole('button', { name: '推薦を確認する' }))
+        const review = await screen.findByTestId('route-recommendation-html-021')
+        expect(review.textContent).toContain('ERROR_REMEDIATION')
+        expect(review.textContent).toContain('内側の要素から閉じる順序')
+        expect(review.textContent).not.toContain('対象: html-040')
+        expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
+
+        await user.click(within(review).getByRole('button', { name: 'この単元を始める' }))
+        await user.click(screen.getByRole('button', { name: '教材を開始する' }))
+        await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
+        await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+        await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
+      }
       fireEvent.change(screen.getByPlaceholderText('HTMLコードをここに入力...'), {
         target: { value: `<!DOCTYPE html><html><head><title>確認</title></head><body>${body}</body></html>` },
       })
@@ -247,6 +262,7 @@ describe('authenticated diagnosis flow', () => {
     }
 
     expect(screen.getByTestId('dashboard-session-progress').getAttribute('data-completed-count')).toBe('4')
+    expect(screen.getByTestId('dashboard-session-progress').getAttribute('data-quiz-count')).toBe('4')
     expect(screen.getByTestId('route-status').textContent).toContain('提出版のHTML基礎4単元をすべて完了しました')
     expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
     expect(screen.queryByTestId('route-recommendation-css-000')).toBeNull()

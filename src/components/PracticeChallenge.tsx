@@ -14,6 +14,7 @@ import {
 import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeChallenges'
 import { evaluatePracticeCode } from '../features/practice/evaluatePractice'
 import { canCompletePractice } from '../features/practice/practiceCompletionGate'
+import { checkSubmissionNesting, type SubmissionNestingCheck } from '../features/practice/submissionNesting'
 import type {
   PracticeChallengeDefinition,
   PracticeEvaluationResult,
@@ -29,6 +30,7 @@ interface PracticeChallengeProps {
   onStartLearning?: (nodeId: string) => void
   canStartLearning?: (nodeId: string) => boolean
   completionLabel?: string
+  onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
 }
 
@@ -49,6 +51,7 @@ export function PracticeChallenge({
   onStartLearning,
   canStartLearning,
   completionLabel,
+  onNestingCheck,
   initialCode,
 }: PracticeChallengeProps) {
   const challenge = getPilotPracticeChallenge(nodeId)
@@ -85,6 +88,7 @@ export function PracticeChallenge({
       onStartLearning={onStartLearning}
       canStartLearning={canStartLearning}
       completionLabel={completionLabel}
+      onNestingCheck={onNestingCheck}
     />
   )
 }
@@ -96,6 +100,7 @@ interface SupportedPracticeChallengeProps {
   onStartLearning?: (nodeId: string) => void
   canStartLearning?: (nodeId: string) => boolean
   completionLabel?: string
+  onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
 }
 
@@ -106,6 +111,7 @@ function SupportedPracticeChallenge({
   onStartLearning,
   canStartLearning,
   completionLabel = '実践課題を完了して振り返りへ',
+  onNestingCheck,
   initialCode,
 }: SupportedPracticeChallengeProps) {
   const startingCode = initialCode ?? challenge.initialCode
@@ -205,7 +211,10 @@ function SupportedPracticeChallenge({
       })
     }
 
-    if (/<p(?:\s[^>]*)?>[\s\S]*?<strong(?:\s[^>]*)?>[\s\S]*?<\/p>[\s\S]*?<\/strong>/i.test(currentCode)) {
+    const crossedNesting = onNestingCheck && currentChallengeNodeId === 'html-021'
+      ? checkSubmissionNesting(currentCode) === 'detected'
+      : /<p(?:\s[^>]*)?>[\s\S]*?<strong(?:\s[^>]*)?>[\s\S]*?<\/p>[\s\S]*?<\/strong>/i.test(currentCode)
+    if (crossedNesting) {
       const errorMapping = getMvpErrorMapping('E_HTML_INVALID_NESTING')
       rules.push({
         message: '`<p>` と `<strong>` の終了タグが交差しています。内側の `<strong>` から閉じてください。',
@@ -285,7 +294,7 @@ function SupportedPracticeChallenge({
     setSkillErrors(skills.slice(0, 3)) // 最大3件まで表示
     setRuleErrors(rules.slice(0, 3))
     setKnowledgeErrors(knowledge.slice(0, 3))
-  }, [])
+  }, [currentChallengeNodeId, onNestingCheck])
 
   // コードが変更されたら自動的に解析
   useEffect(() => {
@@ -294,6 +303,7 @@ function SupportedPracticeChallenge({
 
   const runCode = useCallback(() => {
     const result = evaluatePracticeCode(challenge.nodeId, code)
+    if (challenge.nodeId === 'html-021') onNestingCheck?.(checkSubmissionNesting(code))
     const failedConditions = result.conditionResults.filter(condition => condition.passed === false)
 
     setEvaluation(result)
@@ -309,7 +319,7 @@ function SupportedPracticeChallenge({
         message: `未達成: ${failedConditions.map(condition => condition.label).join('、')}`
       })
     }
-  }, [challenge.nodeId, code])
+  }, [challenge.nodeId, code, onNestingCheck])
 
   // キーボードショートカット: Ctrl/Cmd+Enter でコード実行
   useEffect(() => {
@@ -439,11 +449,16 @@ function SupportedPracticeChallenge({
                 <User className="w-4 h-4 text-primary" />
               </div>
               <span className="text-sm">学習者</span>
+              {onNestingCheck && (
+                <Button type="button" variant="outline" size="sm" onClick={onDashboard}>
+                  推薦を確認する
+                </Button>
+              )}
             </div>
           </div>
           
           <div className="mt-4">
-            <LearningFlowProgress currentStep="practice" />
+            <LearningFlowProgress currentStep="practice" includeReflection={!onNestingCheck} />
           </div>
         </div>
       </div>

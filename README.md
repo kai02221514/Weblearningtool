@@ -26,6 +26,18 @@ npm run dev
 
 ## Verification
 
+### 提出版デモ（D-032）
+
+依存関係を `npm ci` で準備し、デモ専用のダミー値で開発サーバーを起動する。
+
+```sh
+VITE_SUPABASE_URL=https://synthetic.invalid VITE_SUPABASE_PUBLISHABLE_KEY=synthetic-only npm run dev -- --host 127.0.0.1 --no-open
+```
+
+表示されたローカルURLの `/manual/kai-29/?submission=1` を開き、例示用アドレス `synthetic@example.invalid` と任意の入力用パスワードでログインする。この入口は合成応答をメモリ内で返す。ログイン→診断→教材→各3問の確認テスト→実践課題の順に、HTML基礎4単元を進められる。入れ子構造の実践課題では、ひな形のまま条件を確認してから「推薦を確認する」を押すと、復習理由を確認できる。
+
+再現用の自動検証は `npm run verify`。合成比較に絞る場合は `npm test -- src/features/route/submissionEvaluation.test.ts`。ケースと主張の範囲は [評価計画](docs/research/05-evaluation-plan.md) を参照する。
+
 現在の検証入口は次の通りです。
 
 ```bash

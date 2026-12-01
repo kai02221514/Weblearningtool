@@ -1,8 +1,10 @@
 import type { QuizAttemptResult } from '../quiz/attempts'
+import { SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../practice/submissionNesting'
 import {
   decideStartNode,
   getMvpRouteCatalog,
   type DiagnosisAnswers,
+  type ErrorHistoryEntry,
   type QuizResult,
   type RouteGenerationInput,
   type RouteGenerationResult,
@@ -20,6 +22,7 @@ export interface RouteRuntimeState {
   diagnosis: StartNodeDecision | null
   progress: RouteProgressState
   quizResults: QuizResult[]
+  errorHistory: ErrorHistoryEntry[]
   processedQuizAttemptIds: string[]
   result: RouteGenerationResult
 }
@@ -34,13 +37,14 @@ function generate(
   diagnosis: StartNodeDecision | null,
   progress: RouteProgressState,
   quizResults: QuizResult[],
+  errorHistory: ErrorHistoryEntry[],
 ): RouteGenerationResult {
   const input: RouteGenerationInput = {
     catalog: getMvpRouteCatalog(),
     diagnosis,
     progress,
     quizResults,
-    errorHistory: [],
+    errorHistory,
     reflections: [],
     maxRecommendations: 3,
   }
@@ -59,8 +63,9 @@ export function createInitialRouteRuntimeState(): RouteRuntimeState {
     diagnosis: null,
     progress,
     quizResults: [],
+    errorHistory: [],
     processedQuizAttemptIds: [],
-    result: generate(null, progress, []),
+    result: generate(null, progress, [], []),
   }
 }
 
@@ -88,7 +93,7 @@ export function applyDiagnosis(
     ...state,
     diagnosis,
     progress,
-    result: generate(diagnosis, progress, state.quizResults),
+    result: generate(diagnosis, progress, state.quizResults, state.errorHistory),
   }
 }
 
@@ -126,7 +131,7 @@ export function completeRouteNode(
   return {
     ...state,
     progress,
-    result: generate(state.diagnosis, progress, state.quizResults),
+    result: generate(state.diagnosis, progress, state.quizResults, state.errorHistory),
   }
 }
 
@@ -159,6 +164,34 @@ export function recordQuizAttempt(
     ...state,
     quizResults,
     processedQuizAttemptIds: [...state.processedQuizAttemptIds, attempt.attemptId],
-    result: generate(state.diagnosis, state.progress, quizResults),
+    result: generate(state.diagnosis, state.progress, quizResults, state.errorHistory),
+  }
+}
+
+export function recordSubmissionNestingCheck(
+  state: RouteRuntimeState,
+  check: SubmissionNestingCheck,
+  checkedAt: string,
+): RouteRuntimeState {
+  const previous = state.errorHistory.find(entry => entry.errorId === SUBMISSION_NESTING_ERROR_ID)
+  if (check === 'indeterminate' || (check === 'corrected' && (!previous || previous.resolved))) return state
+  if (check === 'detected' && previous && !previous.resolved) return state
+
+  const entry: ErrorHistoryEntry = check === 'corrected' && previous
+    ? { ...previous, resolved: true }
+    : {
+        errorId: SUBMISSION_NESTING_ERROR_ID,
+        occurrenceCount: (previous?.occurrenceCount ?? 0) + 1,
+        lastOccurredAt: checkedAt,
+        resolved: false,
+      }
+  const errorHistory = [
+    ...state.errorHistory.filter(error => error.errorId !== entry.errorId),
+    entry,
+  ]
+  return {
+    ...state,
+    errorHistory,
+    result: generate(state.diagnosis, state.progress, state.quizResults, errorHistory),
   }
 }
