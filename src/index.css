@@ -2697,6 +2697,7 @@ html {
   }
 
   .dashboard-header-layout,
+  .dashboard-node-layout,
   .practice-header-layout {
     flex-direction: row;
     align-items: center;

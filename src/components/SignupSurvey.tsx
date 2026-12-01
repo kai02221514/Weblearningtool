@@ -39,6 +39,8 @@ interface SignupSurveyProps {
   userName: string
   accessToken: string
   onComplete: (answers: DiagnosisAnswers) => void
+  initialAnswers?: DiagnosisAnswers
+  onCancel?: () => void
 }
 
 const diagnosisQuestionIds = new Set([
@@ -51,8 +53,8 @@ const questionConfig: Question[] = questionConfigData.filter(question => (
   diagnosisQuestionIds.has(question.id)
 ))
 
-export function SignupSurvey({ userName, accessToken, onComplete }: SignupSurveyProps) {
-  const [formData, setFormData] = useState<SurveyData>({})
+export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers, onCancel }: SignupSurveyProps) {
+  const [formData, setFormData] = useState<SurveyData>(() => ({ ...initialAnswers }))
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
@@ -100,10 +102,9 @@ export function SignupSurvey({ userName, accessToken, onComplete }: SignupSurvey
             <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
               <BookOpen className="w-8 h-8 text-primary" />
             </div>
-            <CardTitle className="text-2xl">初回診断（必須）</CardTitle>
+            <CardTitle className="text-2xl">{onCancel ? '診断に再回答する' : '初回診断（必須）'}</CardTitle>
             <CardDescription className="text-base mt-2">
               {userName}さんの回答を保存し、学習の開始位置と次に学ぶ単元を決めます。
-              保存が完了するまでDashboardには進みません。
             </CardDescription>
           </CardHeader>
           
@@ -150,6 +151,11 @@ export function SignupSurvey({ userName, accessToken, onComplete }: SignupSurvey
                 {isLoading ? '診断を保存しています...' : '診断を保存して推薦を見る'}
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
+              {onCancel && (
+                <Button type="button" variant="outline" className="w-full" onClick={onCancel} disabled={isLoading}>
+                  変更せず学習一覧へ戻る
+                </Button>
+              )}
             </form>
           </CardContent>
         </Card>

@@ -22,7 +22,6 @@ import type {
 import { Alert, AlertDescription } from './ui/alert'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
-import { Progress } from './ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { LearningFlowProgress } from './LearningFlowProgress'
 
@@ -173,7 +172,6 @@ export function LearningModule({
             </Button>
             <div>
               <h1 className="text-xl">{currentNodeName}</h1>
-              <p className="text-sm text-muted-foreground">対象ノード: {currentNodeId}</p>
             </div>
           </div>
         </header>
@@ -181,7 +179,7 @@ export function LearningModule({
           <Alert>
             <BookOpen className="h-4 w-4" />
             <AlertDescription>
-              このノードの教材は未対応です。別ノードの教材にはフォールバックしません。
+              この単元の教材を開けませんでした。学習一覧へ戻ってください。
             </AlertDescription>
           </Alert>
         </main>
@@ -190,7 +188,6 @@ export function LearningModule({
   }
 
   const currentSection = material.sections[slideIndex]
-  const phaseProgress = currentPhase === 'introduction' ? 40 : 100
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -202,20 +199,8 @@ export function LearningModule({
               ダッシュボード
             </Button>
             <div className="learning-header-copy">
-              <h1 className="text-xl">{currentNodeName}</h1>
-              <p className="text-sm text-muted-foreground">
-                対象ノード: {material.nodeId} / {currentPhase === 'introduction'
-                  ? '導入フェーズ'
-                  : 'インプットフェーズ'}
-              </p>
+              <h1 className="text-xl">{material.title}</h1>
             </div>
-          </div>
-          <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between text-sm text-muted-foreground">
-              <span>学習進捗</span>
-              <span>{phaseProgress}%</span>
-            </div>
-            <Progress value={phaseProgress} className="w-full" />
           </div>
         </div>
       </header>
@@ -273,7 +258,7 @@ export function LearningModule({
                   <Card>
                     <CardHeader>
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <CardTitle className="text-lg">{currentSection.title}</CardTitle>
+                        <span className="text-sm text-muted-foreground">教材のページ</span>
                         <div className="flex items-center gap-2">
                           <Button
                             variant="outline"
@@ -283,7 +268,7 @@ export function LearningModule({
                           >
                             前へ
                           </Button>
-                          <span className="text-sm text-muted-foreground">
+                          <span className="text-sm text-muted-foreground" aria-live="polite">
                             {slideIndex + 1} / {material.sections.length}
                           </span>
                           <Button

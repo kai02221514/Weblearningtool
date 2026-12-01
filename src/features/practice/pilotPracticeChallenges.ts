@@ -1,3 +1,5 @@
+import { isMvpNodeId, MVP_NODE_IDS } from '../../domain/mvpScope'
+import { mvpLessonDrafts } from '../material/mvpLessonDrafts'
 import type { PracticeChallengeDefinition, PilotPracticeNodeId } from './types'
 
 const html010InitialCode = `<!DOCTYPE html>
@@ -44,7 +46,7 @@ const css011InitialCode = `<!DOCTYPE html>
   </body>
 </html>`
 
-export const pilotPracticeChallenges = {
+const existingChallenges = {
   'html-000': {
     practiceId: 'practice-profile-card',
     nodeId: 'html-000',
@@ -266,19 +268,46 @@ export const pilotPracticeChallenges = {
       quizQuestionIds: ['css-011-q1', 'css-011-q2', 'css-011-q3'],
     },
   },
-} as const satisfies Record<PilotPracticeNodeId, PracticeChallengeDefinition>
+} as const satisfies Partial<Record<PilotPracticeNodeId, PracticeChallengeDefinition>>
+
+const expandedChallenges = mvpLessonDrafts.map(({ nodeId, lesson, practice }): PracticeChallengeDefinition => ({
+  practiceId: 'practice-profile-card',
+  nodeId,
+  title: practice.title,
+  description: practice.instruction,
+  learningObjective: lesson.conceptTitle,
+  initialCode: foundationPage(practice.body.replaceAll('\n', '\n    ')),
+  requirements: [practice.instruction],
+  completionConditions: [{ id: 'preview-result', label: practice.instruction, mode: 'display-only' }],
+  acceptedSolutionConditions: [practice.instruction],
+  expectedErrors: [{
+    label: '指定した表示・動作にならない',
+    srk: 'skill',
+    mappingStatus: 'unsupported',
+    detection: 'display-only',
+    note: '課題の手順とプレビューを照合する。',
+    reviewNodeIds: [nodeId],
+  }],
+  hints: [practice.hint],
+  sourceReferences: {
+    materialSections: [lesson.conceptTitle, lesson.applicationTitle],
+    quizQuestionIds: [1, 2, 3].map(index => `${nodeId}-q${index}`),
+  },
+}))
+
+const challengesByNodeId = new Map([
+  ...Object.values(existingChallenges),
+  ...expandedChallenges,
+].map(challenge => [challenge.nodeId, challenge]))
+
+export const pilotPracticeChallenges = Object.fromEntries(MVP_NODE_IDS.map(nodeId => {
+  const challenge = challengesByNodeId.get(nodeId)
+  if (!challenge) throw new Error(`Missing MVP practice challenge: ${nodeId}`)
+  return [nodeId, challenge]
+})) as Record<PilotPracticeNodeId, PracticeChallengeDefinition>
 
 export function getPilotPracticeChallenge(
   nodeId: string,
 ): PracticeChallengeDefinition | undefined {
-  switch (nodeId) {
-    case 'html-000':
-    case 'html-010':
-    case 'html-020':
-    case 'html-021':
-    case 'css-011':
-      return pilotPracticeChallenges[nodeId]
-    default:
-      return undefined
-  }
+  return isMvpNodeId(nodeId) ? pilotPracticeChallenges[nodeId] : undefined
 }

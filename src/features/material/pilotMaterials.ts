@@ -1,3 +1,5 @@
+import { MVP_NODE_IDS } from '../../domain/mvpScope'
+import { mvpLessonDrafts } from './mvpLessonDrafts'
 import type { LearningMaterialDefinition } from './types'
 
 const sharedMetadata = {
@@ -13,8 +15,14 @@ const submissionDraftMetadata = {
   sourceDocumentPath: 'docs/content/pilot-material-draft.md',
 } as const
 
-const html000Material = {
+const submissionReviewedMetadata = {
   ...submissionDraftMetadata,
+  reviewStatus: '研究者内容レビュー済み',
+  statusNote: '研究者本人が提示された教材内容を確認し、現行内容を提出版に採用しました。',
+} as const
+
+const html000Material = {
+  ...submissionReviewedMetadata,
   nodeId: 'html-000',
   title: 'HTMLとは何か',
   sourceSection: '提出版 html-000: HTMLとは何か',
@@ -39,7 +47,7 @@ const html000Material = {
 } as const satisfies LearningMaterialDefinition
 
 const html020Material = {
-  ...submissionDraftMetadata,
+  ...submissionReviewedMetadata,
   nodeId: 'html-020',
   title: '要素とタグ',
   sourceSection: '提出版 html-020: 要素とタグ',
@@ -456,17 +464,42 @@ const css011Material = {
   ],
 } as const satisfies LearningMaterialDefinition
 
-export const PILOT_MATERIAL_CATALOG: readonly LearningMaterialDefinition[] = [
+const expandedMaterials = mvpLessonDrafts.map(({ nodeId, title, lesson }): LearningMaterialDefinition => ({
+  ...submissionDraftMetadata,
+  nodeId,
+  title,
+  sourceSection: `MVP ${nodeId}: ${title}`,
+  sections: [
+    {
+      sectionId: `${nodeId}-concept`,
+      title: lesson.conceptTitle,
+      blocks: [
+        { kind: 'paragraph', content: lesson.concept },
+        { kind: 'code', language: lesson.exampleLanguage, content: lesson.example },
+      ],
+    },
+    {
+      sectionId: `${nodeId}-application`,
+      title: lesson.applicationTitle,
+      blocks: [{ kind: 'paragraph', content: lesson.application }],
+    },
+  ],
+}))
+
+const pilotMaterialByNodeId = new Map<string, LearningMaterialDefinition>([
   html000Material,
   html010Material,
   html020Material,
   html021Material,
   css011Material,
-]
+  ...expandedMaterials,
+].map(material => [material.nodeId, material]))
 
-const pilotMaterialByNodeId = new Map<string, LearningMaterialDefinition>(
-  PILOT_MATERIAL_CATALOG.map(material => [material.nodeId, material])
-)
+export const PILOT_MATERIAL_CATALOG: readonly LearningMaterialDefinition[] = MVP_NODE_IDS.map(nodeId => {
+  const material = pilotMaterialByNodeId.get(nodeId)
+  if (!material) throw new Error(`Missing MVP learning material: ${nodeId}`)
+  return material
+})
 
 export function getPilotLearningMaterials(): readonly LearningMaterialDefinition[] {
   return PILOT_MATERIAL_CATALOG
