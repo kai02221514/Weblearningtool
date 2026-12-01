@@ -39,6 +39,16 @@ const allConcepts = [
   'エラーの原因特定と修正'
 ]
 
+const cssConcepts = [
+  'HTMLとCSSの役割の違い',
+  'CSSをHTMLへ適用する方法',
+  'セレクタ・プロパティ・値の書き方',
+  '対象の要素を選ぶ方法',
+  '枠や余白の調整',
+  '実践課題でのコーディング',
+  'エラーの原因特定と修正',
+]
+
 export function LearningReflectionForm({
   onComplete,
   onDashboard,
@@ -62,6 +72,7 @@ export function LearningReflectionForm({
       recommendations
     }
 
+    onComplete(reflectionData)
     setCompletedReflection(reflectionData)
   }
 
@@ -101,13 +112,13 @@ export function LearningReflectionForm({
             <CardContent className="space-y-5 text-center">
               <p className="text-muted-foreground">
                 教材・確認テスト・実践課題・振り返りの4段階が完了しました。
-                Dashboardで、このセッションの完了状態と更新後の推薦を確認できます。
+                学習一覧で、完了状態と更新後の推薦を確認できます。
               </p>
               <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
                 振り返りと学習進捗はこのセッション内だけで保持され、再ログイン後には復元されません。
               </p>
-              <Button size="lg" onClick={() => onComplete(completedReflection)}>
-                Dashboardで更新後の推薦を見る
+              <Button size="lg" onClick={onDashboard}>
+                学習一覧で次の推薦を見る
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </CardContent>
@@ -166,8 +177,8 @@ export function LearningReflectionForm({
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-2">
-                      {allConcepts.map((concept, index) => (
-                        <label key={index} className="flex items-center gap-2 cursor-pointer">
+                      {(currentNodeId.startsWith('css-') ? cssConcepts : allConcepts).map(concept => (
+                        <label key={concept} className="flex min-h-8 items-center gap-2 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={struggledConcepts.includes(concept)}
@@ -196,6 +207,7 @@ export function LearningReflectionForm({
                   </CardHeader>
                   <CardContent>
                     <Textarea
+                      aria-label="学習の気づきや疑問"
                       placeholder="例：
 • HTMLタグの使い分けがまだ曖昧
 • 実践課題でエラーが多く出た
@@ -213,7 +225,7 @@ export function LearningReflectionForm({
               <div className="bg-green-50 p-4 rounded-lg">
                 <h4 className="mb-3 flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 text-green-600" />
-                  学習サイクル完了！
+                  この単元を完了する
                 </h4>
                 <p className="text-sm text-green-700 mb-3">
                   「振り返りを確定する」と、この単元を現在のセッション内で完了にします。
@@ -222,7 +234,7 @@ export function LearningReflectionForm({
 
               <div className="text-center space-y-4">
                 <p className="text-muted-foreground">
-                  振り返りを記録して、次の学習に進みましょう
+                  振り返りは空欄でも完了できます。
                 </p>
                 <Button onClick={handleSubmit} size="lg">
                   <CheckCircle className="w-4 h-4 mr-2" />

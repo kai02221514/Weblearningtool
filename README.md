@@ -40,6 +40,8 @@ VITE_SUPABASE_URL=https://synthetic.invalid VITE_SUPABASE_PUBLISHABLE_KEY=synthe
 
 MVP 12単元を通しで確認する場合は、同じ合成デモをクエリなしの `/manual/kai-29/` で開く。各単元の教材・確認テスト・実践課題・振り返りを経て、学習一覧で前提の解除・完了・復習を確認できる。追加7単元の実践課題は画面上の条件を見て自己確認する。
 
+診断保存の失敗や診断の初期化を検証するときだけ `/manual/kai-29/?debug=1` を使う。
+
 現在の検証入口は次の通りです。
 
 ```bash

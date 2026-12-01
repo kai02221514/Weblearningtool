@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Play, CheckCircle, AlertTriangle, Home, ArrowRight, RefreshCw, Lightbulb, User, Square, XCircle, BookOpen, Code } from 'lucide-react'
+import { Play, CheckCircle, AlertTriangle, Home, ArrowRight, RefreshCw, Lightbulb, Square, XCircle, BookOpen } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
@@ -32,6 +32,8 @@ interface PracticeChallengeProps {
   completionLabel?: string
   onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
+  draftCode?: string
+  onDraftChange?: (code: string) => void
 }
 
 interface ErrorItem {
@@ -53,6 +55,8 @@ export function PracticeChallenge({
   completionLabel,
   onNestingCheck,
   initialCode,
+  draftCode,
+  onDraftChange,
 }: PracticeChallengeProps) {
   const challenge = getPilotPracticeChallenge(nodeId)
 
@@ -66,7 +70,7 @@ export function PracticeChallenge({
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                <code>{nodeId}</code> には固有の実践課題が定義されていません。汎用課題へのフォールバックは行いません。
+                実践課題を開けませんでした。学習一覧へ戻ってください。
               </p>
               <Button onClick={onDashboard} variant="outline">
                 <Home className="mr-2 h-4 w-4" />
@@ -83,6 +87,8 @@ export function PracticeChallenge({
     <SupportedPracticeChallenge
       challenge={challenge}
       initialCode={initialCode}
+      draftCode={draftCode}
+      onDraftChange={onDraftChange}
       onComplete={onComplete}
       onDashboard={onDashboard}
       onStartLearning={onStartLearning}
@@ -102,6 +108,8 @@ interface SupportedPracticeChallengeProps {
   completionLabel?: string
   onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
+  draftCode?: string
+  onDraftChange?: (code: string) => void
 }
 
 function SupportedPracticeChallenge({
@@ -113,17 +121,16 @@ function SupportedPracticeChallenge({
   completionLabel = '実践課題を完了して振り返りへ',
   onNestingCheck,
   initialCode,
+  draftCode,
+  onDraftChange,
 }: SupportedPracticeChallengeProps) {
   const startingCode = initialCode ?? challenge.initialCode
-  const [code, setCode] = useState(startingCode)
+  const [code, setCode] = useState(draftCode ?? startingCode)
   const [feedback, setFeedback] = useState<{type: 'success' | 'warning' | 'error', message: string} | null>(null)
   const [evaluation, setEvaluation] = useState<PracticeEvaluationResult | null>(null)
   const [confirmedDisplayConditionIds, setConfirmedDisplayConditionIds] = useState<string[]>([])
   const [srkTab, setSrkTab] = useState('overview')
   const [visibleHints, setVisibleHints] = useState(2)
-  const [understanding, setUnderstanding] = useState('')
-  const [difficultyNote, setDifficultyNote] = useState('')
-  const [checklist, setChecklist] = useState(() => challenge.requirements.map(() => false))
   const [selectedNodeForPreview, setSelectedNodeForPreview] = useState<string | null>(null)
   
   const currentChallengeNodeId = challenge.nodeId
@@ -337,12 +344,15 @@ function SupportedPracticeChallenge({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [runCode])
 
-  const resetCode = () => {
-    setCode(startingCode)
+  const updateCode = (nextCode: string) => {
+    setCode(nextCode)
+    onDraftChange?.(nextCode)
     setFeedback(null)
     setEvaluation(null)
     setConfirmedDisplayConditionIds([])
   }
+
+  const resetCode = () => updateCode(startingCode)
 
   const completionAllowed = canCompletePractice(evaluation, confirmedDisplayConditionIds)
 
@@ -352,8 +362,6 @@ function SupportedPracticeChallenge({
     }
   }
 
-  // 簡易プレビュー生成
-  const previewContent = code.replace(/<!DOCTYPE html>|<html>|<\/html>/g, '')
   // ページ内リンクの解決先をアプリのURLからプレビュー文書へ切り替える。
   const previewDocument = challenge.nodeId === 'html-022'
     ? code.replace(/^\s*(?:<!doctype\s+html\s*>\s*)?/i, '$&<base href="about:srcdoc">')
@@ -437,37 +445,21 @@ function SupportedPracticeChallenge({
   return (
     <div className="min-h-screen bg-gray-50">
       {/* ヘッダー */}
-      <div className="bg-white border-b sticky top-0 z-10 shadow-sm">
+      <header className="bg-white border-b shadow-sm">
         <div className="practice-shell max-w-[1600px] mx-auto px-4 py-4">
           <div className="practice-header-layout flex flex-col gap-3">
-            {/* 左：ロゴ */}
-            <div className="flex items-center gap-2">
-              <Code className="w-6 h-6 text-primary" />
-              <span className="text-xl">CodePath</span>
-            </div>
-            
-            {/* 中央：タイトル */}
+            <Button type="button" variant="outline" size="sm" onClick={onDashboard}>
+              <Home className="mr-2 h-4 w-4" />
+              {onNestingCheck ? '推薦を確認する' : '学習一覧へ戻る'}
+            </Button>
             <h1 className="text-xl">{challenge.title}</h1>
-            
-            {/* 右：ユーザー情報 */}
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                <User className="w-4 h-4 text-primary" />
-              </div>
-              <span className="text-sm">学習者</span>
-              {onNestingCheck && (
-                <Button type="button" variant="outline" size="sm" onClick={onDashboard}>
-                  推薦を確認する
-                </Button>
-              )}
-            </div>
           </div>
           
           <div className="mt-4">
             <LearningFlowProgress currentStep="practice" includeReflection={!onNestingCheck} />
           </div>
         </div>
-      </div>
+      </header>
 
       {/* メインコンテンツ：3カラムレイアウト */}
       <div className="practice-shell max-w-[1600px] mx-auto px-4 py-4">
@@ -488,78 +480,16 @@ function SupportedPracticeChallenge({
                 </div>
                 
                 <div>
-                  <h4 className="text-xs mb-2">必要要件</h4>
-                  <ul className="space-y-1.5">
-                    {challenge.requirements.map((req, index) => (
-                      <li 
-                        key={index} 
-                        className="flex items-start gap-2 cursor-pointer"
-                        onClick={() => {
-                          const newChecklist = [...checklist]
-                          newChecklist[index] = !newChecklist[index]
-                          setChecklist(newChecklist)
-                        }}
-                      >
-                        {checklist[index] ? (
-                          <CheckCircle className="w-3.5 h-3.5 text-green-500 mt-0.5 flex-shrink-0" />
-                        ) : (
-                          <Square className="w-3.5 h-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
-                        )}
-                        <span className="text-xs">{req}</span>
-                      </li>
+                  <h4 className="text-sm mb-2">取り組むこと</h4>
+                  <ul className="list-disc space-y-1.5 pl-5 text-sm">
+                    {challenge.requirements.map(requirement => (
+                      <li key={requirement}>{requirement}</li>
                     ))}
                   </ul>
                 </div>
 
-                <div>
-                  <h4 className="mb-2 text-xs">完了条件</h4>
-                  <ul className="space-y-1.5">
-                    {challenge.completionConditions.map(condition => {
-                      const result = evaluation?.conditionResults.find(item => item.id === condition.id)
-                      const displayConfirmed = confirmedDisplayConditionIds.includes(condition.id)
-                      const status = condition.mode === 'display-only' ? null : result?.passed
-
-                      return (
-                        <li key={condition.id} className="flex items-start gap-2 text-xs">
-                          {condition.mode === 'display-only' ? (
-                            <input
-                              type="checkbox"
-                              className="mt-0.5 h-3.5 w-3.5 flex-shrink-0"
-                              aria-label={`プレビューを目視確認: ${condition.label}`}
-                              checked={displayConfirmed}
-                              disabled={!evaluation?.automaticChecksPassed}
-                              onChange={(event) => {
-                                setConfirmedDisplayConditionIds(current => (
-                                  event.target.checked
-                                    ? [...new Set([...current, condition.id])]
-                                    : current.filter(id => id !== condition.id)
-                                ))
-                              }}
-                            />
-                          ) : status === true ? (
-                            <CheckCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-green-500" />
-                          ) : status === false ? (
-                            <XCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-red-500" />
-                          ) : (
-                            <Square className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-gray-400" />
-                          )}
-                          <span>
-                            {condition.label}
-                            <Badge variant="outline" className="ml-1 h-4 py-0 text-[10px]">
-                              {condition.mode === 'limited-automatic' ? '限定自動判定' : '表示確認'}
-                            </Badge>
-                          </span>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  {evaluation && (
-                    <p className="mt-2 text-[11px] text-muted-foreground">{evaluation.note}</p>
-                  )}
-                </div>
-
-                <details className="text-xs">
-                  <summary className="cursor-pointer">許容条件と想定エラー</summary>
+                <details className="text-sm">
+                  <summary className="cursor-pointer">回答の目安とよくある間違い</summary>
                   <div className="mt-2 space-y-2 text-muted-foreground">
                     <ul className="list-disc space-y-1 pl-4">
                       {challenge.acceptedSolutionConditions.map(condition => (
@@ -569,12 +499,6 @@ function SupportedPracticeChallenge({
                     {challenge.expectedErrors.map(error => (
                       <div key={`${error.label}-${error.errorId ?? 'unsupported'}`} className="rounded border bg-gray-50 p-2">
                         <div>{error.label}</div>
-                        <div>
-                          {error.errorId ?? '既存エラーIDなし'} / {error.mappingStatus} / {error.srk}
-                        </div>
-                        <div>
-                          復習先: {error.reviewNodeIds.length > 0 ? error.reviewNodeIds.join(', ') : 'MVP内推薦なし'}
-                        </div>
                       </div>
                     ))}
                   </div>
@@ -652,12 +576,7 @@ function SupportedPracticeChallenge({
                 <div className="relative">
                   <Textarea
                     value={code}
-                    onChange={(e) => {
-                      setCode(e.target.value)
-                      setFeedback(null)
-                      setEvaluation(null)
-                      setConfirmedDisplayConditionIds([])
-                    }}
+                    onChange={event => updateCode(event.target.value)}
                     className="min-h-[220px] font-mono text-xs border-0 resize-none rounded-none bg-gray-50 pl-10"
                     placeholder="HTMLコードをここに入力..."
                     style={{ lineHeight: '1.5' }}
@@ -678,17 +597,6 @@ function SupportedPracticeChallenge({
                 <CardTitle className="text-sm">プレビュー</CardTitle>
               </CardHeader>
               <CardContent className="p-0">
-                {/* 簡易ブラウザ枠 */}
-                <div className="border-b bg-gray-100 px-2 py-1.5 flex items-center gap-2">
-                  <div className="flex gap-1">
-                    <div className="w-2 h-2 rounded-full bg-red-400"></div>
-                    <div className="w-2 h-2 rounded-full bg-yellow-400"></div>
-                    <div className="w-2 h-2 rounded-full bg-green-400"></div>
-                  </div>
-                  <div className="flex-1 bg-white rounded px-2 py-0.5 text-xs text-muted-foreground">
-                    localhost:3000
-                  </div>
-                </div>
                 <div className="h-[220px] bg-white overflow-auto p-3">
                   <iframe
                     srcDoc={previewDocument}
@@ -699,6 +607,59 @@ function SupportedPracticeChallenge({
                 </div>
               </CardContent>
             </Card>
+            <Card className="shadow-sm">
+              <CardHeader className="pb-2"><CardTitle className="text-sm">完了条件</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  コードを編集したら「条件を確認」を押し、プレビューで確認できた項目にチェックを入れます。
+                </p>
+                <ul className="space-y-2">
+                  {challenge.completionConditions.map(condition => {
+                    const passed = evaluation?.conditionResults.find(item => item.id === condition.id)?.passed
+                    if (condition.mode === 'display-only') {
+                      return (
+                        <li key={condition.id}>
+                          <label className="flex min-h-8 cursor-pointer items-start gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-4 w-4 flex-shrink-0"
+                              aria-label={`プレビューを目視確認: ${condition.label}`}
+                              checked={confirmedDisplayConditionIds.includes(condition.id)}
+                              disabled={!evaluation?.automaticChecksPassed}
+                              onChange={event => {
+                                const checked = event.target.checked
+                                setConfirmedDisplayConditionIds(current => checked
+                                  ? [...current, condition.id]
+                                  : current.filter(id => id !== condition.id))
+                              }}
+                            />
+                            <span>{condition.label}</span>
+                          </label>
+                        </li>
+                      )
+                    }
+
+                    return (
+                      <li key={condition.id} className="flex items-start gap-2 text-sm">
+                        {passed === true ? <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />
+                          : passed === false ? <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                          : <Square className="mt-0.5 h-4 w-4 shrink-0 text-gray-500" />}
+                        <span>
+                          {condition.label}
+                          <span className="sr-only">
+                            {passed === true ? '（確認済み）' : passed === false ? '（未達成）' : '（未確認）'}
+                          </span>
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <Button onClick={completeChallenge} className="w-full" size="lg" disabled={!completionAllowed}>
+                  {completionLabel}
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </CardContent>
+            </Card>
           </div>
 
           {/* 右カラム：エラー分析 + 関連リソース (30%) */}
@@ -706,7 +667,7 @@ function SupportedPracticeChallenge({
             {/* エラー分析パネル（SRK） */}
             <Card className="shadow-sm">
               <CardHeader className="pb-2">
-                <CardTitle className="text-xs">エラー分析（SRK）</CardTitle>
+                <CardTitle className="text-sm">コードのチェック</CardTitle>
               </CardHeader>
               <CardContent className="py-2">
                 <Tabs value={srkTab} onValueChange={setSrkTab}>
@@ -723,7 +684,7 @@ function SupportedPracticeChallenge({
                     </p>
                     {(skillErrors.length === 0 && ruleErrors.length === 0 && knowledgeErrors.length === 0) ? (
                       <div className="text-center py-4 text-xs text-muted-foreground">
-                        エラーは検出されませんでした！
+                        このチェックでは修正候補は見つかりませんでした。完了条件も確認してください。
                       </div>
                     ) : (
                       <div className="space-y-1.5 max-h-[180px] overflow-y-auto">
@@ -937,14 +898,17 @@ function SupportedPracticeChallenge({
                         const prereqNode = learningNodesArray.find(n => n.id === prereqId)
                         if (!prereqNode) return null
                         return (
-                          <Badge 
+                          <Button
+                            type="button"
                             key={prereqId}
                             variant="outline" 
-                            className="cursor-pointer hover:bg-primary hover:text-white transition-colors text-xs py-0.5 h-5"
+                            size="sm"
+                            aria-expanded={selectedNodeForPreview === prereqId}
+                            className="text-xs"
                             onClick={() => setSelectedNodeForPreview(selectedNodeForPreview === prereqId ? null : prereqId)}
                           >
                             {prereqNode.title}
-                          </Badge>
+                          </Button>
                         )
                       })}
                     </div>
@@ -958,6 +922,8 @@ function SupportedPracticeChallenge({
                           <div className="flex items-start justify-between mb-2">
                             <h5 className="text-xs font-semibold">{selectedNode.title}</h5>
                             <button
+                              type="button"
+                              aria-label="単元の概要を閉じる"
                               onClick={() => setSelectedNodeForPreview(null)}
                               className="text-gray-400 hover:text-gray-600"
                             >
@@ -965,23 +931,15 @@ function SupportedPracticeChallenge({
                             </button>
                           </div>
                           <p className="text-xs text-muted-foreground mb-2">{selectedNode.summary}</p>
-                          <div className="flex items-center gap-2 mb-2">
-                            <Badge variant="outline" className="text-xs h-4 py-0">
-                              {selectedNode.category}
-                            </Badge>
-                            <Badge variant="outline" className="text-xs h-4 py-0">
-                              {selectedNode.type === 'concept' ? '概念' : 'スキル'}
-                            </Badge>
-                          </div>
-                          <Button 
+                          {onStartLearning && <Button
                             variant="outline" 
                             size="sm" 
                             className="w-full h-6 text-xs"
-                            onClick={() => onStartLearning && onStartLearning(selectedNodeForPreview)}
+                            onClick={() => onStartLearning(selectedNodeForPreview)}
                           >
                             <BookOpen className="w-3 h-3 mr-1" />
                             この単元を復習する
-                          </Button>
+                          </Button>}
                         </div>
                       )
                     })()}
@@ -1025,7 +983,7 @@ function SupportedPracticeChallenge({
                   </div>
 
                   {/* 次にやるべき復習（recommendNodeIds） */}
-                  {recommendNodeIds.length > 0 && (
+                  {onStartLearning && recommendNodeIds.length > 0 && (
                     <div>
                       <h5 className="text-xs mb-2 flex items-center gap-1">
                         <ArrowRight className="w-3 h-3 text-red-600" />
@@ -1036,28 +994,16 @@ function SupportedPracticeChallenge({
                           const node = learningNodesArray.find(n => n.id === nodeId)
                           if (!node) return null
                           return (
-                            <div 
+                            <Button
                               key={index}
+                              variant="outline"
                               data-recommend-node-id={nodeId}
-                              className="p-2 bg-white border-2 border-red-300 rounded hover:bg-red-50 cursor-pointer transition-colors"
-                              onClick={() => onStartLearning && onStartLearning(nodeId)}
+                              className="h-auto w-full justify-between whitespace-normal border-red-300 p-2 text-left"
+                              onClick={() => onStartLearning(nodeId)}
                             >
-                              <div className="flex items-center justify-between">
-                                <div className="flex-1">
-                                  <div className="text-xs">{node.title}</div>
-                                  <div className="flex items-center gap-1 mt-0.5">
-                                    <Badge variant="outline" className="text-xs h-4 py-0">
-                                      {node.category}
-                                    </Badge>
-                                    <span className="text-xs text-muted-foreground">
-                                      {node.difficulty === 'beginner' ? '初級' :
-                                       node.difficulty === 'intermediate' ? '中級' : '上級'}
-                                    </span>
-                                  </div>
-                                </div>
-                                <ArrowRight className="w-3 h-3 text-gray-400" />
-                              </div>
-                            </div>
+                              <span>{node.title}</span>
+                              <ArrowRight className="w-3 h-3 text-gray-400" />
+                            </Button>
                           )
                         })}
                       </div>
@@ -1065,7 +1011,7 @@ function SupportedPracticeChallenge({
                   )}
 
                   {/* 関連単元（relatedNodeIds） */}
-                  {relatedNodeIds.length > 0 && (
+                  {onStartLearning && relatedNodeIds.length > 0 && (
                     <div>
                       <h5 className="text-xs mb-2 flex items-center gap-1">
                         <BookOpen className="w-3 h-3 text-blue-600" />
@@ -1076,16 +1022,15 @@ function SupportedPracticeChallenge({
                           const node = learningNodesArray.find(n => n.id === nodeId)
                           if (!node) return null
                           return (
-                            <div 
+                            <Button
                               key={index}
-                              className="p-2 bg-white border rounded hover:bg-gray-50 cursor-pointer transition-colors text-xs"
-                              onClick={() => onStartLearning && onStartLearning(nodeId)}
+                              variant="outline"
+                              className="h-auto w-full justify-between whitespace-normal p-2 text-left"
+                              onClick={() => onStartLearning(nodeId)}
                             >
-                              <div className="flex items-center justify-between">
-                                <span>{node.title}</span>
-                                <ArrowRight className="w-3 h-3 text-gray-400" />
-                              </div>
-                            </div>
+                              <span>{node.title}</span>
+                              <ArrowRight className="w-3 h-3 text-gray-400" />
+                            </Button>
                           )
                         })}
                       </div>
@@ -1096,16 +1041,6 @@ function SupportedPracticeChallenge({
             )}
             
 
-            {/* 完了ボタン */}
-            <Button
-              onClick={completeChallenge}
-              className="w-full"
-              size="lg"
-              disabled={!completionAllowed}
-            >
-              {completionLabel}
-              <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
           </div>
           
         </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
 import { Tutorial } from './components/Tutorial'
@@ -81,8 +81,16 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
   const [quizAttemptHistory, setQuizAttemptHistory] = useState<readonly QuizAttemptResult[]>([])
   const [diagnosisError, setDiagnosisError] = useState('')
+  const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [progress, setProgress] = useState<Progress>(createInitialProgress)
+  const practiceDrafts = useRef<Record<string, string>>({})
+
+  useEffect(() => {
+    const viewport = document.scrollingElement ?? document.documentElement
+    viewport.scrollTop = 0
+  }, [phase, progress.currentNodeId])
+
   const quizScores = quizAttemptHistory
     .map(attempt => Math.round((attempt.score / attempt.maxScore) * 100))
   const canStartLearning = (nodeId: string) => submissionMode
@@ -96,6 +104,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     try {
       const result = await getDiagnosis(accessToken)
       if (result.status === 'complete') {
+        setSavedDiagnosisAnswers(result.diagnosis.answers)
         setRouteState(prev => applyDiagnosis(prev, result.diagnosis.answers))
         setDashboardNotice('diagnosis-restored')
         setPhase('dashboard')
@@ -115,6 +124,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   }
 
   const handleSurveyComplete = (answers: DiagnosisAnswers) => {
+    setSavedDiagnosisAnswers(answers)
     setRouteState(prev => applyDiagnosis(prev, pickRouteDiagnosisAnswers(answers)))
     setDashboardNotice('diagnosis-saved')
     setPhase('dashboard')
@@ -157,6 +167,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const handlePracticeComplete = () => {
     if (submissionMode) {
       completeCurrentUnit()
+      setPhase('dashboard')
       return
     }
     setPhase('reflection')
@@ -177,15 +188,16 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     }))
     setRouteState(prev => completeRouteNode(prev, progress.currentNodeId))
     setDashboardNotice('unit-completed')
-    setPhase('dashboard')
   }
 
   const handleReturnToLogin = () => {
     setUserData(null)
     setRouteState(createInitialRouteRuntimeState())
     setQuizAttemptHistory([])
+    practiceDrafts.current = {}
     setDiagnosisError('')
     setDashboardNotice(null)
+    setSavedDiagnosisAnswers(null)
     setProgress(createInitialProgress())
     setPhase('auth')
   }
@@ -220,7 +232,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
         <div className="min-h-screen flex items-center justify-center p-4">
           <div className="space-y-2 text-center" role="status" aria-live="polite">
             <p className="text-lg font-medium">保存済み診断を確認しています...</p>
-            <p className="text-sm text-muted-foreground">確認が終わるまでDashboardは表示されません。</p>
+            <p className="text-sm text-muted-foreground">確認後、学習一覧へ進みます。</p>
           </div>
         </div>
       )
@@ -240,6 +252,9 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
             >
               もう一度確認する
             </Button>
+            <Button className="w-full" variant="outline" onClick={handleReturnToLogin}>
+              ログイン画面へ戻る
+            </Button>
           </div>
         </div>
       )
@@ -250,6 +265,8 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onComplete={handleSurveyComplete}
           userName={userData?.displayName || 'ユーザー'}
           accessToken={userData?.accessToken || ''}
+          initialAnswers={savedDiagnosisAnswers ?? undefined}
+          onCancel={savedDiagnosisAnswers ? handleDashboard : undefined}
         />
       )
       
@@ -313,11 +330,14 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     case 'practice':
       return (
         <PracticeChallenge
+          key={progress.currentNodeId}
           nodeId={progress.currentNodeId}
           onComplete={handlePracticeComplete}
           onDashboard={handleDashboard}
           onStartLearning={handleStartLearning}
           canStartLearning={canStartLearning}
+          draftCode={practiceDrafts.current[progress.currentNodeId]}
+          onDraftChange={code => { practiceDrafts.current[progress.currentNodeId] = code }}
           completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
           onNestingCheck={submissionMode ? handleNestingCheck : undefined}
         />

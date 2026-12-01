@@ -17,7 +17,6 @@ import {
   QuizGradingInputError,
   type QuizQuestionGradingResult,
 } from '../features/quiz/grading'
-import { PILOT_QUIZ_NODE_IDS } from '../features/quiz/quizCatalog'
 import {
   createEmptyQuizAnswerState,
   buildQuizSubmission,
@@ -231,8 +230,7 @@ export function Quiz({
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="text-center text-muted-foreground">
-                <p>対象ノード: {nodeId}</p>
-                <p>現在接続済みの確認テスト: {PILOT_QUIZ_NODE_IDS.join(', ')}</p>
+                学習一覧へ戻るか、教材を開き直してください。
               </div>
               <div className="flex gap-4 justify-center">
                 <Button variant="outline" onClick={onDashboard}>
@@ -304,7 +302,7 @@ export function Quiz({
                     : `再挑戦が必要（${currentAttempt.passScore}/${currentAttempt.maxScore}未満）`}
                 </Badge>
                 <p className="text-sm text-muted-foreground mt-3">
-                  {currentAttempt.quizId} / {currentAttempt.questionSetVersion} / 試行{currentAttempt.attemptNumber}
+                  {currentAttempt.attemptNumber}回目の受験
                 </p>
               </div>
 
@@ -390,7 +388,7 @@ export function Quiz({
             <div className="quiz-header-copy">
               <h1>確認テスト: {nodeName}</h1>
               <p className="text-sm text-muted-foreground">
-                {quiz.quizId} / {quiz.questionSetVersion}
+                {quiz.maxScore}問中{quiz.passScore}問以上の正解で合格です。
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={onDashboard}>
@@ -400,7 +398,7 @@ export function Quiz({
           </div>
           <div className="flex justify-between text-sm text-muted-foreground mb-2">
             <span>問題 {currentQuestion + 1} / {quiz.questions.length}</span>
-            <span>試行 {attemptState?.nextAttemptNumber ?? 1} / 進捗: {Math.round(progress)}%</span>
+            <span>{attemptState?.nextAttemptNumber ?? 1}回目の受験</span>
           </div>
           <Progress value={progress} />
         </div>
@@ -411,10 +409,11 @@ export function Quiz({
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              <div className="text-lg whitespace-pre-wrap">{question.prompt}</div>
+              <div id={question.questionId} className="text-lg whitespace-pre-wrap">{question.prompt}</div>
 
               {question.type === 'single-choice' && (
                 <RadioGroup
+                  aria-labelledby={question.questionId}
                   value={currentAnswer?.type === 'single-choice' ? currentAnswer.choiceId : ''}
                   onValueChange={(value) => handleAnswer(value)}
                 >
@@ -422,13 +421,13 @@ export function Quiz({
                     const optionId = `${question.questionId}-${choice.id}`
 
                     return (
-                      <div
+                      <Label
                         key={choice.id}
+                        htmlFor={optionId}
                         className="flex items-center space-x-2 p-3 rounded border hover:bg-gray-50 cursor-pointer"
-                        onClick={() => document.getElementById(optionId)?.click()}
                       >
                         <RadioGroupItem value={choice.id} id={optionId} />
-                        <Label htmlFor={optionId} className="flex-1 cursor-pointer">
+                        <span className="flex-1">
                           <span className="mr-2 text-muted-foreground">{index + 1}.</span>
                           {choice.presentation === 'code' ? (
                             <pre className="inline-block align-top whitespace-pre-wrap font-mono text-sm">
@@ -437,8 +436,8 @@ export function Quiz({
                           ) : (
                             choice.label
                           )}
-                        </Label>
-                      </div>
+                        </span>
+                      </Label>
                     )
                   })}
                 </RadioGroup>
@@ -446,8 +445,9 @@ export function Quiz({
 
               {question.type === 'code-completion' && (
                 <div className="space-y-2">
-                  <Label>答えを入力してください:</Label>
+                  <Label htmlFor="quiz-code-answer">答えを入力してください</Label>
                   <Input
+                    id="quiz-code-answer"
                     placeholder="回答を入力"
                     value={currentAnswer?.type === 'code-completion' ? currentAnswer.answer : ''}
                     onChange={(event) => handleAnswer(event.target.value)}
