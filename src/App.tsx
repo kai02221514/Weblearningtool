@@ -9,7 +9,7 @@ import { Dashboard } from './components/Dashboard'
 import { Completion } from './components/Completion'
 import { LearningReflections } from './components/LearningReflections'
 import { LearningReflectionForm } from './components/LearningReflectionForm'
-import { getMvpLearningNodes, MVP_NODE_IDS } from './domain/mvpScope'
+import { getMvpLearningNodes, isMvpNodeId, MVP_NODE_IDS } from './domain/mvpScope'
 import type { QuizAttemptResult } from './features/quiz/attempts'
 import {
   applyDiagnosis,
@@ -24,6 +24,7 @@ import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } fr
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
+import { learningProgressEnabled, loadCompletedNodes, saveCompletedNode } from './utils/learningProgress'
 import { Alert, AlertDescription } from './components/ui/alert'
 import { Button } from './components/ui/button'
 
@@ -85,6 +86,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [progress, setProgress] = useState<Progress>(createInitialProgress)
   const practiceDrafts = useRef<Record<string, string>>({})
+  const persistProgress = learningProgressEnabled && !submissionMode
 
   useEffect(() => {
     const viewport = document.scrollingElement ?? document.documentElement
@@ -102,7 +104,14 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     setPhase('diagnosis-loading')
 
     try {
-      const result = await getDiagnosis(accessToken)
+      const [result, completedNodeIds] = await Promise.all([
+        getDiagnosis(accessToken),
+        persistProgress ? loadCompletedNodes(accessToken) : Promise.resolve([]),
+      ])
+      if (persistProgress) {
+        setProgress(previous => ({ ...previous, completedNodeIds }))
+        setRouteState(previous => completedNodeIds.reduce(completeRouteNode, previous))
+      }
       if (result.status === 'complete') {
         setSavedDiagnosisAnswers(result.diagnosis.answers)
         setRouteState(prev => applyDiagnosis(prev, result.diagnosis.answers))
@@ -188,6 +197,17 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     }))
     setRouteState(prev => completeRouteNode(prev, progress.currentNodeId))
     setDashboardNotice('unit-completed')
+  }
+
+  const confirmCurrentUnit = async (reflectionData: ReflectionData) => {
+    if (persistProgress) {
+      const nodeId = progress.currentNodeId
+      if (!userData?.accessToken || !isMvpNodeId(nodeId)) {
+        throw new Error('学習進捗を保存できませんでした。ログインし直してください。')
+      }
+      await saveCompletedNode(userData.accessToken, nodeId)
+    }
+    completeCurrentUnit(reflectionData)
   }
 
   const handleReturnToLogin = () => {
@@ -298,6 +318,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           routeResult={routeState.result}
           notice={dashboardNotice}
           submissionMode={submissionMode}
+          persistentProgress={persistProgress}
         />
       )
       
@@ -355,7 +376,8 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     case 'reflection':
       return (
         <LearningReflectionForm
-          onComplete={completeCurrentUnit}
+          onComplete={confirmCurrentUnit}
+          persistentProgress={persistProgress}
           onDashboard={handleDashboard}
           currentNodeId={progress.currentNodeId}
           currentNodeName={progress.currentNodeName}

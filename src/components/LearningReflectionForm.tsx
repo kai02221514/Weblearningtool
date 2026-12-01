@@ -23,8 +23,9 @@ interface ReflectionData {
 }
 
 interface LearningReflectionFormProps {
-  onComplete: (reflectionData: ReflectionData) => void
+  onComplete: (reflectionData: ReflectionData) => Promise<void> | void
   onDashboard: () => void
+  persistentProgress?: boolean
   currentNodeId: string
   currentNodeName: string
 }
@@ -52,14 +53,17 @@ const cssConcepts = [
 export function LearningReflectionForm({
   onComplete,
   onDashboard,
+  persistentProgress = false,
   currentNodeId,
   currentNodeName,
 }: LearningReflectionFormProps) {
   const [struggledConcepts, setStruggledConcepts] = useState<string[]>([])
   const [reflection, setReflection] = useState('')
   const [completedReflection, setCompletedReflection] = useState<ReflectionData | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
+  const [completionError, setCompletionError] = useState('')
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const recommendations = generateRecommendations(struggledConcepts)
     
     const reflectionData: ReflectionData = {
@@ -72,8 +76,16 @@ export function LearningReflectionForm({
       recommendations
     }
 
-    onComplete(reflectionData)
-    setCompletedReflection(reflectionData)
+    setCompletionError('')
+    setIsSaving(true)
+    try {
+      await onComplete(reflectionData)
+      setCompletedReflection(reflectionData)
+    } catch (error) {
+      setCompletionError(error instanceof Error ? error.message : '単元の完了を保存できませんでした。')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const generateRecommendations = (concepts: string[]): string[] => {
@@ -115,7 +127,9 @@ export function LearningReflectionForm({
                 学習一覧で、完了状態と更新後の推薦を確認できます。
               </p>
               <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-                振り返りと学習進捗はこのセッション内だけで保持され、再ログイン後には復元されません。
+                {persistentProgress
+                  ? 'この単元の完了を保存しました。振り返りはこのセッション内だけで保持されます。'
+                  : '振り返りと学習進捗はこのセッション内だけで保持され、再ログイン後には復元されません。'}
               </p>
               <Button size="lg" onClick={onDashboard}>
                 学習一覧で次の推薦を見る
@@ -134,7 +148,7 @@ export function LearningReflectionForm({
       <div className="bg-white border-b">
         <div className="max-w-4xl mx-auto px-4 py-6">
           <div className="flex items-center gap-4">
-            <Button onClick={onDashboard} variant="outline" size="sm">
+            <Button onClick={onDashboard} variant="outline" size="sm" disabled={isSaving}>
               <Home className="w-4 h-4 mr-2" />
               ダッシュボード
             </Button>
@@ -228,7 +242,9 @@ export function LearningReflectionForm({
                   この単元を完了する
                 </h4>
                 <p className="text-sm text-green-700 mb-3">
-                  「振り返りを確定する」と、この単元を現在のセッション内で完了にします。
+                  {persistentProgress
+                    ? '振り返りを確定すると、この単元の完了を保存します。'
+                    : '振り返りを確定すると、このセッションで単元が完了します。'}
                 </p>
               </div>
 
@@ -236,9 +252,10 @@ export function LearningReflectionForm({
                 <p className="text-muted-foreground">
                   振り返りは空欄でも完了できます。
                 </p>
-                <Button onClick={handleSubmit} size="lg">
+                {completionError && <p role="alert" className="text-sm text-red-800">{completionError}</p>}
+                <Button onClick={handleSubmit} size="lg" disabled={isSaving}>
                   <CheckCircle className="w-4 h-4 mr-2" />
-                  振り返りを確定して単元を完了する
+                  {isSaving ? '単元の完了を確認しています…' : '振り返りを確定して単元を完了する'}
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
               </div>
