@@ -50,8 +50,8 @@ describe('KAI-24 pilot quiz integration', () => {
       expect(quiz.passScore).toBe(2)
     }
 
-    expect(resolvePilotQuizByNodeId('html-022')).toBeNull()
-    expect(resolvePilotQuizByNodeId('css-010')).toBeNull()
+    expect(resolvePilotQuizByNodeId('html-022')?.nodeId).toBe('html-022')
+    expect(resolvePilotQuizByNodeId('css-010')?.nodeId).toBe('css-010')
     expect(resolvePilotQuizByNodeId('unknown-node')).toBeNull()
   })
 
@@ -89,7 +89,7 @@ describe('KAI-24 pilot quiz integration', () => {
       const codeQuestion = quiz.questions.find(question => question.type === 'code-completion')
 
       if (codeQuestion === undefined) {
-        expect(['html-000', 'html-020']).toContain(quiz.nodeId)
+        expect(['html-010', 'html-021', 'css-011']).not.toContain(quiz.nodeId)
         continue
       }
 

@@ -37,7 +37,7 @@ describe('quiz UI model', () => {
   })
 
   it('does not fall back to the old fixed quiz for unsupported nodes', () => {
-    expect(resolvePilotQuizByNodeId('html-022')).toBeNull()
+    expect(resolvePilotQuizByNodeId('html-022')?.nodeId).toBe('html-022')
     expect(resolvePilotQuizByNodeId('unknown-node')).toBeNull()
   })
 

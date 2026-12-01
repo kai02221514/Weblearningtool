@@ -97,13 +97,14 @@ export function Dashboard({
   const recommendations = getPresentedRecommendations(routeResult, submissionMode ? isSubmissionNode : undefined)
   const visibleNodes = submissionMode ? learningNodesArray.filter(node => isSubmissionNode(node.id)) : learningNodesArray
   const submissionComplete = submissionMode && SUBMISSION_NODE_IDS.every(id => progress.completedNodeIds.includes(id))
+  const mvpComplete = !submissionMode && visibleNodes.every(node => progress.completedNodeIds.includes(node.id))
+  const completionMessage = submissionComplete ? '提出版のHTML基礎4単元をすべて完了しました。'
+    : mvpComplete ? 'MVPの12単元をすべて完了しました。' : null
   const routeStatusMessage = routeResult.status === 'error'
     ? getRouteStatusMessage(routeResult.status)
-    : submissionComplete
-      ? '提出版のHTML基礎4単元をすべて完了しました。'
-      : submissionMode && recommendations.length === 0
+    : completionMessage ?? (submissionMode && recommendations.length === 0
         ? 'この範囲で新しい推薦はありません。習得を仮定した単元は一覧から受講できます。'
-        : getRouteStatusMessage(routeResult.status)
+        : getRouteStatusMessage(routeResult.status))
   const recommendedNodeIds = new Set(recommendations.map(item => item.node.id))
 
   return (
@@ -267,12 +268,12 @@ export function Dashboard({
                             </div>
                             <Button
                               onClick={() => onStartLearning(recommendation.node.id)}
-                              disabled={submissionMode && !checkPrerequisites(recommendation.node.id).met}
+                              disabled={!checkPrerequisites(recommendation.node.id).met}
                               size={index === 0 ? 'lg' : 'sm'}
                               variant={index === 0 ? 'default' : 'outline'}
                             >
                               {index === 0 && <ArrowRight className="w-4 h-4 mr-1" />}
-                              {submissionMode && !checkPrerequisites(recommendation.node.id).met
+                              {!checkPrerequisites(recommendation.node.id).met
                                 ? '前提単元を完了してください'
                                 : index === 0 ? 'この単元を始める' : '開始'}
                             </Button>
@@ -285,31 +286,20 @@ export function Dashboard({
 
                 {/* 全学習モジュール一覧 */}
                 {(() => {
-                  // ノードをステータスで分類
-                  const availableNodes: Array<{ node: typeof learningNodesArray[number], status: string, prereqCheck: ReturnType<typeof checkPrerequisites> }> = []
-                  const lockedNodes: Array<{ node: typeof learningNodesArray[number], status: string, prereqCheck: ReturnType<typeof checkPrerequisites> }> = []
-                  
-                  visibleNodes.forEach((node) => {
+                  const displayNodes = visibleNodes.map(node => {
                     const isCompleted = (progress.completedNodeIds || []).includes(node.id)
                     const isRecommended = recommendedNodeIds.has(node.id)
                     const prereqCheck = checkPrerequisites(node.id)
-                    const status = isCompleted ? 'completed' : 
-                                  isRecommended ? 'current' : 
-                                  !prereqCheck.met ? 'locked' : 'available'
-                    
-                    if (status === 'available') {
-                      availableNodes.push({ node, status, prereqCheck })
-                    } else if (status === 'locked') {
-                      lockedNodes.push({ node, status, prereqCheck })
-                    }
+                    const status = !prereqCheck.met ? 'locked'
+                      : isCompleted ? 'completed'
+                      : isRecommended ? 'current' : 'available'
+                    return { node, status, prereqCheck }
                   })
-                  
-                  // 利用可能な全てとロック中の3件を結合
-                  const displayNodes = [...availableNodes, ...lockedNodes.slice(0, 3)]
                   
                   return displayNodes.map(({ node, status, prereqCheck }) => (
                     <div
                       key={node.id}
+                      data-testid={`learning-node-${node.id}`}
                       className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 transition-colors"
                     >
                       <div className="flex items-center gap-4">
@@ -325,6 +315,9 @@ export function Dashboard({
                         <div>
                           <h3 className="font-medium">{node.title}</h3>
                           <p className="text-sm text-muted-foreground">{node.summary}</p>
+                          {!prereqCheck.met && (
+                            <p className="text-xs text-muted-foreground">前提単元: {prereqCheck.unmetNodes.join('、')}</p>
+                          )}
                           <div className="flex items-center gap-2 mt-1">
                             <Badge variant="outline" className={getStatusColor(status)}>
                               {status === 'completed' ? '完了' : 

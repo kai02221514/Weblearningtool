@@ -20,7 +20,7 @@ import {
   recordSubmissionNestingCheck,
   startRouteNode,
 } from './features/route/routeRuntime'
-import { canStartSubmissionNode, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
+import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
@@ -84,8 +84,10 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [progress, setProgress] = useState<Progress>(createInitialProgress)
   const quizScores = quizAttemptHistory
-    .filter(attempt => attempt.passed)
     .map(attempt => Math.round((attempt.score / attempt.maxScore) * 100))
+  const canStartLearning = (nodeId: string) => submissionMode
+    ? canStartSubmissionNode(nodeId, routeState.progress)
+    : getUnmetPrerequisites(nodeId, routeState.progress).length === 0
 
   const resolveDiagnosis = async (accessToken: string) => {
     setDiagnosisError('')
@@ -125,7 +127,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const handleStartLearning = (nodeId: string) => {
     const node = learningNodes.find(item => item.id === nodeId)
     if (!node) return
-    if (submissionMode && !canStartSubmissionNode(node.id, routeState.progress)) return
+    if (!canStartLearning(node.id)) return
 
     setProgress(prev => ({
       ...prev,
@@ -315,7 +317,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onComplete={handlePracticeComplete}
           onDashboard={handleDashboard}
           onStartLearning={handleStartLearning}
-          canStartLearning={submissionMode ? nodeId => canStartSubmissionNode(nodeId, routeState.progress) : undefined}
+          canStartLearning={canStartLearning}
           completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
           onNestingCheck={submissionMode ? handleNestingCheck : undefined}
         />

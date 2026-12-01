@@ -3,7 +3,7 @@ import type { QuizDefinition, SingleChoiceQuestion } from '../types'
 
 const sourceDocumentPath = 'docs/content/pilot-quiz-prototype.md'
 
-function choiceQuestion(
+export function choiceQuestion(
   nodeId: MvpNodeId,
   number: number,
   prompt: string,
@@ -11,6 +11,7 @@ function choiceQuestion(
   correctIndex: 0 | 1 | 2,
   explanation: string,
   relatedPrerequisiteNodeIds: readonly MvpNodeId[],
+  reviewNote = 'D-032の提出版。研究者本人が提示された内容を確認済み。',
 ): SingleChoiceQuestion {
   const questionId = `${nodeId}-q${number}`
   const choices = labels.map((label, index) => ({
@@ -33,7 +34,7 @@ function choiceQuestion(
     explanation,
     mainReviewNodeId: nodeId,
     relatedPrerequisiteNodeIds,
-    researchMetadata: { notes: ['D-032の提出版草案。研究者内容レビュー待ち。'] },
+    researchMetadata: { notes: [reviewNote] },
   }
 }
 

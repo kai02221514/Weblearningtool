@@ -79,7 +79,7 @@ describe('Dashboard route rendering', () => {
 
     expect(renderDashboard(active.result)).toContain('現在の入力に基づく推薦です。')
     expect(renderDashboard(completed.result, completed.progress.completedNodeIds))
-      .toContain('MVP対象の学習ノードはすべて完了しています。')
+      .toContain('MVPの12単元をすべて完了しました。')
     const errorHtml = renderDashboard(error)
     expect(errorHtml).toContain('推薦の生成中にエラーが発生しました。')
     expect(errorHtml).toContain('学習カタログを確認できないため')

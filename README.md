@@ -38,6 +38,8 @@ VITE_SUPABASE_URL=https://synthetic.invalid VITE_SUPABASE_PUBLISHABLE_KEY=synthe
 
 再現用の自動検証は `npm run verify`。合成比較に絞る場合は `npm test -- src/features/route/submissionEvaluation.test.ts`。ケースと主張の範囲は [評価計画](docs/research/05-evaluation-plan.md) を参照する。
 
+MVP 12単元を通しで確認する場合は、同じ合成デモをクエリなしの `/manual/kai-29/` で開く。各単元の教材・確認テスト・実践課題・振り返りを経て、学習一覧で前提の解除・完了・復習を確認できる。追加7単元の実践課題は画面上の条件を見て自己確認する。
+
 現在の検証入口は次の通りです。
 
 ```bash

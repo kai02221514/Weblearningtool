@@ -146,7 +146,7 @@ function evaluateCss011(code: string): Record<string, boolean> {
   }
 }
 
-const evaluators: Record<PilotPracticeNodeId, (code: string) => Record<string, boolean>> = {
+const evaluators: Partial<Record<PilotPracticeNodeId, (code: string) => Record<string, boolean>>> = {
   'html-000': evaluateHtml000,
   'html-010': evaluateHtml010,
   'html-020': evaluateHtml020,
@@ -163,7 +163,8 @@ export function evaluatePracticeCode(
     throw new Error(`Unsupported pilot practice node: ${nodeId}`)
   }
 
-  const automaticResults = evaluators[nodeId](code)
+  const evaluate = evaluators[nodeId]
+  const automaticResults = evaluate?.(code) ?? {}
   const conditionResults: PracticeConditionResult[] = challenge.completionConditions.map(condition => ({
     ...condition,
     passed: condition.mode === 'display-only'
@@ -176,6 +177,8 @@ export function evaluatePracticeCode(
     automaticChecksPassed: conditionResults
       .filter(condition => condition.mode === 'limited-automatic')
       .every(condition => condition.passed === true),
-    note: '自動判定は対象構造の限定チェックです。見た目と意味の妥当性はプレビューで確認してください。',
+    note: evaluate
+      ? '自動判定は対象構造の限定チェックです。見た目と意味の妥当性はプレビューで確認してください。'
+      : 'この課題は、条件に沿ってコードとプレビューを確認します。',
   }
 }

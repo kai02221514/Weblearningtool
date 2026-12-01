@@ -308,7 +308,9 @@ function SupportedPracticeChallenge({
 
     setEvaluation(result)
 
-    if (result.automaticChecksPassed) {
+    if (!result.conditionResults.some(condition => condition.mode === 'limited-automatic')) {
+      setFeedback({ type: 'warning', message: result.note })
+    } else if (result.automaticChecksPassed) {
       setFeedback({
         type: 'success',
         message: '限定自動判定の条件を満たしました。表示確認の条件はプレビューで確認してください。'
@@ -352,6 +354,10 @@ function SupportedPracticeChallenge({
 
   // 簡易プレビュー生成
   const previewContent = code.replace(/<!DOCTYPE html>|<html>|<\/html>/g, '')
+  // ページ内リンクの解決先をアプリのURLからプレビュー文書へ切り替える。
+  const previewDocument = challenge.nodeId === 'html-022'
+    ? code.replace(/^\s*(?:<!doctype\s+html\s*>\s*)?/i, '$&<base href="about:srcdoc">')
+    : code
 
   // エラーに基づく推奨ノードの取得
   const getRecommendationsFromErrors = () => {
@@ -685,7 +691,7 @@ function SupportedPracticeChallenge({
                 </div>
                 <div className="h-[220px] bg-white overflow-auto p-3">
                   <iframe
-                    srcDoc={code}
+                    srcDoc={previewDocument}
                     className="w-full h-full border-0"
                     title="Code Preview"
                     sandbox="allow-same-origin"
