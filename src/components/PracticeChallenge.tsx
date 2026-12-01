@@ -20,13 +20,15 @@ import type {
 } from '../features/practice/types'
 import { LearningFlowProgress } from './LearningFlowProgress'
 
-const learningNodesArray = getMvpLearningNodes()
+const mvpLearningNodes = getMvpLearningNodes()
 
 interface PracticeChallengeProps {
   nodeId: string
   onComplete: () => void
   onDashboard: () => void
   onStartLearning?: (nodeId: string) => void
+  canStartLearning?: (nodeId: string) => boolean
+  completionLabel?: string
   initialCode?: string
 }
 
@@ -45,6 +47,8 @@ export function PracticeChallenge({
   onComplete,
   onDashboard,
   onStartLearning,
+  canStartLearning,
+  completionLabel,
   initialCode,
 }: PracticeChallengeProps) {
   const challenge = getPilotPracticeChallenge(nodeId)
@@ -79,6 +83,8 @@ export function PracticeChallenge({
       onComplete={onComplete}
       onDashboard={onDashboard}
       onStartLearning={onStartLearning}
+      canStartLearning={canStartLearning}
+      completionLabel={completionLabel}
     />
   )
 }
@@ -88,6 +94,8 @@ interface SupportedPracticeChallengeProps {
   onComplete: () => void
   onDashboard: () => void
   onStartLearning?: (nodeId: string) => void
+  canStartLearning?: (nodeId: string) => boolean
+  completionLabel?: string
   initialCode?: string
 }
 
@@ -96,6 +104,8 @@ function SupportedPracticeChallenge({
   onComplete,
   onDashboard,
   onStartLearning,
+  canStartLearning,
+  completionLabel = '実践課題を完了して振り返りへ',
   initialCode,
 }: SupportedPracticeChallengeProps) {
   const startingCode = initialCode ?? challenge.initialCode
@@ -111,6 +121,9 @@ function SupportedPracticeChallenge({
   const [selectedNodeForPreview, setSelectedNodeForPreview] = useState<string | null>(null)
   
   const currentChallengeNodeId = challenge.nodeId
+  const learningNodesArray = canStartLearning
+    ? mvpLearningNodes.filter(node => canStartLearning(node.id))
+    : mvpLearningNodes
   const currentNode = learningNodesArray.find(n => n.id === currentChallengeNodeId)
   
   // SRKエラーのstate
@@ -1069,7 +1082,7 @@ function SupportedPracticeChallenge({
               size="lg"
               disabled={!completionAllowed}
             >
-              実践課題を完了して振り返りへ
+              {completionLabel}
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </div>

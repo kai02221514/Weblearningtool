@@ -63,6 +63,31 @@ function textContent(node: MarkupNode | undefined): string {
   return `${node.text}${node.children.map(textContent).join('')}`.trim()
 }
 
+function evaluateHtml000(code: string): Record<string, boolean> {
+  const parsed = parseLimitedMarkup(code)
+  const body = directChild(directChild(parsed.root, 'html'), 'body')
+  return {
+    'heading-text': parsed.wellFormed && textContent(directChild(body, 'h1')).length > 0,
+  }
+}
+
+function evaluateHtml020(code: string): Record<string, boolean> {
+  const parsed = parseLimitedMarkup(code)
+  const children = directChild(directChild(parsed.root, 'html'), 'body')?.children ?? []
+  const paragraphs = children.filter(child => child.name === 'p')
+  const paragraphsClosed = parsed.wellFormed
+    && paragraphs.length === 2
+    && paragraphs.every(paragraph => textContent(paragraph).length > 0)
+  const firstParagraphIndex = children.indexOf(paragraphs[0])
+  const secondParagraphIndex = children.indexOf(paragraphs[1])
+
+  return {
+    'paragraphs-closed': paragraphsClosed,
+    'separator-between': paragraphsClosed
+      && children.slice(firstParagraphIndex + 1, secondParagraphIndex).some(child => child.name === 'hr'),
+  }
+}
+
 function evaluateHtml010(code: string): Record<string, boolean> {
   const parsed = parseLimitedMarkup(code)
   const html = directChild(parsed.root, 'html')
@@ -122,7 +147,9 @@ function evaluateCss011(code: string): Record<string, boolean> {
 }
 
 const evaluators: Record<PilotPracticeNodeId, (code: string) => Record<string, boolean>> = {
+  'html-000': evaluateHtml000,
   'html-010': evaluateHtml010,
+  'html-020': evaluateHtml020,
   'html-021': evaluateHtml021,
   'css-011': evaluateCss011,
 }

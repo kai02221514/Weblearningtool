@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagnosisAnswers, StoredDiagnosis } from '../supabase/functions/_shared/diagnosis'
 import App from './App'
+import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
 import { getDiagnosis, saveDiagnosis, signin, signup } from './utils/auth'
 
 vi.mock('./components/ui/select', async () => {
@@ -104,9 +105,9 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-async function signIn() {
+async function signIn(submissionMode = false) {
   const user = userEvent.setup()
-  render(<App />)
+  render(<App submissionMode={submissionMode} />)
   await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
   await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
   await user.click(screen.getByRole('button', { name: 'ログインする' }))
@@ -203,6 +204,53 @@ describe('authenticated diagnosis flow', () => {
   })
 
   afterEach(() => cleanup())
+
+  it('completes all four submission nodes through the normal learning screens', async () => {
+    mockedGetDiagnosis.mockResolvedValue({ status: 'complete', diagnosis: storedDiagnosis(beginnerAnswers) })
+    const user = await signIn(true)
+    await screen.findByTestId('route-recommendation-html-000')
+    const lockedButton = within(screen.getByTestId('route-recommendation-html-010'))
+      .getByRole('button', { name: '前提単元を完了してください' })
+    expect((lockedButton as HTMLButtonElement).disabled).toBe(true)
+
+    const units = [
+      ['html-000', '<h1>自己紹介</h1><p>こんにちは</p>'],
+      ['html-010', '<p>こんにちは</p>'],
+      ['html-020', '<p>お知らせ</p><hr><p>次の話題です。</p>'],
+      ['html-021', '<p><strong>重要</strong>なお知らせです。</p>'],
+    ] as const
+    for (const [nodeId, body] of units) {
+      const recommendation = await screen.findByTestId(`route-recommendation-${nodeId}`)
+      await user.click(within(recommendation).getByRole('button', { name: 'この単元を始める' }))
+      await user.click(screen.getByRole('button', { name: '教材を開始する' }))
+      await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
+      await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+
+      const quiz = resolvePilotQuizByNodeId(nodeId)
+      if (!quiz) throw new Error(`Missing quiz for ${nodeId}`)
+      for (const [index, question] of quiz.questions.entries()) {
+        if (question.type === 'single-choice') {
+          const choiceIndex = question.choices.findIndex(choice => choice.id === question.correctChoiceId)
+          await user.click(screen.getAllByRole('radio')[choiceIndex])
+        } else {
+          fireEvent.change(screen.getByPlaceholderText('回答を入力'), { target: { value: question.correctAnswer } })
+        }
+        await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
+      }
+      await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
+      fireEvent.change(screen.getByPlaceholderText('HTMLコードをここに入力...'), {
+        target: { value: `<!DOCTYPE html><html><head><title>確認</title></head><body>${body}</body></html>` },
+      })
+      await user.click(screen.getByRole('button', { name: '条件を確認' }))
+      await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
+      await user.click(screen.getByRole('button', { name: '実践課題を完了して学習一覧へ' }))
+    }
+
+    expect(screen.getByTestId('dashboard-session-progress').getAttribute('data-completed-count')).toBe('4')
+    expect(screen.getByTestId('route-status').textContent).toContain('提出版のHTML基礎4単元をすべて完了しました')
+    expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
+    expect(screen.queryByTestId('route-recommendation-css-000')).toBeNull()
+  }, 15_000)
 
   it('keeps the email after account creation and clearly returns to login', async () => {
     const creation = deferred<Awaited<ReturnType<typeof signup>>>()

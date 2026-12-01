@@ -63,10 +63,12 @@ export function getRouteStatusMessage(status: RouteGenerationResult['status']): 
 
 export function getPresentedRecommendations(
   result: RouteGenerationResult,
+  includeNode?: (nodeId: string) => boolean,
 ): PresentedRecommendation[] {
   const nodeById = new Map(getMvpLearningNodes().map(node => [node.id, node]))
 
-  return result.route.slice(0, result.presentedCount).flatMap(item => {
+  const route = includeNode ? result.route.filter(item => includeNode(item.nodeId)) : result.route
+  return route.slice(0, result.presentedCount).flatMap(item => {
     const node = nodeById.get(item.nodeId)
     if (!node) return []
 

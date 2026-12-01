@@ -20,6 +20,7 @@ interface DisplayToken {
 }
 
 const expectedSectionTitlesByNodeId = {
+  'html-000': ['構造・見た目・動き', '書いた構造をプレビューで確かめる'],
   'html-010': [
     '3.1 最小のHTML文書',
     '3.2 <!DOCTYPE html> の役割',
@@ -28,6 +29,7 @@ const expectedSectionTitlesByNodeId = {
     '3.5 body要素の役割',
     '3.6 よくある間違い',
   ],
+  'html-020': ['開始タグ・内容・終了タグ', '内容と終了タグを持たない要素'],
   'html-021': [
     '4. html-021: 入れ子構造',
     '4.1 要素の中に要素を入れる（入れ子）',
@@ -48,7 +50,9 @@ const expectedSectionTitlesByNodeId = {
 } as const
 
 const sourceSectionHeadingByNodeId = {
+  'html-000': '## 提出版 html-000: HTMLとは何か',
   'html-010': '## 3. html-010: HTML基本骨格',
+  'html-020': '## 提出版 html-020: 要素とタグ',
   'html-021': '## 4. html-021: 入れ子構造',
   'css-011': '## 5. css-011: CSS基本構文',
 } as const
@@ -240,7 +244,7 @@ function getMaterialText(nodeId: (typeof PILOT_MATERIAL_NODE_IDS)[number]): stri
 
 describe('pilot learning material catalog', () => {
   it('uses the same canonical pilot node ids as quiz and practice', () => {
-    expect(PILOT_MATERIAL_NODE_IDS).toEqual(['html-010', 'html-021', 'css-011'])
+    expect(PILOT_MATERIAL_NODE_IDS).toEqual(['html-000', 'html-010', 'html-020', 'html-021', 'css-011'])
     expect(PILOT_MATERIAL_NODE_IDS).toEqual(PILOT_QUIZ_NODE_IDS)
     expect(PILOT_MATERIAL_NODE_IDS).toEqual(PILOT_PRACTICE_NODE_IDS)
 
@@ -257,7 +261,10 @@ describe('pilot learning material catalog', () => {
 
     expect(materials.map(material => material.nodeId)).toEqual([...PILOT_MATERIAL_NODE_IDS])
     for (const material of materials) {
-      expect(material.reviewStatus).toBe('研究者レビュー済み・予備試行前')
+      const submissionDraft = material.nodeId === 'html-000' || material.nodeId === 'html-020'
+      expect(material.reviewStatus).toBe(
+        submissionDraft ? '提出版草案・研究者内容レビュー待ち' : '研究者レビュー済み・予備試行前',
+      )
       expect(material.sourceDocumentPath).toBe('docs/content/pilot-material-draft.md')
       expect(material.sourceSection).toContain(material.nodeId)
       expect(material.sections.map(section => section.title)).toEqual(
@@ -357,8 +364,8 @@ describe('pilot learning material catalog', () => {
   })
 
   it('returns no fallback material for unsupported nodes', () => {
-    expect(resolvePilotLearningMaterial('html-000')).toBeNull()
-    expect(resolvePilotLearningMaterial('html-020')).toBeNull()
+    expect(resolvePilotLearningMaterial('html-022')).toBeNull()
+    expect(resolvePilotLearningMaterial('css-010')).toBeNull()
     expect(resolvePilotLearningMaterial('unknown-node')).toBeNull()
   })
 })

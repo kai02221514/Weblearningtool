@@ -4,6 +4,25 @@ import { evaluatePracticeCode } from './evaluatePractice'
 import { pilotPracticeChallenges } from './pilotPracticeChallenges'
 
 describe('evaluatePracticeCode', () => {
+  it('requires actual heading text in the html-000 practice', () => {
+    const template = pilotPracticeChallenges['html-000'].initialCode
+    expect(evaluatePracticeCode('html-000', template).automaticChecksPassed).toBe(false)
+    expect(evaluatePracticeCode('html-000', template.replace('<h1></h1>', '<h1>自己紹介</h1>')).automaticChecksPassed).toBe(true)
+  })
+
+  it('accepts hr between two closed paragraphs and rejects an hr closing tag', () => {
+    const valid = '<html><body><p>最初</p><hr><p>次</p></body></html>'
+    const invalid = [
+      valid.replace('<hr>', '<hr></hr>'),
+      valid.replace('</p><hr>', '<hr>'),
+      valid.replace('<p>最初</p><hr>', '<hr><p>最初</p>'),
+    ]
+    expect(evaluatePracticeCode('html-020', valid).automaticChecksPassed).toBe(true)
+    for (const attempt of invalid) {
+      expect(evaluatePracticeCode('html-020', attempt).automaticChecksPassed).toBe(false)
+    }
+  })
+
   it('accepts an html-010 solution within the reviewed material range', () => {
     const result = evaluatePracticeCode('html-010', `<!DOCTYPE html>
 <html>

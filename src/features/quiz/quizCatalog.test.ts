@@ -10,7 +10,9 @@ import {
 } from './quizCatalog'
 
 const expectedQuestionSetVersionByNodeId = {
+  'html-000': 'quiz-html-000/v0.1',
   'html-010': 'quiz-html-010/v0.2',
+  'html-020': 'quiz-html-020/v0.1',
   'html-021': 'quiz-html-021/v0.2',
   'css-011': 'quiz-css-011/v0.2',
 } as const satisfies Record<PilotQuizNodeId, string>
@@ -25,15 +27,15 @@ const codeCompletionQuestionById = Object.fromEntries(
 )
 
 describe('pilot quiz catalog', () => {
-  it('defines exactly three pilot quiz definitions for the approved nodes', () => {
-    expect(PILOT_QUIZ_CATALOG).toHaveLength(3)
+  it('defines quizzes for the existing and submission foundation nodes', () => {
+    expect(PILOT_QUIZ_CATALOG).toHaveLength(5)
     expect(PILOT_QUIZ_CATALOG.map(quiz => quiz.nodeId)).toEqual([...PILOT_QUIZ_NODE_IDS])
   })
 
-  it('defines exactly three questions per node and nine questions overall', () => {
+  it('defines exactly three questions per node', () => {
     const questions = PILOT_QUIZ_CATALOG.flatMap(quiz => quiz.questions)
 
-    expect(questions).toHaveLength(9)
+    expect(questions).toHaveLength(15)
 
     for (const quiz of PILOT_QUIZ_CATALOG) {
       expect(quiz.questions).toHaveLength(3)

@@ -19,6 +19,7 @@ import {
   recordQuizAttempt,
   startRouteNode,
 } from './features/route/routeRuntime'
+import { canStartSubmissionNode, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
 import { Alert, AlertDescription } from './components/ui/alert'
@@ -74,7 +75,7 @@ const createInitialProgress = (): Progress => ({
   reflections: [],
 })
 
-export default function App() {
+export default function App({ submissionMode = false }: { submissionMode?: boolean }) {
   const [phase, setPhase] = useState<Phase>('auth')
   const [userData, setUserData] = useState<UserData | null>(null)
   const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
@@ -121,6 +122,7 @@ export default function App() {
   const handleStartLearning = (nodeId: string) => {
     const node = learningNodes.find(item => item.id === nodeId)
     if (!node) return
+    if (submissionMode && !canStartSubmissionNode(node.id, routeState.progress)) return
 
     setProgress(prev => ({
       ...prev,
@@ -152,16 +154,20 @@ export default function App() {
   }
 
   const handlePracticeComplete = () => {
+    if (submissionMode) {
+      completeCurrentUnit()
+      return
+    }
     setPhase('reflection')
   }
 
-  const handleReflectionComplete = (reflectionData: ReflectionData) => {
+  const completeCurrentUnit = (reflectionData?: ReflectionData) => {
     setProgress(prev => ({
       ...prev,
       completedNodeIds: prev.completedNodeIds.includes(prev.currentNodeId)
         ? prev.completedNodeIds
         : [...prev.completedNodeIds, prev.currentNodeId],
-      reflections: [...prev.reflections, reflectionData]
+      reflections: reflectionData ? [...prev.reflections, reflectionData] : prev.reflections
     }))
     setRouteState(prev => completeRouteNode(prev, progress.currentNodeId))
     setDashboardNotice('unit-completed')
@@ -260,12 +266,14 @@ export default function App() {
           userData={userData}
           progress={{
             ...progress,
+            totalNodes: submissionMode ? SUBMISSION_NODE_IDS.length : progress.totalNodes,
             completedNodeIds: routeState.progress.completedNodeIds,
             assumedNodeIds: routeState.progress.assumedNodeIds,
             inProgressNodeId: routeState.progress.inProgressNodeId,
           }}
           routeResult={routeState.result}
           notice={dashboardNotice}
+          submissionMode={submissionMode}
         />
       )
       
@@ -300,6 +308,8 @@ export default function App() {
           onComplete={handlePracticeComplete}
           onDashboard={handleDashboard}
           onStartLearning={handleStartLearning}
+          canStartLearning={submissionMode ? nodeId => canStartSubmissionNode(nodeId, routeState.progress) : undefined}
+          completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
         />
       )
       
@@ -315,7 +325,7 @@ export default function App() {
     case 'reflection':
       return (
         <LearningReflectionForm
-          onComplete={handleReflectionComplete}
+          onComplete={completeCurrentUnit}
           onDashboard={handleDashboard}
           currentNodeId={progress.currentNodeId}
           currentNodeName={progress.currentNodeName}

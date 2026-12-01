@@ -93,7 +93,7 @@ function Harness() {
           保存済み診断を消去
         </button>
       </aside>
-      <App />
+      <App submissionMode={new URLSearchParams(window.location.search).get('submission') === '1'} />
     </>
   )
 }
