@@ -43,6 +43,7 @@ interface DashboardProps {
   routeResult: RouteGenerationResult
   notice: 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
   submissionMode?: boolean
+  persistentProgress?: boolean
 }
 
 const learningNodesArray = getMvpLearningNodes()
@@ -56,6 +57,7 @@ export function Dashboard({
   routeResult,
   notice,
   submissionMode = false,
+  persistentProgress = false,
 }: DashboardProps) {
   const overallProgress = (progress.completedNodeIds.length / progress.totalNodes) * 100
   const averageQuizScore = progress.quizScores.length > 0 
@@ -146,7 +148,9 @@ export function Dashboard({
             data-testid="dashboard-notice"
           >
             {notice === 'diagnosis-saved' && '診断を保存し、回答から推薦ルートを作成しました。'}
-            {notice === 'diagnosis-restored' && '保存済み診断を読み込み、その回答から推薦ルートを再生成しました。学習進捗はこのセッションから始まります。'}
+            {notice === 'diagnosis-restored' && (persistentProgress
+              ? '保存済みの診断と完了状況を読み込み、続きの単元を表示しています。'
+              : '保存済み診断を読み込み、その回答から推薦ルートを再生成しました。学習進捗はこのセッションから始まります。')}
             {notice === 'unit-completed' && 'このセッションで単元を完了し、現在の進捗から推薦ルートを更新しました。'}
           </div>
         )}
@@ -168,7 +172,9 @@ export function Dashboard({
                   学習進捗
                 </CardTitle>
                 <CardDescription>
-                  ブラウザを閉じるまでの、このセッション内の進捗です
+                {persistentProgress
+                  ? '完了した単元は保存され、次回ログイン時に復元されます。'
+                  : 'ブラウザを閉じるまでの、このセッション内の進捗です'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
