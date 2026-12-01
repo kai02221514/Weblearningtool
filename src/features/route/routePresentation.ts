@@ -4,6 +4,7 @@ import type {
   RouteGenerationWarning,
 } from '../../domain/routeGeneration'
 import { getMvpLearningNodes, type LearningNode } from '../../domain/mvpScope'
+import { SUBMISSION_NESTING_ERROR_ID } from '../practice/submissionNesting'
 
 export interface PresentedRecommendation {
   node: LearningNode
@@ -34,7 +35,10 @@ const warningLabels: Record<'DIAGNOSIS_INCOMPLETE' | 'DIAGNOSIS_MISSING' | 'CATA
   NON_MVP_OUTPUT: 'MVP対象外の推薦が検出されたため、推薦を表示していません。',
 }
 
-export function formatRecommendationReason(reason: RecommendationReason): string {
+export function formatRecommendationReason(reason: RecommendationReason, submissionMode = false): string {
+  if (submissionMode && reason.reasonCode === 'ERROR_REMEDIATION' && reason.evidence.refId === SUBMISSION_NESTING_ERROR_ID) {
+    return '入れ子の構造に誤りがありました。内側の要素から閉じる順序を復習しましょう。'
+  }
   const prerequisite = reason.prerequisiteFor
     ? ` 対象: ${reason.prerequisiteFor}`
     : ''
@@ -63,22 +67,31 @@ export function getRouteStatusMessage(status: RouteGenerationResult['status']): 
 
 export function getPresentedRecommendations(
   result: RouteGenerationResult,
+  includeNode?: (nodeId: string) => boolean,
 ): PresentedRecommendation[] {
   const nodeById = new Map(getMvpLearningNodes().map(node => [node.id, node]))
 
-  return result.route.slice(0, result.presentedCount).flatMap(item => {
+  const route = includeNode
+    ? result.route.filter(item => includeNode(item.nodeId))
+    : result.route.slice(0, result.presentedCount)
+  return route.flatMap(item => {
     const node = nodeById.get(item.nodeId)
     if (!node) return []
+
+    const reasons = item.reasons.filter(reason => (
+      !includeNode || !reason.prerequisiteFor || includeNode(reason.prerequisiteFor)
+    ))
+    if (reasons.length === 0) return []
 
     return [{
       node,
       order: item.order,
-      reasons: item.reasons.map(reason => ({
+      reasons: reasons.map(reason => ({
         reasonCode: reason.reasonCode,
-        message: formatRecommendationReason(reason),
+        message: formatRecommendationReason(reason, Boolean(includeNode)),
         evidenceKind: reason.evidence.kind,
         evidenceRefId: reason.evidence.refId,
       })),
     }]
-  })
+  }).slice(0, result.presentedCount)
 }

@@ -2,7 +2,9 @@ import type { MvpNodeId } from '../../domain/mvpScope'
 import type { SrkClassification } from '../../data/errorMappings'
 
 export const PILOT_PRACTICE_NODE_IDS = [
+  'html-000',
   'html-010',
+  'html-020',
   'html-021',
   'css-011',
 ] as const satisfies readonly MvpNodeId[]

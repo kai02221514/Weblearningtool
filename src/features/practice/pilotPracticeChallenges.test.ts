@@ -24,7 +24,7 @@ describe('pilot practice challenge catalog', () => {
   })
 
   it('does not return a generic challenge for unsupported nodes', () => {
-    expect(getPilotPracticeChallenge('html-000')).toBeUndefined()
+    expect(getPilotPracticeChallenge('html-022')).toBeUndefined()
     expect(getPilotPracticeChallenge('css-060')).toBeUndefined()
     expect(getPilotPracticeChallenge('unknown')).toBeUndefined()
   })

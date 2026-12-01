@@ -31,6 +31,7 @@ interface LearningModuleProps {
   onDashboard: () => void
   currentNodeId: string
   currentNodeName: string
+  includeReflection?: boolean
 }
 
 type LearningPhase = 'introduction' | 'input'
@@ -110,6 +111,7 @@ export function LearningModule({
   onDashboard,
   currentNodeId,
   currentNodeName,
+  includeReflection,
 }: LearningModuleProps) {
   const material = resolvePilotLearningMaterial(currentNodeId)
   const [currentPhase, setCurrentPhase] = useState<LearningPhase>('introduction')
@@ -220,7 +222,7 @@ export function LearningModule({
 
       <main className="mx-auto max-w-4xl px-4 py-8">
         <div className="mb-6">
-          <LearningFlowProgress currentStep="learning" />
+          <LearningFlowProgress currentStep="learning" includeReflection={includeReflection} />
         </div>
         {currentPhase === 'introduction' && (
           <Card>

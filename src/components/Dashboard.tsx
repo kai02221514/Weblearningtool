@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { getMvpLearningNodes } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
+import { getUnmetPrerequisites, isSubmissionNode, SUBMISSION_NODE_IDS } from '../features/route/submissionScope'
 import {
   formatRouteWarning,
   getPresentedRecommendations,
@@ -41,6 +42,7 @@ interface DashboardProps {
   }
   routeResult: RouteGenerationResult
   notice: 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
+  submissionMode?: boolean
 }
 
 const learningNodesArray = getMvpLearningNodes()
@@ -53,6 +55,7 @@ export function Dashboard({
   progress,
   routeResult,
   notice,
+  submissionMode = false,
 }: DashboardProps) {
   const overallProgress = (progress.completedNodeIds.length / progress.totalNodes) * 100
   const averageQuizScore = progress.quizScores.length > 0 
@@ -81,11 +84,7 @@ export function Dashboard({
     const node = learningNodesArray.find(n => n.id === nodeId)
     if (!node) return { met: true, unmetNodes: [] }
     
-    const prerequisites = node.prerequisites || []
-    const unmetNodes = prerequisites.filter(
-      prereq => !progress.completedNodeIds.includes(prereq)
-        && !progress.assumedNodeIds.includes(prereq)
-    )
+    const unmetNodes = getUnmetPrerequisites(nodeId, progress)
     
     return {
       met: unmetNodes.length === 0,
@@ -95,7 +94,16 @@ export function Dashboard({
     }
   }
 
-  const recommendations = getPresentedRecommendations(routeResult)
+  const recommendations = getPresentedRecommendations(routeResult, submissionMode ? isSubmissionNode : undefined)
+  const visibleNodes = submissionMode ? learningNodesArray.filter(node => isSubmissionNode(node.id)) : learningNodesArray
+  const submissionComplete = submissionMode && SUBMISSION_NODE_IDS.every(id => progress.completedNodeIds.includes(id))
+  const routeStatusMessage = routeResult.status === 'error'
+    ? getRouteStatusMessage(routeResult.status)
+    : submissionComplete
+      ? '提出版のHTML基礎4単元をすべて完了しました。'
+      : submissionMode && recommendations.length === 0
+        ? 'この範囲で新しい推薦はありません。習得を仮定した単元は一覧から受講できます。'
+        : getRouteStatusMessage(routeResult.status)
   const recommendedNodeIds = new Set(recommendations.map(item => item.node.id))
 
   return (
@@ -203,7 +211,7 @@ export function Dashboard({
                     <Lightbulb className="w-5 h-5 text-blue-600" />
                     <h3 className="font-semibold text-blue-900">現在のおすすめルート</h3>
                     <Badge variant="outline" className="bg-white text-blue-700 border-blue-300">
-                      上位{routeResult.presentedCount}件
+                      上位{recommendations.length}件
                     </Badge>
                   </div>
 
@@ -213,7 +221,7 @@ export function Dashboard({
                     routeResult.status === 'insufficient-input' ? 'text-amber-800' :
                     'text-muted-foreground'
                   }`}>
-                    {getRouteStatusMessage(routeResult.status)}
+                    {routeStatusMessage}
                   </p>
 
                   {routeResult.warnings.length > 0 && (
@@ -240,7 +248,7 @@ export function Dashboard({
                           <div className="flex items-start justify-between gap-4">
                             <div className="flex-1">
                               <div className="flex flex-wrap items-center gap-2 mb-2">
-                                <Badge className="bg-blue-600 text-white">{recommendation.order}番目</Badge>
+                                <Badge className="bg-blue-600 text-white">{submissionMode ? index + 1 : recommendation.order}番目</Badge>
                                 <h4 className="font-medium">{recommendation.node.title}</h4>
                               </div>
                               <div className="space-y-2">
@@ -259,11 +267,14 @@ export function Dashboard({
                             </div>
                             <Button
                               onClick={() => onStartLearning(recommendation.node.id)}
+                              disabled={submissionMode && !checkPrerequisites(recommendation.node.id).met}
                               size={index === 0 ? 'lg' : 'sm'}
                               variant={index === 0 ? 'default' : 'outline'}
                             >
                               {index === 0 && <ArrowRight className="w-4 h-4 mr-1" />}
-                              {index === 0 ? 'この単元を始める' : '開始'}
+                              {submissionMode && !checkPrerequisites(recommendation.node.id).met
+                                ? '前提単元を完了してください'
+                                : index === 0 ? 'この単元を始める' : '開始'}
                             </Button>
                           </div>
                         </div>
@@ -278,7 +289,7 @@ export function Dashboard({
                   const availableNodes: Array<{ node: typeof learningNodesArray[number], status: string, prereqCheck: ReturnType<typeof checkPrerequisites> }> = []
                   const lockedNodes: Array<{ node: typeof learningNodesArray[number], status: string, prereqCheck: ReturnType<typeof checkPrerequisites> }> = []
                   
-                  learningNodesArray.forEach((node) => {
+                  visibleNodes.forEach((node) => {
                     const isCompleted = (progress.completedNodeIds || []).includes(node.id)
                     const isRecommended = recommendedNodeIds.has(node.id)
                     const prereqCheck = checkPrerequisites(node.id)
