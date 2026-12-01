@@ -14,7 +14,7 @@ import {
 import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeChallenges'
 import { evaluatePracticeCode } from '../features/practice/evaluatePractice'
 import { canCompletePractice } from '../features/practice/practiceCompletionGate'
-import { checkSubmissionNesting, type SubmissionNestingCheck } from '../features/practice/submissionNesting'
+import { checkSubmissionNesting, hasCrossedSubmissionTags, type SubmissionNestingCheck } from '../features/practice/submissionNesting'
 import type {
   PracticeChallengeDefinition,
   PracticeEvaluationResult,
@@ -212,7 +212,7 @@ function SupportedPracticeChallenge({
     }
 
     const crossedNesting = onNestingCheck && currentChallengeNodeId === 'html-021'
-      ? checkSubmissionNesting(currentCode) === 'detected'
+      ? hasCrossedSubmissionTags(currentCode)
       : /<p(?:\s[^>]*)?>[\s\S]*?<strong(?:\s[^>]*)?>[\s\S]*?<\/p>[\s\S]*?<\/strong>/i.test(currentCode)
     if (crossedNesting) {
       const errorMapping = getMvpErrorMapping('E_HTML_INVALID_NESTING')
@@ -303,7 +303,7 @@ function SupportedPracticeChallenge({
 
   const runCode = useCallback(() => {
     const result = evaluatePracticeCode(challenge.nodeId, code)
-    if (challenge.nodeId === 'html-021') onNestingCheck?.(checkSubmissionNesting(code))
+    if (challenge.nodeId === 'html-021') onNestingCheck?.(checkSubmissionNesting(code, result))
     const failedConditions = result.conditionResults.filter(condition => condition.passed === false)
 
     setEvaluation(result)
