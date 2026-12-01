@@ -360,7 +360,8 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           draftCode={practiceDrafts.current[progress.currentNodeId]}
           onDraftChange={code => { practiceDrafts.current[progress.currentNodeId] = code }}
           completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
-          onNestingCheck={submissionMode ? handleNestingCheck : undefined}
+          includeReflection={!submissionMode}
+          onNestingCheck={handleNestingCheck}
         />
       )
       

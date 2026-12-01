@@ -229,9 +229,9 @@ describe('authenticated diagnosis flow', () => {
     expect((screen.getByPlaceholderText('HTMLコードをここに入力...') as HTMLTextAreaElement).value).toBe(draft)
   })
 
-  it('completes all four submission nodes through the normal learning screens', async () => {
+  it.each([true, false])('applies nesting review during the first four units (submission mode: %s)', async (submissionMode) => {
     mockedGetDiagnosis.mockResolvedValue({ status: 'complete', diagnosis: storedDiagnosis(beginnerAnswers) })
-    const user = await signIn(true)
+    const user = await signIn(submissionMode)
     await screen.findByTestId('route-recommendation-html-000')
     const lockedRecommendation = within(screen.getByTestId('route-recommendation-html-010'))
     expect(lockedRecommendation.getByTestId('route-prerequisite').textContent).toContain('HTMLとは何か')
@@ -264,12 +264,16 @@ describe('authenticated diagnosis flow', () => {
       await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
       if (nodeId === 'html-021') {
         await user.click(screen.getByRole('button', { name: '条件を確認' }))
-        await user.click(screen.getByRole('button', { name: '推薦を確認する' }))
+        await user.click(screen.getByRole('button', { name: submissionMode ? '推薦を確認する' : '学習一覧へ戻る' }))
         const review = await screen.findByTestId('route-recommendation-html-021')
         expect(review.textContent).not.toContain('ERROR_REMEDIATION')
         expect(review.textContent).toContain('内側の要素から閉じる順序')
-        expect(review.textContent).not.toContain('対象: html-040')
-        expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
+        expect(review.textContent).not.toContain('html-040')
+        if (submissionMode) {
+          expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
+        } else {
+          expect(review.textContent).toContain('次に学ぶ単元: リスト基礎')
+        }
 
         await user.click(within(review).getByRole('button', { name: 'この単元を始める' }))
         await user.click(screen.getByRole('button', { name: '教材を開始する' }))
@@ -282,14 +286,45 @@ describe('authenticated diagnosis flow', () => {
       })
       await user.click(screen.getByRole('button', { name: '条件を確認' }))
       await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
-      await user.click(screen.getByRole('button', { name: '実践課題を完了して学習一覧へ' }))
+      if (submissionMode) {
+        await user.click(screen.getByRole('button', { name: '実践課題を完了して学習一覧へ' }))
+      } else {
+        await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
+        await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+        await user.click(await screen.findByRole('button', { name: '学習一覧で次の推薦を見る' }))
+      }
     }
 
     expect(screen.getByTestId('dashboard-session-progress').getAttribute('data-completed-count')).toBe('4')
     expect(screen.getByTestId('dashboard-session-progress').getAttribute('data-quiz-count')).toBe('4')
-    expect(screen.getByTestId('route-status').textContent).toContain('提出版のHTML基礎4単元をすべて完了しました')
-    expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
-    expect(screen.queryByTestId('route-recommendation-css-000')).toBeNull()
+    expect(screen.queryByText(/内側の要素から閉じる順序を復習/)).toBeNull()
+    if (submissionMode) {
+      expect(screen.getByTestId('route-status').textContent).toContain('提出版のHTML基礎4単元をすべて完了しました')
+      expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
+      expect(screen.queryByTestId('route-recommendation-css-000')).toBeNull()
+    } else {
+      const attributeUnit = within(screen.getByTestId('learning-node-html-022'))
+      await user.click(attributeUnit.getByRole('button', { name: '開始' }))
+      await user.click(screen.getByRole('button', { name: '教材を開始する' }))
+      await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
+      await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+      for (const [index, choice] of [0, 2, 1].entries()) {
+        await user.click(screen.getAllByRole('radio')[choice])
+        await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
+      }
+      await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
+      const confirm = screen.getByRole('checkbox', { name: /プレビューを目視確認/ }) as HTMLInputElement
+      const editor = screen.getByPlaceholderText('HTMLコードをここに入力...') as HTMLTextAreaElement
+      const starter = editor.value
+      await user.click(screen.getByRole('button', { name: '条件を確認' }))
+      expect(confirm.disabled).toBe(true)
+      fireEvent.change(editor, { target: { value: starter + '\n  ' } })
+      await user.click(screen.getByRole('button', { name: '条件を確認' }))
+      expect(confirm.disabled).toBe(true)
+      fireEvent.change(editor, { target: { value: starter.replace('#intro', '#contact') } })
+      await user.click(screen.getByRole('button', { name: '条件を確認' }))
+      expect(confirm.disabled).toBe(false)
+    }
   }, 15_000)
 
   it('keeps the email after account creation and clearly returns to login', async () => {

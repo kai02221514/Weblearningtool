@@ -30,6 +30,7 @@ interface PracticeChallengeProps {
   onStartLearning?: (nodeId: string) => void
   canStartLearning?: (nodeId: string) => boolean
   completionLabel?: string
+  includeReflection?: boolean
   onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
   draftCode?: string
@@ -53,6 +54,7 @@ export function PracticeChallenge({
   onStartLearning,
   canStartLearning,
   completionLabel,
+  includeReflection,
   onNestingCheck,
   initialCode,
   draftCode,
@@ -94,6 +96,7 @@ export function PracticeChallenge({
       onStartLearning={onStartLearning}
       canStartLearning={canStartLearning}
       completionLabel={completionLabel}
+      includeReflection={includeReflection}
       onNestingCheck={onNestingCheck}
     />
   )
@@ -106,6 +109,7 @@ interface SupportedPracticeChallengeProps {
   onStartLearning?: (nodeId: string) => void
   canStartLearning?: (nodeId: string) => boolean
   completionLabel?: string
+  includeReflection?: boolean
   onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
   draftCode?: string
@@ -119,12 +123,14 @@ function SupportedPracticeChallenge({
   onStartLearning,
   canStartLearning,
   completionLabel = '実践課題を完了して振り返りへ',
+  includeReflection = true,
   onNestingCheck,
   initialCode,
   draftCode,
   onDraftChange,
 }: SupportedPracticeChallengeProps) {
   const startingCode = initialCode ?? challenge.initialCode
+  const requiresPreviewConfirmation = challenge.completionConditions.every(condition => condition.mode === 'display-only')
   const [code, setCode] = useState(draftCode ?? startingCode)
   const [feedback, setFeedback] = useState<{type: 'success' | 'warning' | 'error', message: string} | null>(null)
   const [evaluation, setEvaluation] = useState<PracticeEvaluationResult | null>(null)
@@ -309,6 +315,16 @@ function SupportedPracticeChallenge({
   }, [analyzeCode, code])
 
   const runCode = useCallback(() => {
+    // 目視課題のひな形は未完成なので、空欄・空白の変更だけでは確認に進めない。
+    const withoutWhitespace = (value: string) => value.replace(/\s/g, '')
+    if (requiresPreviewConfirmation && (
+      !code.trim() || withoutWhitespace(code) === withoutWhitespace(startingCode)
+    )) {
+      setEvaluation(null)
+      setFeedback({ type: 'warning', message: 'ひな形のコードを課題の指示に沿って編集してから、もう一度確認してください。' })
+      return
+    }
+
     const result = evaluatePracticeCode(challenge.nodeId, code)
     if (challenge.nodeId === 'html-021') onNestingCheck?.(checkSubmissionNesting(code, result))
     const failedConditions = result.conditionResults.filter(condition => condition.passed === false)
@@ -328,7 +344,7 @@ function SupportedPracticeChallenge({
         message: `未達成: ${failedConditions.map(condition => condition.label).join('、')}`
       })
     }
-  }, [challenge.nodeId, code, onNestingCheck])
+  }, [challenge.nodeId, code, onNestingCheck, requiresPreviewConfirmation, startingCode])
 
   // キーボードショートカット: Ctrl/Cmd+Enter でコード実行
   useEffect(() => {
@@ -450,13 +466,13 @@ function SupportedPracticeChallenge({
           <div className="practice-header-layout flex flex-col gap-3">
             <Button type="button" variant="outline" size="sm" onClick={onDashboard}>
               <Home className="mr-2 h-4 w-4" />
-              {onNestingCheck ? '推薦を確認する' : '学習一覧へ戻る'}
+              {includeReflection ? '学習一覧へ戻る' : '推薦を確認する'}
             </Button>
             <h1 className="text-xl">{challenge.title}</h1>
           </div>
           
           <div className="mt-4">
-            <LearningFlowProgress currentStep="practice" includeReflection={!onNestingCheck} />
+            <LearningFlowProgress currentStep="practice" includeReflection={includeReflection} />
           </div>
         </div>
       </header>
