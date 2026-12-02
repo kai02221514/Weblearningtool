@@ -8,6 +8,8 @@ import {
   createInitialRouteRuntimeState,
   pickRouteDiagnosisAnswers,
   recordQuizAttempt,
+  recordPracticeErrorCheck,
+  recordRouteReflection,
   startRouteNode,
   toRouteQuizResult,
 } from './routeRuntime'
@@ -271,5 +273,36 @@ describe('route presentation', () => {
     const message = formatRouteWarning(warning)
     expect(message).toContain('不明なID')
     expect(message).not.toContain('ノードID')
+  })
+})
+
+describe('session-only route reflection', () => {
+  const at = '2026-12-02T01:00:00.000Z'
+  const later = '2026-12-02T01:01:00.000Z'
+  const hasReason = (state: ReturnType<typeof createInitialRouteRuntimeState>, nodeId: string, code: string) =>
+    state.result.route.some(node => node.nodeId === nodeId && node.reasons.some(reason => reason.reasonCode === code))
+
+  it('distinguishes skip, replacement, and explicit clearing without removing another reason', () => {
+    const initial = recordPracticeErrorCheck(createInitialRouteRuntimeState(), 'E_HTML_INVALID_NESTING', 'detected', at)
+    const selected = recordRouteReflection(initial, 'html-020', ['html-021', 'html-021'], at)
+    expect(selected.latestReflection?.struggledNodeIds).toEqual(['html-021'])
+    expect(hasReason(selected, 'html-021', 'REFLECTION_FLAG')).toBe(true)
+    expect(recordRouteReflection(selected, 'css-010', undefined, later)).toBe(selected)
+    expect(recordRouteReflection(selected, 'css-010', ['html-021'], later)).toBe(selected)
+    const replaced = recordRouteReflection(selected, 'css-010', ['css-011'], later)
+    expect(hasReason(replaced, 'css-011', 'REFLECTION_FLAG')).toBe(true)
+    expect(hasReason(replaced, 'html-021', 'REFLECTION_FLAG')).toBe(false)
+    expect(recordRouteReflection(replaced, 'html-020', ['html-021'], at)).toBe(replaced)
+    const cleared = recordRouteReflection(replaced, 'css-010', [], later)
+    expect(hasReason(cleared, 'css-011', 'REFLECTION_FLAG')).toBe(false)
+    expect(hasReason(cleared, 'html-021', 'ERROR_REMEDIATION')).toBe(true)
+  })
+
+  it('removes the reflection reason when its suggested unit is completed', () => {
+    const selected = recordRouteReflection(createInitialRouteRuntimeState(), 'html-020', ['html-021'], at)
+    const completed = completeRouteNode(selected, 'html-021')
+    expect(hasReason(completed, 'html-021', 'REFLECTION_FLAG')).toBe(false)
+    expect(recordRouteReflection(completed, 'html-020', ['html-021'], later)).toBe(completed)
+    expect(createInitialRouteRuntimeState().latestReflection).toBeNull()
   })
 })

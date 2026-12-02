@@ -1,3 +1,4 @@
+import { getReflectionOptions } from './features/route/reflectionOptions'
 import { useEffect, useRef, useState } from 'react'
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
@@ -18,6 +19,7 @@ import {
   pickRouteDiagnosisAnswers,
   recordQuizAttempt,
   recordPracticeErrorCheck,
+  recordRouteReflection,
   startRouteNode,
 } from './features/route/routeRuntime'
 import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
@@ -187,7 +189,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     setRouteState(prev => recordPracticeErrorCheck(prev, errorId, check, checkedAt))
   }
 
-  const completeCurrentUnit = (reflectionData?: LearningReflection) => {
+  const completeCurrentUnit = (reflectionData?: LearningReflection, selection?: readonly string[]) => {
     setProgress(prev => ({
       ...prev,
       completedNodeIds: prev.completedNodeIds.includes(prev.currentNodeId)
@@ -197,11 +199,17 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
         ? [...prev.reflections.filter(record => record.nodeId !== reflectionData.nodeId), reflectionData]
         : prev.reflections,
     }))
-    setRouteState(prev => completeRouteNode(prev, progress.currentNodeId))
+    const submittedAt = new Date().toISOString()
+    setRouteState(prev => recordRouteReflection(
+      completeRouteNode(prev, progress.currentNodeId),
+      progress.currentNodeId,
+      selection,
+      submittedAt,
+    ))
     setDashboardNotice('unit-completed')
   }
 
-  const confirmCurrentUnit = async (answers: ReflectionAnswers) => {
+  const confirmCurrentUnit = async (answers: ReflectionAnswers, selection?: readonly string[]) => {
     const nodeId = progress.currentNodeId
     if (!isMvpNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
     if (persistProgress) {
@@ -210,7 +218,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     }
     completeCurrentUnit(hasReflection(answers)
       ? { ...answers, nodeId, updatedAt: new Date().toISOString() }
-      : undefined)
+      : undefined, selection)
   }
 
   const recordPracticeReview = async (errorIds: readonly PracticeErrorId[]) => {
@@ -399,7 +407,11 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     case 'reflection':
       return (
         <LearningReflectionForm
+          key={progress.currentNodeId}
           onComplete={confirmCurrentUnit}
+          recommendationOptions={getReflectionOptions(
+            progress.currentNodeId, routeState.progress.completedNodeIds, routeState.progress.assumedNodeIds,
+          )}
           persistentProgress={persistProgress}
           onDashboard={handleDashboard}
           currentNodeName={progress.currentNodeName}

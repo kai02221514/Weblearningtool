@@ -21,7 +21,7 @@ const reasonLabels: Record<RecommendationReason['reasonCode'], string> = {
   IN_PROGRESS: '学習中の単元を続ける候補です。',
   ERROR_REMEDIATION: '未解消のエラーに対応する復習候補です。',
   QUIZ_FAILED: '確認テストの不合格結果に基づく復習候補です。',
-  REFLECTION_FLAG: '振り返りで難しさが記録された候補です。',
+  REFLECTION_FLAG: '振り返りで次に確認したい単元として選ばれました。',
   NEXT_UNLOCKED: '前提関係を満たす次の学習候補です。',
   DIAGNOSIS_START: '診断の開始ノード規則に基づく候補です。',
   PREREQUISITE: '後続候補に必要な前提単元です。',

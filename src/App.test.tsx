@@ -291,8 +291,14 @@ describe('authenticated diagnosis flow', () => {
         await user.click(screen.getByRole('button', { name: '実践課題を完了して学習一覧へ' }))
       } else {
         await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
+        if (nodeId === 'html-020') {
+          await user.click(screen.getByRole('checkbox', { name: '入れ子の閉じ順' }))
+        }
         await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
         await user.click(await screen.findByRole('button', { name: '学習一覧で次の推薦を見る' }))
+        if (nodeId === 'html-020') {
+          expect(screen.getByTestId('route-recommendation-html-021').textContent).toContain('振り返り')
+        }
       }
     }
 

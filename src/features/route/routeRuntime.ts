@@ -1,3 +1,5 @@
+import { isMvpNodeId } from '../../domain/mvpScope'
+import { getReflectionOptions, MAX_REFLECTION_SELECTIONS } from './reflectionOptions'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../practice/cssDeclarationCheck'
 import type { QuizAttemptResult } from '../quiz/attempts'
 import { SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../practice/submissionNesting'
@@ -7,6 +9,7 @@ import {
   type DiagnosisAnswers,
   type ErrorHistoryEntry,
   type QuizResult,
+  type ReflectionEntry,
   type RouteGenerationInput,
   type RouteGenerationResult,
   type StartNodeDecision,
@@ -25,6 +28,7 @@ export interface RouteRuntimeState {
   quizResults: QuizResult[]
   errorHistory: ErrorHistoryEntry[]
   lastErrorCheckAt: Record<string, string>
+  latestReflection: ReflectionEntry | null
   processedQuizAttemptIds: string[]
   result: RouteGenerationResult
 }
@@ -40,6 +44,7 @@ function generate(
   progress: RouteProgressState,
   quizResults: QuizResult[],
   errorHistory: ErrorHistoryEntry[],
+  latestReflection: ReflectionEntry | null,
 ): RouteGenerationResult {
   const input: RouteGenerationInput = {
     catalog: getMvpRouteCatalog(),
@@ -47,7 +52,7 @@ function generate(
     progress,
     quizResults,
     errorHistory,
-    reflections: [],
+    reflections: latestReflection ? [latestReflection] : [],
     maxRecommendations: 3,
   }
 
@@ -67,8 +72,9 @@ export function createInitialRouteRuntimeState(): RouteRuntimeState {
     quizResults: [],
     errorHistory: [],
     lastErrorCheckAt: {},
+    latestReflection: null,
     processedQuizAttemptIds: [],
-    result: generate(null, progress, [], []),
+    result: generate(null, progress, [], [], null),
   }
 }
 
@@ -96,7 +102,7 @@ export function applyDiagnosis(
     ...state,
     diagnosis,
     progress,
-    result: generate(diagnosis, progress, state.quizResults, state.errorHistory),
+    result: generate(diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
@@ -134,7 +140,7 @@ export function completeRouteNode(
   return {
     ...state,
     progress,
-    result: generate(state.diagnosis, progress, state.quizResults, state.errorHistory),
+    result: generate(state.diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
@@ -167,7 +173,7 @@ export function recordQuizAttempt(
     ...state,
     quizResults,
     processedQuizAttemptIds: [...state.processedQuizAttemptIds, attempt.attemptId],
-    result: generate(state.diagnosis, state.progress, quizResults, state.errorHistory),
+    result: generate(state.diagnosis, state.progress, quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
@@ -210,6 +216,30 @@ export function recordPracticeErrorCheck(
     ...state,
     errorHistory,
     lastErrorCheckAt: { ...state.lastErrorCheckAt, [errorId]: checkedAt },
-    result: generate(state.diagnosis, state.progress, state.quizResults, errorHistory),
+    result: generate(state.diagnosis, state.progress, state.quizResults, errorHistory, state.latestReflection),
+  }
+}
+
+export function recordRouteReflection(
+  state: RouteRuntimeState,
+  nodeId: string,
+  selection: readonly string[] | undefined,
+  submittedAt: string,
+): RouteRuntimeState {
+  if (selection === undefined || !isMvpNodeId(nodeId)) return state
+  const timestamp = Date.parse(submittedAt)
+  if (!Number.isFinite(timestamp)) return state
+  if (state.latestReflection && timestamp < Date.parse(state.latestReflection.submittedAt)) return state
+
+  const allowed = getReflectionOptions(nodeId, state.progress.completedNodeIds, state.progress.assumedNodeIds)
+  const struggledNodeIds = [...new Set(selection)]
+  if (struggledNodeIds.length > MAX_REFLECTION_SELECTIONS
+    || struggledNodeIds.some(selected => !allowed.some(option => option.nodeId === selected))) return state
+
+  const latestReflection = { nodeId, struggledNodeIds, submittedAt }
+  return {
+    ...state,
+    latestReflection,
+    result: generate(state.diagnosis, state.progress, state.quizResults, state.errorHistory, latestReflection),
   }
 }
