@@ -1,3 +1,4 @@
+import { MAX_REFLECTION_SELECTIONS } from '../features/route/reflectionOptions'
 import { useState } from 'react'
 import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
@@ -12,12 +13,13 @@ import {
 } from '../features/learning/learningRecords'
 
 interface LearningReflectionFormProps {
-  onComplete: (answers: ReflectionAnswers) => Promise<void> | void
+  onComplete: (answers: ReflectionAnswers, selection?: readonly string[]) => Promise<void> | void
   onDashboard: () => void
   persistentProgress?: boolean
   currentNodeName: string
   learningObjective: string
   savedReflection?: ReflectionAnswers
+  recommendationOptions?: readonly { nodeId: string; label: string }[]
 }
 
 export function LearningReflectionForm({
@@ -27,10 +29,12 @@ export function LearningReflectionForm({
   currentNodeName,
   learningObjective,
   savedReflection,
+  recommendationOptions,
 }: LearningReflectionFormProps) {
   const [goalAttainment, setGoalAttainment] = useState<GoalAttainment | null>(savedReflection?.goalAttainment ?? null)
   const [difficulty, setDifficulty] = useState(savedReflection?.difficulty ?? '')
   const [nextAction, setNextAction] = useState(savedReflection?.nextAction ?? '')
+  const [recommendationSelection, setRecommendationSelection] = useState<string[] | undefined>()
   const [isComplete, setIsComplete] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [completionError, setCompletionError] = useState('')
@@ -40,7 +44,9 @@ export function LearningReflectionForm({
     setCompletionError('')
     setIsSaving(true)
     try {
-      await onComplete({ goalAttainment, difficulty: difficulty.trim(), nextAction: nextAction.trim() })
+      const answers = { goalAttainment, difficulty: difficulty.trim(), nextAction: nextAction.trim() }
+      if (recommendationSelection === undefined) await onComplete(answers)
+      else await onComplete(answers, recommendationSelection)
       setIsComplete(true)
     } catch (error) {
       setCompletionError(error instanceof Error ? error.message : '単元の完了を保存できませんでした。')
@@ -121,6 +127,44 @@ export function LearningReflectionForm({
                     placeholder="例：次の課題で、閉じタグを書く前に字下げで入れ子を確認する。"
                   />
                 </div>
+                {recommendationOptions && (
+                  <fieldset className="space-y-2" disabled={isSaving}>
+                    <legend className="font-medium">次に確認したい関連単元（任意・最大2件）</legend>
+                    <p className="text-sm text-muted-foreground">
+                      選択を確定すると推薦に反映します。この選択は今回の学習中だけ有効です。
+                    </p>
+                    {recommendationOptions.map(({ nodeId, label }) => {
+                      const selected = recommendationSelection?.includes(nodeId) ?? false
+                      return (
+                        <label key={nodeId} className="flex min-h-8 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            disabled={!selected && (recommendationSelection?.length ?? 0) >= MAX_REFLECTION_SELECTIONS}
+                            onChange={event => {
+                              const current = recommendationSelection ?? []
+                              const next = event.target.checked ? [...current, nodeId] : current.filter(id => id !== nodeId)
+                              setRecommendationSelection(next.length ? next : undefined)
+                            }}
+                          />
+                          {label}
+                        </label>
+                      )
+                    })}
+                    <label className="flex min-h-8 items-center gap-2">
+                      <input type="radio" name="route-reflection-action"
+                        checked={recommendationSelection === undefined}
+                        onChange={() => setRecommendationSelection(undefined)} />
+                      スキップ（前回の希望を維持）
+                    </label>
+                    <label className="flex min-h-8 items-center gap-2">
+                      <input type="radio" name="route-reflection-action"
+                        checked={recommendationSelection?.length === 0}
+                        onChange={() => setRecommendationSelection([])} />
+                      希望なし（前回の希望を解除）
+                    </label>
+                  </fieldset>
+                )}
                 {completionError && <p role="alert" className="text-sm text-red-800">{completionError}</p>}
                 <Button type="submit" disabled={isSaving}>
                   <CheckCircle className="mr-2 h-4 w-4" />
