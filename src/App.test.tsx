@@ -192,8 +192,9 @@ async function completeHtml010CycleToConfirmation(
 
   expect(screen.getByRole('navigation', { name: '単元の学習段階' }).textContent)
     .toContain('振り返り')
-  await user.click(screen.getByRole('checkbox', { name: 'HTMLドキュメントの基本構造' }))
-  await user.type(screen.getByPlaceholderText(/HTMLタグの使い分けがまだ曖昧/), '合成した振り返り')
+  await user.click(screen.getByRole('radio', { name: 'ヒントや例を見ながらできた' }))
+  await user.type(screen.getByLabelText('どこで、なぜつまずきましたか？'), '合成した振り返り')
+  await user.type(screen.getByLabelText('次に試すこと・行動計画'), '次は字下げを確認する')
   await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
 }
 
@@ -553,11 +554,16 @@ describe('authenticated diagnosis flow', () => {
     await screen.findByText('現在のおすすめルート')
     await completeHtml010CycleToConfirmation(user)
     expect(await screen.findByRole('heading', { name: /HTML基本骨格.*を完了しました/ })).not.toBeNull()
-    expect(screen.getByText(/再ログイン後には復元されません/)).not.toBeNull()
+    expect(screen.getByText(/今回のセッションに単元の完了と、入力した振り返りを記録しました/)).not.toBeNull()
     await user.click(screen.getByRole('button', { name: '学習一覧で次の推薦を見る' }))
 
     expect(await screen.findByTestId('dashboard-notice')).not.toBeNull()
     expect(screen.getByTestId('dashboard-notice').textContent)
       .toContain('このセッションで単元を完了し、現在の進捗から推薦ルートを更新しました')
+    await user.click(screen.getByRole('button', { name: '学習記録' }))
+    expect(screen.getByRole('heading', { name: '学習記録' })).toBeTruthy()
+    expect(screen.getByText('ヒントや例を見ながらできた')).toBeTruthy()
+    expect(screen.getByText('合成した振り返り')).toBeTruthy()
+    expect(screen.getByText('次は字下げを確認する')).toBeTruthy()
   })
 })

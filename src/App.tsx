@@ -24,7 +24,10 @@ import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } fr
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
-import { learningProgressEnabled, loadCompletedNodes, saveCompletedNode } from './utils/learningProgress'
+import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
+import { completeUnitWithReflection, loadLearningRecords, savePracticeReview } from './utils/learningRecords'
+import { hasReflection, type LearningReflection, type PracticeErrorId, type PracticeReview, type ReflectionAnswers } from './features/learning/learningRecords'
+import { getPilotPracticeChallenge } from './features/practice/pilotPracticeChallenges'
 import { Alert, AlertDescription } from './components/ui/alert'
 import { Button } from './components/ui/button'
 
@@ -44,16 +47,6 @@ interface UserData {
   levelScore?: number
 }
 
-interface ReflectionData {
-  nodeId: string
-  nodeName: string
-  date: string
-  struggledConcepts: string[]
-  reflection: string
-  quickTestResult: boolean
-  recommendations: string[]
-}
-
 interface Progress {
   completedNodeIds: string[]
   totalNodes: number
@@ -61,7 +54,8 @@ interface Progress {
   totalHours: number
   currentNodeId: string
   currentNodeName: string
-  reflections: ReflectionData[]
+  reflections: LearningReflection[]
+  practiceReviews: PracticeReview[]
 }
 
 type DashboardNotice = 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
@@ -74,6 +68,7 @@ const createInitialProgress = (): Progress => ({
   currentNodeId: 'html-000',
   currentNodeName: 'HTML入門（タグと要素）',
   reflections: [],
+  practiceReviews: [],
 })
 
 export default function App({ submissionMode = false }: { submissionMode?: boolean }) {
@@ -86,6 +81,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [progress, setProgress] = useState<Progress>(createInitialProgress)
   const practiceDrafts = useRef<Record<string, string>>({})
+  const activeSession = useRef<string | null>(null)
   const persistProgress = learningProgressEnabled && !submissionMode
 
   useEffect(() => {
@@ -104,12 +100,14 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     setPhase('diagnosis-loading')
 
     try {
-      const [result, completedNodeIds] = await Promise.all([
+      const [result, completedNodeIds, records] = await Promise.all([
         getDiagnosis(accessToken),
         persistProgress ? loadCompletedNodes(accessToken) : Promise.resolve([]),
+        persistProgress ? loadLearningRecords(accessToken) : Promise.resolve(null),
       ])
-      if (persistProgress) {
-        setProgress(previous => ({ ...previous, completedNodeIds }))
+      if (activeSession.current !== accessToken) return
+      if (records) {
+        setProgress(previous => ({ ...previous, completedNodeIds, ...records }))
         setRouteState(previous => completedNodeIds.reduce(completeRouteNode, previous))
       }
       if (result.status === 'complete') {
@@ -122,12 +120,14 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
 
       setPhase('survey')
     } catch (error: unknown) {
+      if (activeSession.current !== accessToken) return
       setDiagnosisError(error instanceof Error ? error.message : '診断状態の取得に失敗しました')
       setPhase('diagnosis-error')
     }
   }
 
   const handleSigninSuccess = async (email: string, displayName: string, accessToken: string, userId: string) => {
+    activeSession.current = accessToken
     setUserData({ email, displayName, userId, accessToken })
     await resolveDiagnosis(accessToken)
   }
@@ -187,30 +187,50 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     setRouteState(prev => recordSubmissionNestingCheck(prev, check, checkedAt))
   }
 
-  const completeCurrentUnit = (reflectionData?: ReflectionData) => {
+  const completeCurrentUnit = (reflectionData?: LearningReflection) => {
     setProgress(prev => ({
       ...prev,
       completedNodeIds: prev.completedNodeIds.includes(prev.currentNodeId)
         ? prev.completedNodeIds
         : [...prev.completedNodeIds, prev.currentNodeId],
-      reflections: reflectionData ? [...prev.reflections, reflectionData] : prev.reflections
+      reflections: reflectionData
+        ? [...prev.reflections.filter(record => record.nodeId !== reflectionData.nodeId), reflectionData]
+        : prev.reflections,
     }))
     setRouteState(prev => completeRouteNode(prev, progress.currentNodeId))
     setDashboardNotice('unit-completed')
   }
 
-  const confirmCurrentUnit = async (reflectionData: ReflectionData) => {
+  const confirmCurrentUnit = async (answers: ReflectionAnswers) => {
+    const nodeId = progress.currentNodeId
+    if (!isMvpNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
     if (persistProgress) {
-      const nodeId = progress.currentNodeId
-      if (!userData?.accessToken || !isMvpNodeId(nodeId)) {
-        throw new Error('学習進捗を保存できませんでした。ログインし直してください。')
-      }
-      await saveCompletedNode(userData.accessToken, nodeId)
+      if (!userData?.accessToken) throw new Error('学習記録を保存できませんでした。ログインし直してください。')
+      await completeUnitWithReflection(userData.accessToken, nodeId, answers)
     }
-    completeCurrentUnit(reflectionData)
+    completeCurrentUnit(hasReflection(answers)
+      ? { ...answers, nodeId, updatedAt: new Date().toISOString() }
+      : undefined)
+  }
+
+  const recordPracticeReview = async (errorIds: readonly PracticeErrorId[]) => {
+    const nodeId = progress.currentNodeId
+    const session = userData?.accessToken
+    if (!isMvpNodeId(nodeId)) return
+    if (persistProgress) {
+      if (!session) throw new Error('ログインし直してください。')
+      await savePracticeReview(session, nodeId, errorIds)
+    }
+    if (activeSession.current === session) {
+      setProgress(previous => ({
+        ...previous,
+        practiceReviews: [...previous.practiceReviews.filter(record => record.nodeId !== nodeId), { nodeId, errorIds }],
+      }))
+    }
   }
 
   const handleReturnToLogin = () => {
+    activeSession.current = null
     setUserData(null)
     setRouteState(createInitialRouteRuntimeState())
     setQuizAttemptHistory([])
@@ -362,6 +382,8 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
           includeReflection={!submissionMode}
           onNestingCheck={handleNestingCheck}
+          onRecordReview={submissionMode ? undefined : recordPracticeReview}
+          persistReview={persistProgress}
         />
       )
       
@@ -380,8 +402,9 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onComplete={confirmCurrentUnit}
           persistentProgress={persistProgress}
           onDashboard={handleDashboard}
-          currentNodeId={progress.currentNodeId}
           currentNodeName={progress.currentNodeName}
+          learningObjective={getPilotPracticeChallenge(progress.currentNodeId)?.learningObjective ?? progress.currentNodeName}
+          savedReflection={progress.reflections.find(record => record.nodeId === progress.currentNodeId)}
         />
       )
       
@@ -390,6 +413,9 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
         <LearningReflections
           onDashboard={handleDashboard}
           reflections={progress.reflections}
+          practiceReviews={progress.practiceReviews}
+          onStartLearning={handleStartLearning}
+          canStartLearning={canStartLearning}
         />
       )
       
