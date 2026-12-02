@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Play, CheckCircle, AlertTriangle, Home, ArrowRight, RefreshCw, Lightbulb, Square, XCircle, BookOpen } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Button } from './ui/button'
@@ -6,7 +6,7 @@ import { Badge } from './ui/badge'
 import { Textarea } from './ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { Separator } from './ui/separator'
-import { getMvpErrorMapping } from '../data/errorMappings'
+import { getPracticeErrorMapping, getPracticeErrorMappings, SRK_LABELS, type PracticeErrorId } from '../features/learning/learningRecords'
 import {
   getMvpLearningNodes,
   isMvpNodeId,
@@ -31,6 +31,8 @@ interface PracticeChallengeProps {
   canStartLearning?: (nodeId: string) => boolean
   completionLabel?: string
   includeReflection?: boolean
+  persistReview?: boolean
+  onRecordReview?: (errorIds: readonly PracticeErrorId[]) => Promise<void>
   onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
   draftCode?: string
@@ -38,6 +40,7 @@ interface PracticeChallengeProps {
 }
 
 interface ErrorItem {
+  errorId?: PracticeErrorId
   line?: number
   message: string
   relatedNodeIds?: string[]  // 関連する学習ノードのIDリスト
@@ -56,6 +59,8 @@ export function PracticeChallenge({
   completionLabel,
   includeReflection,
   onNestingCheck,
+  onRecordReview,
+  persistReview,
   initialCode,
   draftCode,
   onDraftChange,
@@ -98,6 +103,8 @@ export function PracticeChallenge({
       completionLabel={completionLabel}
       includeReflection={includeReflection}
       onNestingCheck={onNestingCheck}
+      onRecordReview={onRecordReview}
+      persistReview={persistReview}
     />
   )
 }
@@ -110,6 +117,8 @@ interface SupportedPracticeChallengeProps {
   canStartLearning?: (nodeId: string) => boolean
   completionLabel?: string
   includeReflection?: boolean
+  persistReview?: boolean
+  onRecordReview?: (errorIds: readonly PracticeErrorId[]) => Promise<void>
   onNestingCheck?: (check: SubmissionNestingCheck) => void
   initialCode?: string
   draftCode?: string
@@ -125,6 +134,8 @@ function SupportedPracticeChallenge({
   completionLabel = '実践課題を完了して振り返りへ',
   includeReflection = true,
   onNestingCheck,
+  onRecordReview,
+  persistReview,
   initialCode,
   draftCode,
   onDraftChange,
@@ -145,14 +156,10 @@ function SupportedPracticeChallenge({
     : mvpLearningNodes
   const currentNode = learningNodesArray.find(n => n.id === currentChallengeNodeId)
   
-  // SRKエラーのstate
-  const [skillErrors, setSkillErrors] = useState<SkillError[]>([])
-  const [ruleErrors, setRuleErrors] = useState<RuleError[]>([])
-  const [knowledgeErrors, setKnowledgeErrors] = useState<KnowledgeError[]>([])
-
-  // コード解析関数
-  const analyzeCode = useCallback((currentCode: string) => {
-    const lines = currentCode.split('\n')
+  const { skillErrors, ruleErrors, knowledgeErrors, detectedErrorIds } = useMemo(() => {
+    const lines = code.split('\n')
+    const lowercaseCode = code.toLowerCase()
+    let inStyle = false
     const skills: SkillError[] = []
     const rules: RuleError[] = []
     const knowledge: KnowledgeError[] = []
@@ -161,18 +168,18 @@ function SupportedPracticeChallenge({
     lines.forEach((line, index) => {
       // 閉じタグの欠落チェック
       const openTags = line.match(/<([a-z][a-z0-9]*)\b[^>]*>/gi) || []
-      const closeTags = line.match(/<\/([a-z][a-z0-9]*)>/gi) || []
       
       openTags.forEach(tag => {
         const tagName = tag.match(/<([a-z][a-z0-9]*)/i)?.[1]
-        if (tagName && !['br', 'hr', 'img', 'input', 'meta', 'link'].includes(tagName.toLowerCase())) {
+        if (tagName && !['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'].includes(tagName.toLowerCase())) {
           const closeTag = `</${tagName}>`
-          if (!currentCode.includes(closeTag)) {
+          if (!lowercaseCode.includes(closeTag.toLowerCase())) {
             // E_HTML_MISSING_CLOSING_TAG に対応
-            const errorMapping = getMvpErrorMapping('E_HTML_MISSING_CLOSING_TAG')
+            const errorMapping = getPracticeErrorMapping('E_HTML_MISSING_CLOSING_TAG')
             const relatedNodeIds = errorMapping?.nodeRefs?.map(ref => ref.nodeId) || []
             skills.push({
               line: index + 1,
+              errorId: 'E_HTML_MISSING_CLOSING_TAG',
               message: `\`<${tagName}>\` タグが閉じられていません。`,
               relatedNodeIds
             })
@@ -180,19 +187,19 @@ function SupportedPracticeChallenge({
         }
       })
 
-      // セミコロン忘れチェック（CSS内）
-      if (line.includes(':') && !line.includes(';') && !line.includes('{') && !line.includes('}')) {
-        const inStyle = currentCode.substring(0, currentCode.indexOf(line)).includes('<style>')
-        if (inStyle) {
-          // E_CSS_SYNTAX_MISSING_SEMICOLON に対応
-          const errorMapping = getMvpErrorMapping('E_CSS_SYNTAX_MISSING_SEMICOLON')
-          const relatedNodeIds = errorMapping?.nodeRefs?.map(ref => ref.nodeId) || []
-          skills.push({
-            line: index + 1,
-            message: 'CSSの `;` が抜けています。',
-            relatedNodeIds
-          })
-        }
+      // CSS宣言ブロック内で後続の宣言がある場合だけ区切りを確認する
+      const lowerLine = line.toLowerCase()
+      const opensStyle = lowerLine.lastIndexOf('<style>')
+      const closesStyle = lowerLine.lastIndexOf('</style>')
+      if (opensStyle >= 0 || closesStyle >= 0) inStyle = opensStyle > closesStyle
+      if (inStyle && /^\s*[\w-]+\s*:[^;{}]+$/.test(line)
+        && /^\s*[\w-]+\s*:/.test(lines[index + 1] ?? '')) {
+        skills.push({
+          errorId: 'E_CSS_SYNTAX_MISSING_SEMICOLON',
+          line: index + 1,
+          message: '次のCSS宣言の前に区切りの `;` が必要です。',
+          relatedNodeIds: getPracticeErrorMapping('E_CSS_SYNTAX_MISSING_SEMICOLON')?.nodeRefs.map(ref => ref.nodeId),
+        })
       }
 
       // 引用符の対応チェック
@@ -206,115 +213,123 @@ function SupportedPracticeChallenge({
     })
 
     // Rule エラー検出
-    // ul/ol の直下チェック
-    const ulMatch = currentCode.match(/<ul[^>]*>([\s\S]*?)<\/ul>/gi)
-    if (ulMatch) {
-      ulMatch.forEach(ul => {
-        const content = ul.replace(/<ul[^>]*>|<\/ul>/gi, '')
-        if (content.match(/<(?!li|\/li)[a-z]/i)) {
-          // E_HTML_INVALID_NESTING に対応
-          const errorMapping = getMvpErrorMapping('E_HTML_INVALID_NESTING')
-          const relatedNodeIds = errorMapping?.nodeRefs?.map(ref => ref.nodeId) || []
-          rules.push({
-            message: '`<ul>` の直下には `<li>` だけを入れます。現在は他の要素が入っています。',
-            example: '<ul>\n  <li>項目1</li>\n  <li>項目2</li>\n</ul>',
-            relatedNodeIds
-          })
-        }
+    // リスト直下の先頭要素を限定確認する。li内の強調・リンク等は対象外。
+    if (/<(?:ul|ol)\b[^>]*>\s*<(?!li\b|script\b|template\b)[a-z]/i.test(code)) {
+      rules.push({
+        errorId: 'E_HTML_INVALID_NESTING',
+        message: 'リストの項目は `<li>` で囲みます。項目をリストの直下に置いてください。',
+        example: '<ul>\n  <li>項目1</li>\n  <li>項目2</li>\n</ul>',
+        relatedNodeIds: getPracticeErrorMapping('E_HTML_INVALID_NESTING')?.nodeRefs.map(ref => ref.nodeId),
       })
     }
 
     const crossedNesting = onNestingCheck && currentChallengeNodeId === 'html-021'
-      ? hasCrossedSubmissionTags(currentCode)
-      : /<p(?:\s[^>]*)?>[\s\S]*?<strong(?:\s[^>]*)?>[\s\S]*?<\/p>[\s\S]*?<\/strong>/i.test(currentCode)
+      ? hasCrossedSubmissionTags(code)
+      : /<p(?:\s[^>]*)?>[\s\S]*?<strong(?:\s[^>]*)?>[\s\S]*?<\/p>[\s\S]*?<\/strong>/i.test(code)
     if (crossedNesting) {
-      const errorMapping = getMvpErrorMapping('E_HTML_INVALID_NESTING')
+      const errorMapping = getPracticeErrorMapping('E_HTML_INVALID_NESTING')
       rules.push({
+        errorId: 'E_HTML_INVALID_NESTING',
         message: '`<p>` と `<strong>` の終了タグが交差しています。内側の `<strong>` から閉じてください。',
         example: '<p><strong>重要</strong>なお知らせです。</p>',
         relatedNodeIds: errorMapping?.nodeRefs.map(ref => ref.nodeId) ?? [],
       })
     }
 
-    if (/\b(?:color|font-size)\s*=/.test(currentCode)) {
-      const errorMapping = getMvpErrorMapping('E_CSS_SYNTAX_MISSING_SEMICOLON')
+    if (/<style>[^<]*\b(?:color|font-size)\s*=/i.test(code)) {
+      const errorMapping = getPracticeErrorMapping('E_CSS_SYNTAX_MISSING_SEMICOLON')
       skills.push({
+        errorId: 'E_CSS_SYNTAX_MISSING_SEMICOLON',
         message: 'CSSのプロパティと値は `=` ではなく `:` で区切ります。',
         relatedNodeIds: errorMapping?.nodeRefs.map(ref => ref.nodeId) ?? [],
       })
     }
 
     // 基本構造チェック
-    if (!currentCode.includes('<!DOCTYPE html>')) {
+    if (!code.includes('<!DOCTYPE html>')) {
       rules.push({
         message: '`<!DOCTYPE html>` 宣言がありません。HTMLファイルの先頭に追加してください。'
       })
     }
-    if (!currentCode.includes('<html>') || !currentCode.includes('</html>')) {
+    if (!/<html(?:\s[^>]*)?>/i.test(code) || !/<\/html>/i.test(code)) {
       rules.push({
         message: '`<html>` タグが不足しています。'
       })
     }
-    if (!currentCode.includes('<head>') || !currentCode.includes('</head>')) {
+    if (!code.includes('<head>') || !code.includes('</head>')) {
       rules.push({
         message: '`<head>` セクションが必要です。'
       })
     }
-    if (!currentCode.includes('<body>') || !currentCode.includes('</body>')) {
+    if (!/<body(?:\s[^>]*)?>/i.test(code) || !/<\/body>/i.test(code)) {
       rules.push({
         message: '`<body>` セクションが必要です。'
       })
     }
 
     // Knowledge エラー検出
+    // 本文要素に文字色や文字サイズを直接属性として書いたパターンだけ検出する。
+    const textTags = code.match(/<(?:p|div|h[1-6]|span)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi) ?? []
+    if (textTags.some(tag => /\s(?:color|font-size)\s*=/i.test(tag.replace(/"[^"]*"|'[^']*'/g, '""')))) {
+      knowledge.push({
+        errorId: 'E_HTML_CSS_ROLE_CONFUSION',
+        message: '文字色や文字サイズはCSSで指定します。HTMLのタグは内容と構造を表すために使います。',
+        relatedNodeIds: getPracticeErrorMapping('E_HTML_CSS_ROLE_CONFUSION')?.nodeRefs.map(ref => ref.nodeId),
+      })
+    }
+
     // h1タグの複数使用チェック
-    const h1Count = (currentCode.match(/<h1[^>]*>/gi) || []).length
+    const h1Count = (code.match(/<h1[^>]*>/gi) || []).length
     if (h1Count > 1) {
       // E_HTML_HEADING_STRUCTURE に対応
-      const errorMapping = getMvpErrorMapping('E_HTML_HEADING_STRUCTURE')
+      const errorMapping = getPracticeErrorMapping('E_HTML_HEADING_STRUCTURE')
       const relatedNodeIds = errorMapping?.nodeRefs?.map(ref => ref.nodeId) || []
       knowledge.push({
+        errorId: 'E_HTML_HEADING_STRUCTURE',
         message: `このページには \`<h1>\` が${h1Count}つあります。ページの主題となる見出しは1つにするのが望ましいです。`,
         relatedNodeIds
       })
     }
 
     // 見出しの階層チェック
-    const hasH1 = currentCode.includes('<h1')
-    const hasH3 = currentCode.includes('<h3')
+    const hasH1 = code.includes('<h1')
+    const hasH3 = code.includes('<h3')
     if (hasH3 && !hasH1) {
       // E_HTML_HEADING_STRUCTURE に対応
-      const errorMapping = getMvpErrorMapping('E_HTML_HEADING_STRUCTURE')
+      const errorMapping = getPracticeErrorMapping('E_HTML_HEADING_STRUCTURE')
       const relatedNodeIds = errorMapping?.nodeRefs?.map(ref => ref.nodeId) || []
       knowledge.push({
+        errorId: 'E_HTML_HEADING_STRUCTURE',
         message: 'h3タグを使う前に、h1タグから順番に使用することが推奨されます。',
         relatedNodeIds
       })
     }
 
     // alt属性のチェック
-    const imgWithoutAlt = currentCode.match(/<img(?![^>]*alt=)[^>]*>/gi)
+    const imgWithoutAlt = code.match(/<img(?![^>]*alt=)[^>]*>/gi)
     if (imgWithoutAlt && imgWithoutAlt.length > 0) {
       // E_HTML_MISSING_REQUIRED_ATTR に対応
-      const errorMapping = getMvpErrorMapping('E_HTML_MISSING_REQUIRED_ATTR')
+      const errorMapping = getPracticeErrorMapping('E_HTML_MISSING_REQUIRED_ATTR')
       const relatedNodeIds = errorMapping?.nodeRefs?.map(ref => ref.nodeId) || []
       knowledge.push({
+        errorId: 'E_HTML_MISSING_REQUIRED_ATTR',
         message: '画像タグ（img）には、アクセシビリティのためalt属性を追加することが推奨されます。',
         relatedNodeIds
       })
     }
 
-    setSkillErrors(skills.slice(0, 3)) // 最大3件まで表示
-    setRuleErrors(rules.slice(0, 3))
-    setKnowledgeErrors(knowledge.slice(0, 3))
-  }, [currentChallengeNodeId, onNestingCheck])
+    const skillErrors = skills.slice(0, 3)
+    const ruleErrors = rules.slice(0, 3)
+    const knowledgeErrors = knowledge.slice(0, 3)
+    const detectedErrorIds = [...new Set(
+      [...skillErrors, ...ruleErrors, ...knowledgeErrors].flatMap(error => error.errorId ?? [])
+    )]
+    return { skillErrors, ruleErrors, knowledgeErrors, detectedErrorIds }
+  }, [code, currentChallengeNodeId, onNestingCheck])
 
-  // コードが変更されたら自動的に解析
-  useEffect(() => {
-    analyzeCode(code)
-  }, [analyzeCode, code])
-
+  const [reviewSave, setReviewSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const runCode = useCallback(() => {
+    if (reviewSave === 'saving') return
     // 目視課題のひな形は未完成なので、空欄・空白の変更だけでは確認に進めない。
     const withoutWhitespace = (value: string) => value.replace(/\s/g, '')
     if (requiresPreviewConfirmation && (
@@ -330,6 +345,13 @@ function SupportedPracticeChallenge({
     const failedConditions = result.conditionResults.filter(condition => condition.passed === false)
 
     setEvaluation(result)
+    if (onRecordReview) {
+      setReviewSave('saving')
+      void onRecordReview(detectedErrorIds).then(
+        () => setReviewSave('saved'),
+        () => setReviewSave('failed'),
+      )
+    }
 
     if (!result.conditionResults.some(condition => condition.mode === 'limited-automatic')) {
       setFeedback({ type: 'warning', message: result.note })
@@ -344,7 +366,7 @@ function SupportedPracticeChallenge({
         message: `未達成: ${failedConditions.map(condition => condition.label).join('、')}`
       })
     }
-  }, [challenge.nodeId, code, onNestingCheck, requiresPreviewConfirmation, startingCode])
+  }, [challenge.nodeId, code, detectedErrorIds, onNestingCheck, onRecordReview, requiresPreviewConfirmation, reviewSave, startingCode])
 
   // キーボードショートカット: Ctrl/Cmd+Enter でコード実行
   useEffect(() => {
@@ -384,61 +406,8 @@ function SupportedPracticeChallenge({
     : code
 
   // エラーに基づく推奨ノードの取得
-  const getRecommendationsFromErrors = () => {
-    const detectedErrorIds: string[] = []
-    
-    // 検出されたエラーに基づいてエラーIDを特定
-    if (skillErrors.length > 0) {
-      if (skillErrors.some(e => e.message.includes('閉じられていません'))) {
-        detectedErrorIds.push('E_HTML_MISSING_CLOSING_TAG')
-      }
-      if (skillErrors.some(e => e.message.includes('`;`'))) {
-        detectedErrorIds.push('E_CSS_SYNTAX_MISSING_SEMICOLON')
-      }
-      if (skillErrors.some(e => e.message.includes('`=` ではなく `:`'))) {
-        detectedErrorIds.push('E_CSS_SYNTAX_MISSING_SEMICOLON')
-      }
-    }
-    
-    if (ruleErrors.length > 0) {
-      if (ruleErrors.some(e => (
-        e.message.includes('`<ul>`') || e.message.includes('終了タグが交差')
-      ))) {
-        detectedErrorIds.push('E_HTML_INVALID_NESTING')
-      }
-    }
-    
-    if (knowledgeErrors.length > 0) {
-      if (knowledgeErrors.some(e => e.message.includes('<h1>'))) {
-        detectedErrorIds.push('E_HTML_HEADING_STRUCTURE')
-      }
-      if (knowledgeErrors.some(e => e.message.includes('階層'))) {
-        detectedErrorIds.push('E_HTML_HEADING_STRUCTURE')
-      }
-      if (knowledgeErrors.some(e => e.message.includes('alt'))) {
-        detectedErrorIds.push('E_HTML_MISSING_REQUIRED_ATTR')
-      }
-    }
-    
-    // エラーマッピングから推奨ノードを取得
-    const recommendations = [...new Set(detectedErrorIds)].map(errorId => {
-      return getMvpErrorMapping(errorId)
-    }).filter(Boolean)
-    
-    // 優先順位でソート（knowledge > rule > skill）
-    recommendations.sort((a, b) => {
-      const srkOrder = { knowledge: 3, rule: 2, skill: 1 }
-      const aScore = srkOrder[a!.srk as keyof typeof srkOrder] || 0
-      const bScore = srkOrder[b!.srk as keyof typeof srkOrder] || 0
-      
-      return bScore - aScore
-    })
-    
-    return recommendations
-  }
+  const recommendations = getPracticeErrorMappings(detectedErrorIds)
 
-  const recommendations = getRecommendationsFromErrors()
-  
   const recommendNodeIds = [
     ...new Set(
       recommendations.flatMap(r =>
@@ -561,7 +530,7 @@ function SupportedPracticeChallenge({
                       <RefreshCw className="mr-1 h-3 w-3" />
                       初期状態へ戻す
                     </Button>
-                    <Button size="sm" className="h-7 text-xs" onClick={runCode}>
+                    <Button size="sm" className="h-7 text-xs" onClick={runCode} disabled={reviewSave === 'saving'}>
                       <Play className="mr-1 h-3 w-3" />
                       条件を確認
                     </Button>
@@ -684,6 +653,16 @@ function SupportedPracticeChallenge({
             <Card className="shadow-sm">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm">コードのチェック</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  {Object.values(SRK_LABELS).join(' ／ ')}。コード上の手がかりから修正候補を示します。
+                </p>
+                {reviewSave === 'saving' && <p role="status" className="text-xs">チェック結果を保存しています…</p>}
+                {persistReview && reviewSave === 'saved' && <p role="status" className="text-xs">最後に確認したチェック結果を保存しました。</p>}
+                {reviewSave === 'failed' && (
+                  <p role="alert" className="text-xs text-red-800">
+                    チェック結果を保存できませんでした。もう一度「条件を確認」を押してください。
+                  </p>
+                )}
               </CardHeader>
               <CardContent className="py-2">
                 <Tabs value={srkTab} onValueChange={setSrkTab}>

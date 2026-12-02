@@ -50,6 +50,7 @@ const learningNodesArray = getMvpLearningNodes()
 
 export function Dashboard({
   onStartLearning,
+  onViewReflections,
   onTakeSurvey,
   onReturnToLogin,
   userData,
@@ -130,6 +131,12 @@ export function Dashboard({
                 <Target className="w-4 h-4 mr-2" />
                 診断に回答・再回答
               </Button>
+              {!submissionMode && (
+                <Button onClick={onViewReflections} variant="outline">
+                  <BookOpen className="w-4 h-4 mr-2" />
+                  学習記録
+                </Button>
+              )}
               <Button onClick={onReturnToLogin} variant="ghost">
                 <LogOut className="w-4 h-4 mr-2" />
                 ログイン画面へ戻る

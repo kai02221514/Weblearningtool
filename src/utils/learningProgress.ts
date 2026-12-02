@@ -27,21 +27,3 @@ export async function loadCompletedNodes(accessToken: string): Promise<MvpNodeId
     throw new Error(message)
   }
 }
-
-export async function saveCompletedNode(accessToken: string, nodeId: MvpNodeId): Promise<void> {
-  const message = '学習進捗を保存できませんでした。ネットワークを確認し、もう一度お試しください。'
-  try {
-    const response = await fetch(completionsUrl, {
-      method: 'POST',
-      headers: {
-        ...headers(accessToken),
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=ignore-duplicates,return=minimal',
-      },
-      body: JSON.stringify({ node_id: nodeId }),
-    })
-    if (!response.ok) throw new Error(message)
-  } catch {
-    throw new Error(message)
-  }
-}
