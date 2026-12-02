@@ -52,7 +52,12 @@ function generate(
     progress,
     quizResults,
     errorHistory,
-    reflections: latestReflection ? [latestReflection] : [],
+    reflections: latestReflection ? [{
+      ...latestReflection,
+      struggledNodeIds: latestReflection.struggledNodeIds.filter(nodeId =>
+        !progress.completedNodeIds.includes(nodeId) && !progress.assumedNodeIds.includes(nodeId),
+      ),
+    }] : [],
     maxRecommendations: 3,
   }
 

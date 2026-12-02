@@ -300,8 +300,11 @@ describe('session-only route reflection', () => {
 
   it('removes the reflection reason when its suggested unit is completed', () => {
     const selected = recordRouteReflection(createInitialRouteRuntimeState(), 'html-020', ['html-021'], at)
-    const completed = completeRouteNode(selected, 'html-021')
+    const withError = recordPracticeErrorCheck(selected, 'E_HTML_INVALID_NESTING', 'detected', at)
+    expect(hasReason(withError, 'html-021', 'REFLECTION_FLAG')).toBe(true)
+    const completed = completeRouteNode(withError, 'html-021')
     expect(hasReason(completed, 'html-021', 'REFLECTION_FLAG')).toBe(false)
+    expect(hasReason(completed, 'html-021', 'ERROR_REMEDIATION')).toBe(true)
     expect(recordRouteReflection(completed, 'html-020', ['html-021'], later)).toBe(completed)
     expect(createInitialRouteRuntimeState().latestReflection).toBeNull()
   })
