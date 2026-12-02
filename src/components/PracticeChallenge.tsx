@@ -345,15 +345,21 @@ function SupportedPracticeChallenge({
     if (challenge.nodeId === 'html-021') {
       onErrorCheck?.(SUBMISSION_NESTING_ERROR_ID, checkSubmissionNesting(code, result))
     }
-    if (challenge.nodeId === 'css-011' && onErrorCheck) {
-      onErrorCheck(CSS_MISSING_SEMICOLON_ERROR_ID, checkCssDeclarationSeparator(code))
+    const cssSeparatorStatus = challenge.nodeId === 'css-011'
+      ? checkCssDeclarationSeparator(code)
+      : undefined
+    if (cssSeparatorStatus) {
+      onErrorCheck?.(CSS_MISSING_SEMICOLON_ERROR_ID, cssSeparatorStatus)
     }
     const failedConditions = result.conditionResults.filter(condition => condition.passed === false)
 
     setEvaluation(result)
     if (onRecordReview) {
       setReviewSave('saving')
-      void onRecordReview(detectedErrorIds).then(
+      const reviewErrorIds = cssSeparatorStatus === 'detected' && !detectedErrorIds.includes(CSS_MISSING_SEMICOLON_ERROR_ID)
+        ? [...detectedErrorIds, CSS_MISSING_SEMICOLON_ERROR_ID]
+        : detectedErrorIds
+      void onRecordReview(reviewErrorIds).then(
         () => setReviewSave('saved'),
         () => setReviewSave('failed'),
       )

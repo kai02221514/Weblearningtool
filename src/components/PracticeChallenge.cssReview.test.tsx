@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PracticeChallenge } from './PracticeChallenge'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
@@ -20,4 +20,75 @@ it('reports CSS detection and correction from the practice confirmation button',
   fireEvent.change(editor, { target: { value: code.replace('color: blue', 'color: blue;') } })
   fireEvent.click(check)
   expect(onErrorCheck).toHaveBeenLastCalledWith(CSS_MISSING_SEMICOLON_ERROR_ID, 'corrected')
+})
+
+it.each([
+  ['same line', 'color: blue font-size: 20px;'],
+  ['separate lines', 'color: blue\n      font-size: 20px;'],
+])('records the same CSS error as the recommendation check on %s', async (_, declarations) => {
+  const onErrorCheck = vi.fn()
+  const onRecordReview = vi.fn().mockResolvedValue(undefined)
+  render(
+    <PracticeChallenge
+      nodeId="css-011"
+      onComplete={() => {}}
+      onDashboard={() => {}}
+      onErrorCheck={onErrorCheck}
+      onRecordReview={onRecordReview}
+    />,
+  )
+  const editor = screen.getByPlaceholderText('HTMLコードをここに入力...') as HTMLTextAreaElement
+  const code = editor.value.replace(/color = blue;?\s+font-size: 20px;?/, declarations)
+  const check = screen.getByRole('button', { name: '条件を確認' })
+  const confirm = async (value: string) => {
+    fireEvent.change(editor, { target: { value } })
+    fireEvent.click(check)
+    await waitFor(() => expect(screen.queryByText('チェック結果を保存しています…')).toBeNull())
+  }
+
+  await confirm(code)
+  expect(onErrorCheck).toHaveBeenNthCalledWith(1, CSS_MISSING_SEMICOLON_ERROR_ID, 'detected')
+  expect(onRecordReview).toHaveBeenNthCalledWith(1, [CSS_MISSING_SEMICOLON_ERROR_ID])
+
+  const imageWithoutAlt = '  <img src="example.png">\n</body>'
+  await confirm(code.replace('</body>', imageWithoutAlt))
+  expect(onErrorCheck).toHaveBeenNthCalledWith(2, CSS_MISSING_SEMICOLON_ERROR_ID, 'detected')
+  expect(onRecordReview).toHaveBeenNthCalledWith(2, expect.arrayContaining([
+    CSS_MISSING_SEMICOLON_ERROR_ID,
+    'E_HTML_MISSING_REQUIRED_ATTR',
+  ]))
+  expect(onRecordReview.mock.calls[1][0]).toHaveLength(2)
+
+  await confirm(code.replace('color: blue', 'color: blue;').replace('</body>', imageWithoutAlt))
+  expect(onErrorCheck).toHaveBeenNthCalledWith(3, CSS_MISSING_SEMICOLON_ERROR_ID, 'corrected')
+  expect(onRecordReview).toHaveBeenNthCalledWith(3, ['E_HTML_MISSING_REQUIRED_ATTR'])
+
+  await confirm(code.replace(declarations, 'color: red font-size: 20px;'))
+  expect(onErrorCheck).toHaveBeenNthCalledWith(4, CSS_MISSING_SEMICOLON_ERROR_ID, 'indeterminate')
+  expect(onRecordReview).toHaveBeenNthCalledWith(4, [])
+})
+
+it('allows retrying a failed CSS review save without a recommendation callback', async () => {
+  const onRecordReview = vi.fn()
+    .mockRejectedValueOnce(new Error('Synthetic save failure'))
+    .mockResolvedValueOnce(undefined)
+  render(
+    <PracticeChallenge
+      nodeId="css-011"
+      onComplete={() => {}}
+      onDashboard={() => {}}
+      onRecordReview={onRecordReview}
+    />,
+  )
+  const editor = screen.getByPlaceholderText('HTMLコードをここに入力...') as HTMLTextAreaElement
+  const code = editor.value.replace(/color = blue\s+font-size: 20px/, 'color: blue font-size: 20px;')
+  fireEvent.change(editor, { target: { value: code } })
+  const check = screen.getByRole('button', { name: '条件を確認' })
+  fireEvent.click(check)
+  expect((await screen.findByRole('alert')).textContent).toContain('チェック結果を保存できませんでした')
+  expect(onRecordReview).toHaveBeenNthCalledWith(1, [CSS_MISSING_SEMICOLON_ERROR_ID])
+
+  fireEvent.click(check)
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(onRecordReview).toHaveBeenNthCalledWith(2, [CSS_MISSING_SEMICOLON_ERROR_ID])
 })
