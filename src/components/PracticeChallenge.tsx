@@ -1,3 +1,4 @@
+import { checkCssDeclarationSeparator, CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Play, CheckCircle, AlertTriangle, Home, ArrowRight, RefreshCw, Lightbulb, Square, XCircle, BookOpen } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
@@ -14,7 +15,7 @@ import {
 import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeChallenges'
 import { evaluatePracticeCode } from '../features/practice/evaluatePractice'
 import { canCompletePractice } from '../features/practice/practiceCompletionGate'
-import { checkSubmissionNesting, hasCrossedSubmissionTags, type SubmissionNestingCheck } from '../features/practice/submissionNesting'
+import { checkSubmissionNesting, hasCrossedSubmissionTags, SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../features/practice/submissionNesting'
 import type {
   PracticeChallengeDefinition,
   PracticeEvaluationResult,
@@ -33,7 +34,7 @@ interface PracticeChallengeProps {
   includeReflection?: boolean
   persistReview?: boolean
   onRecordReview?: (errorIds: readonly PracticeErrorId[]) => Promise<void>
-  onNestingCheck?: (check: SubmissionNestingCheck) => void
+  onErrorCheck?: (errorId: string, check: SubmissionNestingCheck) => void
   initialCode?: string
   draftCode?: string
   onDraftChange?: (code: string) => void
@@ -58,7 +59,7 @@ export function PracticeChallenge({
   canStartLearning,
   completionLabel,
   includeReflection,
-  onNestingCheck,
+  onErrorCheck,
   onRecordReview,
   persistReview,
   initialCode,
@@ -102,7 +103,7 @@ export function PracticeChallenge({
       canStartLearning={canStartLearning}
       completionLabel={completionLabel}
       includeReflection={includeReflection}
-      onNestingCheck={onNestingCheck}
+      onErrorCheck={onErrorCheck}
       onRecordReview={onRecordReview}
       persistReview={persistReview}
     />
@@ -119,7 +120,7 @@ interface SupportedPracticeChallengeProps {
   includeReflection?: boolean
   persistReview?: boolean
   onRecordReview?: (errorIds: readonly PracticeErrorId[]) => Promise<void>
-  onNestingCheck?: (check: SubmissionNestingCheck) => void
+  onErrorCheck?: (errorId: string, check: SubmissionNestingCheck) => void
   initialCode?: string
   draftCode?: string
   onDraftChange?: (code: string) => void
@@ -133,7 +134,7 @@ function SupportedPracticeChallenge({
   canStartLearning,
   completionLabel = '実践課題を完了して振り返りへ',
   includeReflection = true,
-  onNestingCheck,
+  onErrorCheck,
   onRecordReview,
   persistReview,
   initialCode,
@@ -223,7 +224,7 @@ function SupportedPracticeChallenge({
       })
     }
 
-    const crossedNesting = onNestingCheck && currentChallengeNodeId === 'html-021'
+    const crossedNesting = onErrorCheck && currentChallengeNodeId === 'html-021'
       ? hasCrossedSubmissionTags(code)
       : /<p(?:\s[^>]*)?>[\s\S]*?<strong(?:\s[^>]*)?>[\s\S]*?<\/p>[\s\S]*?<\/strong>/i.test(code)
     if (crossedNesting) {
@@ -325,7 +326,7 @@ function SupportedPracticeChallenge({
       [...skillErrors, ...ruleErrors, ...knowledgeErrors].flatMap(error => error.errorId ?? [])
     )]
     return { skillErrors, ruleErrors, knowledgeErrors, detectedErrorIds }
-  }, [code, currentChallengeNodeId, onNestingCheck])
+  }, [code, currentChallengeNodeId, onErrorCheck])
 
   const [reviewSave, setReviewSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const runCode = useCallback(() => {
@@ -341,7 +342,12 @@ function SupportedPracticeChallenge({
     }
 
     const result = evaluatePracticeCode(challenge.nodeId, code)
-    if (challenge.nodeId === 'html-021') onNestingCheck?.(checkSubmissionNesting(code, result))
+    if (challenge.nodeId === 'html-021') {
+      onErrorCheck?.(SUBMISSION_NESTING_ERROR_ID, checkSubmissionNesting(code, result))
+    }
+    if (challenge.nodeId === 'css-011' && onErrorCheck) {
+      onErrorCheck(CSS_MISSING_SEMICOLON_ERROR_ID, checkCssDeclarationSeparator(code))
+    }
     const failedConditions = result.conditionResults.filter(condition => condition.passed === false)
 
     setEvaluation(result)
@@ -366,7 +372,7 @@ function SupportedPracticeChallenge({
         message: `未達成: ${failedConditions.map(condition => condition.label).join('、')}`
       })
     }
-  }, [challenge.nodeId, code, detectedErrorIds, onNestingCheck, onRecordReview, requiresPreviewConfirmation, reviewSave, startingCode])
+  }, [challenge.nodeId, code, detectedErrorIds, onErrorCheck, onRecordReview, requiresPreviewConfirmation, reviewSave, startingCode])
 
   // キーボードショートカット: Ctrl/Cmd+Enter でコード実行
   useEffect(() => {
