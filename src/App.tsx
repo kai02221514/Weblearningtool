@@ -17,7 +17,7 @@ import {
   createInitialRouteRuntimeState,
   pickRouteDiagnosisAnswers,
   recordQuizAttempt,
-  recordSubmissionNestingCheck,
+  recordPracticeErrorCheck,
   startRouteNode,
 } from './features/route/routeRuntime'
 import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
@@ -182,9 +182,9 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     setPhase('reflection')
   }
 
-  const handleNestingCheck = (check: SubmissionNestingCheck) => {
+  const handleErrorCheck = (errorId: string, check: SubmissionNestingCheck) => {
     const checkedAt = new Date().toISOString()
-    setRouteState(prev => recordSubmissionNestingCheck(prev, check, checkedAt))
+    setRouteState(prev => recordPracticeErrorCheck(prev, errorId, check, checkedAt))
   }
 
   const completeCurrentUnit = (reflectionData?: LearningReflection) => {
@@ -381,7 +381,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onDraftChange={code => { practiceDrafts.current[progress.currentNodeId] = code }}
           completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
           includeReflection={!submissionMode}
-          onNestingCheck={handleNestingCheck}
+          onErrorCheck={handleErrorCheck}
           onRecordReview={submissionMode ? undefined : recordPracticeReview}
           persistReview={persistProgress}
         />

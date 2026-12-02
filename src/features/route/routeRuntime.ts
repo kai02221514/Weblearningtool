@@ -1,3 +1,4 @@
+import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../practice/cssDeclarationCheck'
 import type { QuizAttemptResult } from '../quiz/attempts'
 import { SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../practice/submissionNesting'
 import {
@@ -23,6 +24,7 @@ export interface RouteRuntimeState {
   progress: RouteProgressState
   quizResults: QuizResult[]
   errorHistory: ErrorHistoryEntry[]
+  lastErrorCheckAt: Record<string, string>
   processedQuizAttemptIds: string[]
   result: RouteGenerationResult
 }
@@ -64,6 +66,7 @@ export function createInitialRouteRuntimeState(): RouteRuntimeState {
     progress,
     quizResults: [],
     errorHistory: [],
+    lastErrorCheckAt: {},
     processedQuizAttemptIds: [],
     result: generate(null, progress, [], []),
   }
@@ -173,14 +176,28 @@ export function recordSubmissionNestingCheck(
   check: SubmissionNestingCheck,
   checkedAt: string,
 ): RouteRuntimeState {
-  const previous = state.errorHistory.find(entry => entry.errorId === SUBMISSION_NESTING_ERROR_ID)
+  return recordPracticeErrorCheck(state, SUBMISSION_NESTING_ERROR_ID, check, checkedAt)
+}
+
+export function recordPracticeErrorCheck(
+  state: RouteRuntimeState,
+  errorId: string,
+  check: SubmissionNestingCheck,
+  checkedAt: string,
+): RouteRuntimeState {
+  if (errorId !== SUBMISSION_NESTING_ERROR_ID && errorId !== CSS_MISSING_SEMICOLON_ERROR_ID) return state
+  const timestamp = Date.parse(checkedAt)
+  const latest = state.lastErrorCheckAt[errorId]
+  if (!Number.isFinite(timestamp) || (latest && timestamp < Date.parse(latest))) return state
+
+  const previous = state.errorHistory.find(entry => entry.errorId === errorId)
   if (check === 'indeterminate' || (check === 'corrected' && (!previous || previous.resolved))) return state
   if (check === 'detected' && previous && !previous.resolved) return state
 
   const entry: ErrorHistoryEntry = check === 'corrected' && previous
     ? { ...previous, resolved: true }
     : {
-        errorId: SUBMISSION_NESTING_ERROR_ID,
+        errorId,
         occurrenceCount: (previous?.occurrenceCount ?? 0) + 1,
         lastOccurredAt: checkedAt,
         resolved: false,
@@ -192,6 +209,7 @@ export function recordSubmissionNestingCheck(
   return {
     ...state,
     errorHistory,
+    lastErrorCheckAt: { ...state.lastErrorCheckAt, [errorId]: checkedAt },
     result: generate(state.diagnosis, state.progress, state.quizResults, errorHistory),
   }
 }
