@@ -12,7 +12,15 @@ describe('limited CSS declaration separator check', () => {
     ['p { color: blue font-size: 20px; } p { color: green }', 'indeterminate'],
     ['p { color: blue /* separator */ font-size: 20px; }', 'indeterminate'],
   ] as const)('%s is %s', (rule, result) => {
-    expect(checkCssDeclarationSeparator(`<style>${rule}</style>`)).toBe(result)
+    expect(checkCssDeclarationSeparator(`<html><head><style>${rule}</style></head><body></body></html>`)).toBe(result)
+  })
+
+  it.each([
+    '<textarea><style>p { color: blue font-size: 20px; }</style></textarea>',
+    '<p title="<style>p { color: blue font-size: 20px; }</style>">例</p>',
+  ])('does not recognise markup-like text as a stylesheet: %s', example => {
+    expect(checkCssDeclarationSeparator(`<html><head></head><body>${example}</body></html>`))
+      .toBe('indeterminate')
   })
 
   it('changes only the detected CSS reason and rejects duplicate, stale and invalid checks', () => {
