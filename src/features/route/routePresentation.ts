@@ -35,13 +35,14 @@ const warningLabels: Record<'DIAGNOSIS_INCOMPLETE' | 'DIAGNOSIS_MISSING' | 'CATA
   NON_MVP_OUTPUT: 'MVP対象外の推薦が検出されたため、推薦を表示していません。',
 }
 
-export function formatRecommendationReason(reason: RecommendationReason, submissionMode = false): string {
-  if (submissionMode && reason.reasonCode === 'ERROR_REMEDIATION' && reason.evidence.refId === SUBMISSION_NESTING_ERROR_ID) {
+const nodeById = new Map(getMvpLearningNodes().map(node => [node.id, node]))
+
+export function formatRecommendationReason(reason: RecommendationReason): string {
+  if (reason.reasonCode === 'ERROR_REMEDIATION' && reason.evidence.refId === SUBMISSION_NESTING_ERROR_ID) {
     return '入れ子の構造に誤りがありました。内側の要素から閉じる順序を復習しましょう。'
   }
-  const prerequisite = reason.prerequisiteFor
-    ? ` 対象: ${reason.prerequisiteFor}`
-    : ''
+  const target = reason.prerequisiteFor ? nodeById.get(reason.prerequisiteFor) : undefined
+  const prerequisite = target ? ` 次に学ぶ単元: ${target.title}` : ''
   return `${reasonLabels[reason.reasonCode]}${prerequisite}`
 }
 
@@ -69,8 +70,6 @@ export function getPresentedRecommendations(
   result: RouteGenerationResult,
   includeNode?: (nodeId: string) => boolean,
 ): PresentedRecommendation[] {
-  const nodeById = new Map(getMvpLearningNodes().map(node => [node.id, node]))
-
   const route = includeNode
     ? result.route.filter(item => includeNode(item.nodeId))
     : result.route.slice(0, result.presentedCount)
@@ -88,7 +87,7 @@ export function getPresentedRecommendations(
       order: item.order,
       reasons: reasons.map(reason => ({
         reasonCode: reason.reasonCode,
-        message: formatRecommendationReason(reason, Boolean(includeNode)),
+        message: formatRecommendationReason(reason),
         evidenceKind: reason.evidence.kind,
         evidenceRefId: reason.evidence.refId,
       })),

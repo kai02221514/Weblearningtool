@@ -134,10 +134,10 @@ const existingChallenges = {
     practiceId: 'practice-profile-card',
     nodeId: 'html-020',
     title: '段落を閉じて話題を区切ろう',
-    description: '最初の段落を閉じ、その直後に話題を区切るhr要素を置きます。',
+    description: '最初の段落を閉じ、2つの段落の間に話題を区切るhr要素を置きます。',
     learningObjective: '対になる開始・終了タグと、終了タグを持たないvoid要素を区別して使える。',
     initialCode: foundationPage('<p>お知らせ\n    <!-- 最初の段落を閉じて区切りを追加 -->\n    <p>次の話題です。</p>'),
-    requirements: ['最初のpを</p>で閉じる', '最初のpの直後に<hr>を書く', '区切りの後に次の段落が表示されることを確認する'],
+    requirements: ['最初のpを</p>で閉じる', '2つの段落の間に<hr>を書く', '区切りの後に次の段落が表示されることを確認する'],
     completionConditions: [
       { id: 'paragraphs-closed', label: '本文に閉じられた空でない段落が2つある', mode: 'limited-automatic' },
       { id: 'separator-between', label: '2つの段落の間に終了タグのないhr要素がある', mode: 'limited-automatic' },
