@@ -2,6 +2,7 @@ import { isMvpNodeId } from '../../domain/mvpScope'
 import { getReflectionOptions, MAX_REFLECTION_SELECTIONS } from './reflectionOptions'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../practice/cssDeclarationCheck'
 import type { QuizAttemptResult } from '../quiz/attempts'
+import { resolvePilotQuizByNodeId } from '../quiz/quizUiModel'
 import { SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../practice/submissionNesting'
 import {
   decideStartNode,
@@ -150,7 +151,7 @@ export function completeRouteNode(
 }
 
 export function toRouteQuizResult(attempt: QuizAttemptResult): QuizResult {
-  return {
+  const result: QuizResult = {
     quizId: attempt.quizId,
     nodeId: attempt.nodeId,
     passed: attempt.passed,
@@ -158,6 +159,25 @@ export function toRouteQuizResult(attempt: QuizAttemptResult): QuizResult {
     attempt: attempt.attemptNumber,
     takenAt: attempt.submittedAt,
   }
+  if (attempt.passed || attempt.incorrectQuestionIds.length === 0) return result
+
+  const quiz = resolvePilotQuizByNodeId(attempt.nodeId)
+  if (!quiz || quiz.quizId !== attempt.quizId || quiz.questionSetVersion !== attempt.questionSetVersion) {
+    return result
+  }
+
+  const incorrectIds = new Set(attempt.incorrectQuestionIds)
+  const incorrectPrerequisites = quiz.questions
+    .filter(question => incorrectIds.has(question.questionId))
+    .flatMap(question => question.relatedPrerequisiteNodeIds.map(nodeId => ({
+      nodeId,
+      questionId: question.questionId,
+    })))
+
+  if (incorrectPrerequisites.length > 0) {
+    result.auxiliaryReview = { questionSetVersion: quiz.questionSetVersion, incorrectPrerequisites }
+  }
+  return result
 }
 
 export function recordQuizAttempt(

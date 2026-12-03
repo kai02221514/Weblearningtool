@@ -21,6 +21,7 @@ const reasonLabels: Record<RecommendationReason['reasonCode'], string> = {
   IN_PROGRESS: '学習中の単元を続ける候補です。',
   ERROR_REMEDIATION: '未解消のエラーに対応する復習候補です。',
   QUIZ_FAILED: '確認テストの不合格結果に基づく復習候補です。',
+  QUIZ_AUXILIARY_REVIEW: '確認テストで誤答した問題に関連する前提単元です。',
   REFLECTION_FLAG: '振り返りで次に確認したい単元として選ばれました。',
   NEXT_UNLOCKED: '前提関係を満たす次の学習候補です。',
   DIAGNOSIS_START: '診断の開始ノード規則に基づく候補です。',
@@ -40,6 +41,10 @@ const nodeById = new Map(getMvpLearningNodes().map(node => [node.id, node]))
 export function formatRecommendationReason(reason: RecommendationReason): string {
   if (reason.reasonCode === 'ERROR_REMEDIATION' && reason.evidence.refId === SUBMISSION_NESTING_ERROR_ID) {
     return '入れ子の構造に誤りがありました。内側の要素から閉じる順序を復習しましょう。'
+  }
+  if (reason.reasonCode === 'QUIZ_AUXILIARY_REVIEW') {
+    const quizNode = nodeById.get(reason.evidence.refId.slice('quiz-'.length))
+    if (quizNode) return `「${quizNode.title}」の確認テストで誤答した問題に関連する前提単元です。`
   }
   const target = reason.prerequisiteFor ? nodeById.get(reason.prerequisiteFor) : undefined
   const prerequisite = target ? ` 次に学ぶ単元: ${target.title}` : ''
@@ -78,7 +83,10 @@ export function getPresentedRecommendations(
     if (!node) return []
 
     const reasons = item.reasons.filter(reason => (
-      !includeNode || !reason.prerequisiteFor || includeNode(reason.prerequisiteFor)
+      !includeNode || (
+        (!reason.prerequisiteFor || includeNode(reason.prerequisiteFor)) &&
+        (reason.reasonCode !== 'QUIZ_AUXILIARY_REVIEW' || includeNode(reason.evidence.refId.slice('quiz-'.length)))
+      )
     ))
     if (reasons.length === 0) return []
 

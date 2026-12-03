@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getMvpLearningNodes, MVP_NODE_IDS } from '../../domain/mvpScope'
 import type { QuizAttemptResult } from '../quiz/attempts'
 import { html010Quiz } from '../quiz/data/html-010'
+import { html021Quiz } from '../quiz/data/html-021'
 import {
   applyDiagnosis,
   completeRouteNode,
@@ -229,6 +230,77 @@ describe('route runtime integration', () => {
       .not.toEqual(expect.arrayContaining([
         expect.objectContaining({ reasonCode: 'QUIZ_FAILED' }),
       ]))
+  })
+})
+
+describe('D-036 quiz auxiliary review', () => {
+  function html021Attempt(attemptNumber: number, passed: boolean, incorrectQuestionIds: string[]): QuizAttemptResult {
+    return {
+      ...html010Attempt(attemptNumber, passed),
+      attemptId: `quiz-html-021-attempt-${attemptNumber}`,
+      quizId: html021Quiz.quizId,
+      nodeId: html021Quiz.nodeId,
+      questionSetVersion: html021Quiz.questionSetVersion,
+      incorrectQuestionIds,
+    }
+  }
+
+  const firstFailure = html021Attempt(1, false, ['html-021-q2', 'html-021-q3'])
+  const auxiliaryReason = { reasonCode: 'QUIZ_AUXILIARY_REVIEW' }
+
+  it('returns the completed prerequisite once, with traceable evidence and a distinct Dashboard reason', () => {
+    const state = ['html-000', 'html-010', 'html-020'].reduce(
+      (runtime, nodeId) => completeRouteNode(runtime, nodeId),
+      createInitialRouteRuntimeState(),
+    )
+    const failed = recordQuizAttempt(state, firstFailure)
+    expect(failed.result.route.slice(0, 2).map(item => item.nodeId)).toEqual(['html-021', 'html-020'])
+    const auxiliary = failed.result.route.filter(item => item.nodeId === 'html-020')
+    expect(auxiliary).toHaveLength(1)
+    const [item] = auxiliary
+    expect(item.reasons.map(reason => reason.reasonCode)).toEqual(['REVIEW', 'QUIZ_AUXILIARY_REVIEW'])
+    const evidence = item.reasons.find(reason => reason.reasonCode === 'QUIZ_AUXILIARY_REVIEW')?.evidence
+    expect(evidence).toMatchObject({ kind: 'quiz', refId: 'quiz-html-021' })
+    expect(JSON.parse(evidence?.detail ?? '{}')).toEqual({
+      attempt: 1,
+      takenAt: firstFailure.submittedAt,
+      questionSetVersion: html021Quiz.questionSetVersion,
+      questionIds: ['html-021-q2', 'html-021-q3'],
+    })
+    expect(getPresentedRecommendations(failed.result)[1]?.reasons).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ...auxiliaryReason, message: expect.stringContaining('確認テストで誤答した問題') }),
+    ]))
+    expect(getPresentedRecommendations(failed.result, nodeId => nodeId !== 'html-021')
+      .flatMap(recommendation => recommendation.reasons)).not.toContainEqual(expect.objectContaining(auxiliaryReason))
+  })
+
+  it('updates question evidence per retry and clears only the quiz reasons after passing', () => {
+    const initial = recordPracticeErrorCheck(
+      createInitialRouteRuntimeState(), 'E_HTML_INVALID_NESTING', 'detected', '2026-09-03T10:00:00Z',
+    )
+    const failed = recordQuizAttempt(initial, firstFailure)
+    const retry = html021Attempt(2, false, ['html-021-q1', 'html-021-q3', 'unmapped-question'])
+    const retried = recordQuizAttempt(failed, retry)
+    const reason = retried.result.route.find(item => item.nodeId === 'html-020')?.reasons
+      .find(item => item.reasonCode === 'QUIZ_AUXILIARY_REVIEW')
+    expect(JSON.parse(reason?.evidence.detail ?? '{}')).toMatchObject({
+      attempt: 2,
+      questionIds: ['html-021-q3'],
+    })
+    const passed = recordQuizAttempt(retried, html021Attempt(3, true, ['html-021-q2']))
+    const reasons = passed.result.route.flatMap(item => item.reasons.map(item => item.reasonCode))
+    expect(reasons).toContain('ERROR_REMEDIATION')
+    expect(reasons).not.toContain('QUIZ_FAILED')
+    expect(reasons).not.toContain('QUIZ_AUXILIARY_REVIEW')
+  })
+
+  it('keeps the main reason for a failed attempt without a matching question-set version', () => {
+    const mismatched = { ...firstFailure, questionSetVersion: 'quiz-html-021/v0.99' } as QuizAttemptResult
+    const failed = recordQuizAttempt(createInitialRouteRuntimeState(), mismatched)
+    expect(failed.result.route.find(item => item.nodeId === 'html-021')?.reasons)
+      .toContainEqual(expect.objectContaining({ reasonCode: 'QUIZ_FAILED' }))
+    expect(failed.result.route.flatMap(item => item.reasons))
+      .not.toContainEqual(expect.objectContaining(auxiliaryReason))
   })
 })
 
