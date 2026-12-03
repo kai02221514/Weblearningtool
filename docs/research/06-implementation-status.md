@@ -1,10 +1,10 @@
 # 実装状態
 
-## 提出版の現況（2026-12-02、D-032〜D-035）
+## 提出版の現況（2026-12-03、D-032〜D-035）
 
-照合対象は [main `da68824`](https://github.com/kai02221514/Weblearningtool/commit/da68824adb187e67f1da65d92d3db0ce06ad139b)。D-032のHTML基礎4単元デモと固定順との合成比較、D-033の通常アプリ12単元は、以下の版別の技術検証を参照する。
+照合対象は [main `ec12a93`](https://github.com/kai02221514/Weblearningtool/commit/ec12a93a747966d739fc3deb67994bf08e21c05b)。D-032のHTML基礎4単元デモと固定順との合成比較、D-033の通常アプリ12単元は、以下の版別の技術検証を参照する。
 
-- [PR #66](https://github.com/kai02221514/Weblearningtool/pull/66) でD-034の本人用記録を反映した。ローカル実DBに完了単元と、単元ごとの最新の実践チェック結果・振り返りを保存する。
+- [PR #66](https://github.com/kai02221514/Weblearningtool/pull/66) でD-034の本人用記録を反映した。開発モードの通常アプリで `VITE_ENABLE_LOCAL_LEARNING_PROGRESS=1` を指定し、SupabaseのURLを `http://localhost` または `http://127.0.0.1`（任意のポート）に設定すると、有効な認証セッションからローカル実DBへ完了単元と単元ごとの最新の実践チェック結果・振り返りを保存・復元する。4単元の提出版デモでは本人用の学習記録の保存を無効にする。[PR #71](https://github.com/kai02221514/Weblearningtool/pull/71) でCSSの対象宣言間の区切り欠落を本人用実践チェックの記録にも反映した。
 - [PR #68](https://github.com/kai02221514/Weblearningtool/pull/68) でD-035の [推薦入力契約](../architecture/route-generation.md#通常アプリの限定推薦入力d-035) を反映した。[PR #69](https://github.com/kai02221514/Weblearningtool/pull/69) と [PR #70](https://github.com/kai02221514/Weblearningtool/pull/70) により、既存の入れ子誤りとCSS宣言間の区切り欠落、単元完了時に確定する選択式振り返りをセッション内で推薦に反映する。通常画面の接続は [App.tsx](../../src/App.tsx) を参照する。本人用に保存した振り返り・SRKチェックは推薦入力に含めない。
 - 研究用の同意・評価ログ・エクスポートは未実装。実参加者評価、学習効果、教育上の優位性は未評価。追加教材の研究者内容レビュー、D-034の指導教員確認、履修計画書の変更に伴う学内手続の要否は確認待ち。Linearの現在の状態は [引継ぎ](10-handover.md) を参照する。
 
@@ -214,7 +214,7 @@ PR CIはmerge-refの検証であり、実mainと区別する。`Supabase Diagnos
 - ルート生成: [実装済み／main反映・検証済み] KAI-26 / PR #27で、MVP 12ノード限定・UI非依存の純粋な`routeGenerator`、順序、P1〜P6、決定的同点処理、前提補完、理由情報、版管理、異常系を実装した。KAI-27 / PR #30では、その生成器を診断確定・再回答、ノード完了、確認テスト結果確定のメモリ内イベントへ接続し、`main`へ反映した。
 - エラー検出: 8エラー中、閉じタグ、入れ子、必須属性、見出し、CSS構文の一部を検出。セレクタ不一致、ボックスモデル、リソースパスは未実装。
 - エラーマッピング: MVP 8エラーは正規MVPノードだけを実行可能な`nodeRefs`として保持する。MVP外6エラーは将来候補として定義を保持するが、`nodeRefs`を空配列とし、初回MVP対象外理由を必須化した。ランタイムのMVP推薦取得関数はMVP外エラーを返さない。これは新規エラー検出の実装を意味しない。
-- 進捗: [実装済み／main反映・自動検証済み] KAI-27でルートへ影響する初期デモ値を除去し、空の`completedNodeIds`・`assumedNodeIds`と`inProgressNodeId: null`で開始する。未完了ノードの完了は完了集合を重複なく更新して再生成する。完了済みノードを再開していない単純な重複完了通知は同一state・同一生成結果を返す一方、完了済みノードを復習として再開した後の完了は完了集合を重複させず`inProgressNodeId`を`null`へ戻して決定的に再生成する。学習開始は進行中状態だけを更新し、それ自体やDashboard表示だけでは再生成しない。状態はメモリ保持のみである。
+- 進捗: [実装済み／main反映・自動検証済み] KAI-27でルートへ影響する初期デモ値を除去し、空の`completedNodeIds`・`assumedNodeIds`と`inProgressNodeId: null`で開始する。未完了ノードの完了は完了集合を重複なく更新して再生成する。完了済みノードを再開していない単純な重複完了通知は同一state・同一生成結果を返す一方、完了済みノードを復習として再開した後の完了は完了集合を重複させず`inProgressNodeId`を`null`へ戻して決定的に再生成する。学習開始は進行中状態だけを更新し、それ自体やDashboard表示だけでは再生成しない。KAI-27の反映時点では進捗はブラウザーのメモリ内だけで扱った。D-034反映後は冒頭のローカル保存条件を満たす場合に完了単元IDを保存・復元する。進行中の単元、クイズ試行・コード下書き、推薦用のエラー履歴・振り返り選択は引き続きセッション内で扱う。
 - 診断: [KAI-28 / PR #34でmain反映・再検証済み] 認証後は診断状態解決中を経由し、互換な`diagnosis-k/v1`の完了済みrecordだけをK群3項目として`applyDiagnosis`へ復元する。recordなし・欠損・未知値・非互換版はSurveyへ誘導し、通信障害は再試行画面へ分離する。Surveyは未経験回答時もK群3項目を必須表示し、K群だけの保存成功後にDashboardへ進む。保存失敗時は回答を保持して再送できる。S群・A群、`level`、`levelScore`は診断API payloadへ含めない
 - 確認テスト入力: [実装済み／main反映・自動検証済み] `QuizAttemptResult`を親のメモリへ通知し、確定済みの`quizId`、`nodeId`、`passed`、0〜100点、`attemptNumber`、`submittedAt`を`QuizResult`へ変換する。親側で合否や試行番号を推測しない。同一`attemptId`通知を重複反映せず、不合格確定時に再生成し、後続の合格試行で最新結果に基づき不合格由来の推薦を解除する。
 - 表示名profile: [KAI-32・KAI-33でmain反映／KAI-34 remote合成検証済み] 型付き`public.profiles.display_name`を正本とするsignup/signin/read/update、本人限定アクセス、Auth user削除連動を実装した。KAI-34で指定remoteへ適用し、本人成功、他人拒否、未認証拒否、再ログイン復元、profile失敗境界、cleanupを確認した。5項目は採用・移行していない。
