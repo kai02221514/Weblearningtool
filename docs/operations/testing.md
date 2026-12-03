@@ -9,6 +9,9 @@
 
 ## 実行コマンド
 
+ローカル検証と GitHub Actions の Check・Supabase Diagnosis では Node.js 24.x を使用する。
+`node --version` で確認してから依存関係を導入する。Node.js 24.x は、lockfile 内の Supabase クライアントの `>=22.0.0` と `eslint-visitor-keys@5.0.1` の `^20.19.0 || ^22.13.0 || >=24` を満たす。Actions の各アクションが内部で使うランタイムは、`setup-node` が設定するこの実行環境とは別に管理される。
+
 ```bash
 npm ci
 npm run typecheck

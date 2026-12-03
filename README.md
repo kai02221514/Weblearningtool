@@ -28,7 +28,7 @@ npm run dev
 
 ### 提出版デモ（D-032）
 
-依存関係を `npm ci` で準備し、デモ専用のダミー値で開発サーバーを起動する。
+CIと同じ Node.js 24.x を使用する（`node --version` で確認）。依存関係を `npm ci` で準備し、デモ専用のダミー値で開発サーバーを起動する。
 
 ```sh
 VITE_SUPABASE_URL=https://synthetic.invalid VITE_SUPABASE_PUBLISHABLE_KEY=synthetic-only npm run dev -- --host 127.0.0.1 --no-open
