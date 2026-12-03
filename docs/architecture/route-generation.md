@@ -6,7 +6,7 @@
 
 - 作成日: 2026-07-03
 - 作成者: Claude（研究補助・仕様整理担当）
-- 仕様版: `route-spec/1.0`
+- 仕様版: `route-spec/1.1`（D-036。D-016・D-017の採用版は `route-spec/1.0`）
 - 対象Issue: Linear `KAI-9`（OQ-004）、`KAI-10`（OQ-005）
 - 根拠文書: `docs/research/02-open-questions.md`（OQ-004/OQ-005/OQ-009）、`docs/research/03-mvp-scope.md`、`docs/research/04-learning-model.md`、`docs/research/09-decision-log.md`（D-001/D-002/D-012/D-014/D-015/D-016/D-017）、`docs/operations/ai-research-development-roadmap.md` Phase 3
 - 作成時点の`main`: `e3c8378`（docs: record phase 2 closure commit）
@@ -183,6 +183,7 @@ interface RouteGenerationInput {
     score: number           // 参考値（0-100）
     attempt: number
     takenAt: string         // ISO 8601
+    auxiliaryReview?: { questionSetVersion: string; incorrectPrerequisites: readonly { nodeId: string; questionId: string }[] }
   }[]
   errorHistory: {
     errorId: string         // E_<領域>_<内容>
@@ -208,7 +209,7 @@ interface RouteGenerationInput {
 
 ```ts
 interface RouteGenerationResult {
-  specVersion: string        // 本仕様の版（例: "route-spec/1.0"）
+  specVersion: string        // 本仕様の版（例: "route-spec/1.1"）
   catalogVersion: string
   dataVersion: string        // ルート生成結果に影響する参照データ版
   status: 'active' | 'completed' | 'insufficient-input' | 'error'
@@ -250,11 +251,12 @@ interface StoredRouteGeneration {
 | P1 | 進行中ノード（`inProgressNodeId`が未完了） | `IN_PROGRESS` | 学習継続性 |
 | P2 | 未解消エラーの主推薦ノード（priority 1） | `ERROR_REMEDIATION` | 客観・直近・直接 |
 | P3 | 不合格確認テストの対象ノード | `QUIZ_FAILED` | 客観・直接 |
-| P4 | 未解消エラーの補助推薦ノード（priority 2） | `ERROR_REMEDIATION` | 客観・間接 |
+| P4 | 未解消エラーの補助推薦ノード（priority 2）、最新の不合格試行の誤答に対応する前提単元（D-036） | `ERROR_REMEDIATION`、`QUIZ_AUXILIARY_REVIEW` | 客観・間接 |
 | P5 | 振り返りで選択されたつまずきノード | `REFLECTION_FLAG` | 自己申告 |
 | P6 | 前提充足済みの未完了ノード（新規学習） | `NEXT_UNLOCKED`（初回診断由来の先頭は`DIAGNOSIS_START`） | 静的順序 |
 
 - 前提補完（`PREREQUISITE`）は優先レベルではなく、候補確定後の順序変換として扱う: 候補の未完了前提を再帰的にルートへ追加し、トポロジカル順で候補より前へ置く。補完ノードは元候補の優先レベルを継承し、`prerequisiteFor`で元候補を参照する。
+- D-036の補助候補には、試行の問題集合版に対応する既存問題定義から得た `incorrectPrerequisites` をセッション内で渡す。対応がない試行でも、受験単元への主推薦は従来どおり処理する。
 - 同一ノードが複数レベルに該当する場合、最高（最小）レベルに配置し、`reasons`には該当する全理由を保持する。
 - 診断は開始ノード決定（§4）にのみ寄与し、学習開始後の競合には参加しない。
 - [根拠の論理] 学習開始後は、成果物から検出されたエラーとテスト結果が、初回診断より新しく客観的な学習者状態の証拠である。逐次的な実測で学習者状態の推定を更新する考え方は知識追跡（Corbett & Anderson 1994）で確立している。自己申告（振り返り）は有用だが精度の限界（Kruger & Dunning 1999）があるため客観証拠に劣後させる。旧specの案（前提をレベルとして扱う）は、前提補完を順序変換に再整理した点のみ変更し、他の相対順（進行中>エラー>テスト>振り返り>診断）は踏襲した。
@@ -277,10 +279,10 @@ interface StoredRouteGeneration {
 [承認済み仕様]
 
 1. 復習（`REVIEW`）は、完了済みまたは習得仮定ノードが再びルートへ入る場合の付加reasonCodeとする。
-2. 挿入条件: (a) 未解消（`resolved: false`）エラーの参照ノードが完了済みまたはassumed、(b) 不合格テストの対象ノードが完了済みまたはassumed、のいずれか。
+2. 挿入条件: 完了済みまたはassumedの単元に未解消エラーの主・補助理由、最新の不合格テストの主理由、またはD-036の補助理由がある場合。補助理由だけでは習得仮定を取り消さない（§4.2）。
 3. 復習原因は原因単位で管理する。
 4. エラー由来の復習理由は、対応するエラーが解消された場合にのみ無効化する。
-5. テスト由来の復習理由は、対応するテストに合格した場合にのみ無効化する。
+5. 再受験が不合格なら、そのテスト由来の補助理由を最新の誤答に対応する理由で置き換える。合格なら、そのテスト由来の主・補助理由を無効化する。別の原因は各規則に従う。
 6. 振り返り由来の理由は、ルート再計算時の最新振り返り状態に従う。
 7. 対象ノードに有効な復習原因が1件以上残る限り、復習候補として維持する。すべての復習原因が無効化された場合のみ、復習候補から除外する。
 8. 解消済みエラーの再発は、新しい未解消エラーとして再び挿入条件を満たす。
@@ -324,7 +326,7 @@ interface StoredRouteGeneration {
 ```ts
 interface RecommendationReason {
   reasonCode:
-    | 'IN_PROGRESS' | 'ERROR_REMEDIATION' | 'QUIZ_FAILED'
+    | 'IN_PROGRESS' | 'ERROR_REMEDIATION' | 'QUIZ_FAILED' | 'QUIZ_AUXILIARY_REVIEW'
     | 'REFLECTION_FLAG' | 'NEXT_UNLOCKED' | 'DIAGNOSIS_START'
     | 'PREREQUISITE' | 'REVIEW'
   evidence: {
@@ -338,7 +340,7 @@ interface RecommendationReason {
 
 - 必須項目: `reasonCode`、`evidence.kind`、`evidence.refId`。
 - 表示文（自然言語説明）は`reasonCode`と`evidence`から機械生成し、生成規則と独立した自由文を保存しない。これにより説明文と内部判定の乖離を構造的に防ぐ（説明の透明性・信頼の観点: Tintarev & Masthoff 2007）。
-- 旧spec採否: `reasonCodes: string[]`＋`sourceSignals: string[]`の分離案に代えて、理由と根拠参照を1オブジェクトに統合（理由と根拠の対応が失われないようにするため）。コード集合は旧specの7種から`DIAGNOSTIC_GAP`を除き（診断は開始のみに寄与）、`QUIZ_FAILED`/`REFLECTION_FLAG`/`NEXT_UNLOCKED`/`DIAGNOSIS_START`へ名称を具体化した8種。後続で名称または種類を変更する場合はDecisionを追加する。
+- 旧spec採否: `reasonCodes: string[]`＋`sourceSignals: string[]`の分離案に代えて、理由と根拠参照を1オブジェクトに統合（理由と根拠の対応が失われないようにするため）。コード集合は旧specの7種から`DIAGNOSTIC_GAP`を除き（診断は開始のみに寄与）、`QUIZ_FAILED`/`REFLECTION_FLAG`/`NEXT_UNLOCKED`/`DIAGNOSIS_START`へ名称を具体化した8種。D-036で `QUIZ_AUXILIARY_REVIEW` を追加した。根拠は `kind: quiz`、`refId: quizId` とし、試行番号・受験時刻・誤答問題ID・問題集合版を `detail` で追跡する。
 
 ## 13. 具体例
 
