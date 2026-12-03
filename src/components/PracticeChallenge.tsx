@@ -23,6 +23,7 @@ import type {
 import { LearningFlowProgress } from './LearningFlowProgress'
 
 const mvpLearningNodes = getMvpLearningNodes()
+const CSS_SEPARATOR_HINT = '次のCSS宣言の前に区切りの `;` が必要です。'
 
 interface PracticeChallengeProps {
   nodeId: string
@@ -157,6 +158,10 @@ function SupportedPracticeChallenge({
     : mvpLearningNodes
   const currentNode = learningNodesArray.find(n => n.id === currentChallengeNodeId)
   
+  const cssSeparatorStatus = useMemo(() => (
+    challenge.nodeId === 'css-011' ? checkCssDeclarationSeparator(code) : undefined
+  ), [challenge.nodeId, code])
+
   const { skillErrors, ruleErrors, knowledgeErrors, detectedErrorIds } = useMemo(() => {
     const lines = code.split('\n')
     const lowercaseCode = code.toLowerCase()
@@ -196,10 +201,10 @@ function SupportedPracticeChallenge({
       if (inStyle && /^\s*[\w-]+\s*:[^;{}]+$/.test(line)
         && /^\s*[\w-]+\s*:/.test(lines[index + 1] ?? '')) {
         skills.push({
-          errorId: 'E_CSS_SYNTAX_MISSING_SEMICOLON',
+          errorId: CSS_MISSING_SEMICOLON_ERROR_ID,
           line: index + 1,
-          message: '次のCSS宣言の前に区切りの `;` が必要です。',
-          relatedNodeIds: getPracticeErrorMapping('E_CSS_SYNTAX_MISSING_SEMICOLON')?.nodeRefs.map(ref => ref.nodeId),
+          message: CSS_SEPARATOR_HINT,
+          relatedNodeIds: getPracticeErrorMapping(CSS_MISSING_SEMICOLON_ERROR_ID)?.nodeRefs.map(ref => ref.nodeId),
         })
       }
 
@@ -325,8 +330,21 @@ function SupportedPracticeChallenge({
     const detectedErrorIds = [...new Set(
       [...skillErrors, ...ruleErrors, ...knowledgeErrors].flatMap(error => error.errorId ?? [])
     )]
+    if (cssSeparatorStatus === 'detected') {
+      const separatorHint: ErrorItem = skills.find(error => error.errorId === CSS_MISSING_SEMICOLON_ERROR_ID) ?? {
+        errorId: CSS_MISSING_SEMICOLON_ERROR_ID,
+        message: CSS_SEPARATOR_HINT,
+        relatedNodeIds: getPracticeErrorMapping(CSS_MISSING_SEMICOLON_ERROR_ID)?.nodeRefs.map(ref => ref.nodeId),
+      }
+      // Keep the existing review payload and put the confirmed hint within the overview limit.
+      const visibleSkillErrors = [
+        separatorHint,
+        ...skills.filter(error => error.errorId !== CSS_MISSING_SEMICOLON_ERROR_ID),
+      ].slice(0, 3)
+      return { skillErrors: visibleSkillErrors, ruleErrors, knowledgeErrors, detectedErrorIds }
+    }
     return { skillErrors, ruleErrors, knowledgeErrors, detectedErrorIds }
-  }, [code, currentChallengeNodeId, onErrorCheck])
+  }, [code, cssSeparatorStatus, currentChallengeNodeId, onErrorCheck])
 
   const [reviewSave, setReviewSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const runCode = useCallback(() => {
@@ -345,9 +363,6 @@ function SupportedPracticeChallenge({
     if (challenge.nodeId === 'html-021') {
       onErrorCheck?.(SUBMISSION_NESTING_ERROR_ID, checkSubmissionNesting(code, result))
     }
-    const cssSeparatorStatus = challenge.nodeId === 'css-011'
-      ? checkCssDeclarationSeparator(code)
-      : undefined
     if (cssSeparatorStatus) {
       onErrorCheck?.(CSS_MISSING_SEMICOLON_ERROR_ID, cssSeparatorStatus)
     }
@@ -378,7 +393,7 @@ function SupportedPracticeChallenge({
         message: `未達成: ${failedConditions.map(condition => condition.label).join('、')}`
       })
     }
-  }, [challenge.nodeId, code, detectedErrorIds, onErrorCheck, onRecordReview, requiresPreviewConfirmation, reviewSave, startingCode])
+  }, [challenge.nodeId, code, cssSeparatorStatus, detectedErrorIds, onErrorCheck, onRecordReview, requiresPreviewConfirmation, reviewSave, startingCode])
 
   // キーボードショートカット: Ctrl/Cmd+Enter でコード実行
   useEffect(() => {
