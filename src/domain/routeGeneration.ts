@@ -4,7 +4,7 @@ import learningNodesData from "../data/learningNodes";
 import { getMvpLearningNodes, type MvpNodeId } from "./mvpScope";
 
 // このファイルが従うルート生成仕様の版。as constで一般的なstringではなく、この文字列に型を固定する。
-export const ROUTE_SPEC_VERSION = "route-spec/1.0" as const;
+export const ROUTE_SPEC_VERSION = "route-spec/1.1" as const;
 
 // 診断で受け付ける回答値を、質問ごとの文字列の候補として定義する。
 export type ProgrammingExperience = "yes" | "no";
@@ -86,6 +86,10 @@ export interface QuizResult {
   score: number;
   attempt: number;
   takenAt: string;
+  auxiliaryReview?: {
+    questionSetVersion: string;
+    incorrectPrerequisites: readonly { nodeId: string; questionId: string }[];
+  };
 }
 
 // 実践課題などで検出したエラーの履歴。発生回数・最新時刻・解消状態を持つ。
@@ -125,6 +129,7 @@ export type RecommendationReasonCode =
   | "IN_PROGRESS"
   | "ERROR_REMEDIATION"
   | "QUIZ_FAILED"
+  | "QUIZ_AUXILIARY_REVIEW"
   | "REFLECTION_FLAG"
   | "NEXT_UNLOCKED"
   | "DIAGNOSIS_START"

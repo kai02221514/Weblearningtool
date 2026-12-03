@@ -10,6 +10,7 @@ import {
 } from "./routeGeneration";
 import {
   addUnknownWarning,
+  auxiliaryQuizSignals,
   candidatePriority,
   compareCandidates,
   compareReasons,
@@ -175,7 +176,7 @@ export function routeGenerator(
     }
   }
 
-  // P3: 最新結果が不合格の確認テストについて、対応ノードを候補にする。
+  // P3/P4: 最新の不合格から受験単元と誤答に対応する前提単元を候補にする。
   for (const result of activeQuizFailures) {
     if (!isMvpNodeId(result.nodeId)) continue;
     addSignal(result.nodeId, {
@@ -185,6 +186,9 @@ export function routeGenerator(
       repetition: result.attempt,
       eligible: true,
     });
+    for (const { nodeId, signal } of auxiliaryQuizSignals(result, warnings)) {
+      addSignal(nodeId, signal);
+    }
   }
 
   // P5: 最新の振り返りで「つまずいた」と選ばれた未学習ノードを候補にする。
@@ -243,11 +247,12 @@ export function routeGenerator(
 
     // 有効候補になったノードでは、説明可能性のため関連する理由をすべて保持する。
     const reasons = signals.map((signal) => signal.reason);
-    // §9の復習原因は主・補助エラーと不合格。§4.2の仮定反証（主エラー・不合格）とは分ける。
+    // §9ではエラー・不合格の主と補助の両方を復習原因にする。§4.2の仮定反証（主エラー・不合格）とは分ける。
     const hasReviewCause = signals.some(
       (signal) =>
         signal.reason.reasonCode === "ERROR_REMEDIATION" ||
-        signal.reason.reasonCode === "QUIZ_FAILED",
+        signal.reason.reasonCode === "QUIZ_FAILED" ||
+        signal.reason.reasonCode === "QUIZ_AUXILIARY_REVIEW",
     );
     if (baseSatisfiedNodeIds.has(nodeId) && hasReviewCause) {
       reasons.push({
