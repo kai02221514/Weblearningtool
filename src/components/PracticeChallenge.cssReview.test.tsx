@@ -7,6 +7,9 @@ import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarat
 
 afterEach(cleanup)
 
+const cssSeparatorHint = '次のCSS宣言の前に区切りの `;` が必要です。'
+const imageAltHint = /画像タグ（img）には、アクセシビリティのためalt属性/
+
 it('reports CSS detection and correction from the practice confirmation button', () => {
   const onErrorCheck = vi.fn()
   render(<PracticeChallenge nodeId="css-011" onComplete={() => {}} onDashboard={() => {}} onErrorCheck={onErrorCheck} />)
@@ -25,7 +28,7 @@ it('reports CSS detection and correction from the practice confirmation button',
 it.each([
   ['same line', 'color: blue font-size: 20px;'],
   ['separate lines', 'color: blue\n      font-size: 20px;'],
-])('records the same CSS error as the recommendation check on %s', async (_, declarations) => {
+])('shows and records the same CSS error as the recommendation check on %s', async (_, declarations) => {
   const onErrorCheck = vi.fn()
   const onRecordReview = vi.fn().mockResolvedValue(undefined)
   render(
@@ -50,6 +53,8 @@ it.each([
   expect(onErrorCheck).toHaveBeenNthCalledWith(1, CSS_MISSING_SEMICOLON_ERROR_ID, 'detected')
   expect(onRecordReview).toHaveBeenNthCalledWith(1, [CSS_MISSING_SEMICOLON_ERROR_ID])
 
+  expect(screen.getAllByText(cssSeparatorHint)).toHaveLength(1)
+
   const imageWithoutAlt = '  <img src="example.png">\n</body>'
   await confirm(code.replace('</body>', imageWithoutAlt))
   expect(onErrorCheck).toHaveBeenNthCalledWith(2, CSS_MISSING_SEMICOLON_ERROR_ID, 'detected')
@@ -58,14 +63,24 @@ it.each([
     'E_HTML_MISSING_REQUIRED_ATTR',
   ]))
   expect(onRecordReview.mock.calls[1][0]).toHaveLength(2)
+  expect(screen.getAllByText(cssSeparatorHint)).toHaveLength(1)
+  expect(screen.getByText(imageAltHint)).toBeTruthy()
 
   await confirm(code.replace('color: blue', 'color: blue;').replace('</body>', imageWithoutAlt))
   expect(onErrorCheck).toHaveBeenNthCalledWith(3, CSS_MISSING_SEMICOLON_ERROR_ID, 'corrected')
   expect(onRecordReview).toHaveBeenNthCalledWith(3, ['E_HTML_MISSING_REQUIRED_ATTR'])
+  expect(screen.queryByText(cssSeparatorHint)).toBeNull()
+  expect(screen.getByText(imageAltHint)).toBeTruthy()
 
   await confirm(code.replace(declarations, 'color: red font-size: 20px;'))
   expect(onErrorCheck).toHaveBeenNthCalledWith(4, CSS_MISSING_SEMICOLON_ERROR_ID, 'indeterminate')
   expect(onRecordReview).toHaveBeenNthCalledWith(4, [])
+  expect(screen.queryByText(cssSeparatorHint)).toBeNull()
+
+  await confirm(code.replace(declarations, 'color: blue;\n      font-size: 20px'))
+  expect(onErrorCheck).toHaveBeenNthCalledWith(5, CSS_MISSING_SEMICOLON_ERROR_ID, 'corrected')
+  expect(onRecordReview).toHaveBeenNthCalledWith(5, [])
+  expect(screen.queryByText(cssSeparatorHint)).toBeNull()
 })
 
 it('allows retrying a failed CSS review save without a recommendation callback', async () => {
@@ -87,6 +102,7 @@ it('allows retrying a failed CSS review save without a recommendation callback',
   fireEvent.click(check)
   expect((await screen.findByRole('alert')).textContent).toContain('チェック結果を保存できませんでした')
   expect(onRecordReview).toHaveBeenNthCalledWith(1, [CSS_MISSING_SEMICOLON_ERROR_ID])
+  expect(screen.getAllByText(cssSeparatorHint)).toHaveLength(1)
 
   fireEvent.click(check)
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
