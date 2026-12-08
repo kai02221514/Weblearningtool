@@ -68,13 +68,9 @@ Dashboard上の手作業やad hoc SQLで、Git管理外のschema差分を作ら�
 
 ## ローカル設定
 
-`.env.example` をコピーして `.env.local` を作成する。
+`.env.local` が存在しない初回だけ、`.env.example` をコピーして作成する。既に `.env.local` がある場合はコピーせず、必要な項目だけを確認・更新する。値はコミットしない。
 
-```sh
-cp .env.example .env.local
-```
-
-`.env.local` に以下を設定する。値はコミットしない。
+以下は既存の非本番リモートに接続する場合の設定例。本人用の学習記録をローカル実DBで検証する場合は、[ローカル実DBで学習を再開する](#ローカル実dbで学習を再開する) を参照する。
 
 ```sh
 VITE_SUPABASE_URL=https://znfwkrhquegvlcmugkoe.supabase.co
