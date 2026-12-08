@@ -1,17 +1,17 @@
 # AI引継ぎ手順
 
-## 提出版の現在地（2026-12-02）
+## 提出版の現在地（2026-12-03）
 
-照合対象は [main `da68824`](https://github.com/kai02221514/Weblearningtool/commit/da68824adb187e67f1da65d92d3db0ce06ad139b)。D-032のHTML基礎4単元デモと固定順との合成比較を維持する。D-033の通常アプリはMVP 12単元を合成データで通し検証済み。D-034の本人用記録はローカル実DBに保存する（PR #66）。D-035の限定エラーと選択式振り返りはセッション内で推薦に反映する（PR #68〜#70）。再現方法はREADME、実装と検証の対象版は [実装状態](06-implementation-status.md) を参照する。
+照合対象は [main `ec12a93`](https://github.com/kai02221514/Weblearningtool/commit/ec12a93a747966d739fc3deb67994bf08e21c05b)。D-032のHTML基礎4単元デモと固定順との合成比較を維持する。D-033の通常アプリはMVP 12単元を合成データで通し検証済み。D-034の本人用記録はローカル実DBに保存する（PR #66）。D-035の限定エラーと選択式振り返りはセッション内で推薦に反映する（PR #68〜#70）。再現方法はREADME、実装と検証の対象版は [実装状態](06-implementation-status.md) を参照する。
 
-2026-12-02（日本時間）にLinearで確認した状態を示す。
+2026-12-03（日本時間）にLinearで確認した状態を示す。
 
 | 状態 | Issue |
 | --- | --- |
-| Done | [KAI-13](https://linear.app/kai02221514/issue/KAI-13/)、[KAI-19](https://linear.app/kai02221514/issue/KAI-19/)、[KAI-15](https://linear.app/kai02221514/issue/KAI-15/)、[KAI-41](https://linear.app/kai02221514/issue/KAI-41/)、[KAI-43](https://linear.app/kai02221514/issue/KAI-43/)、[KAI-44](https://linear.app/kai02221514/issue/KAI-44/) |
+| Done | [KAI-13](https://linear.app/kai02221514/issue/KAI-13/)、[KAI-19](https://linear.app/kai02221514/issue/KAI-19/)、[KAI-15](https://linear.app/kai02221514/issue/KAI-15/)、[KAI-17](https://linear.app/kai02221514/issue/KAI-17/)、[KAI-41](https://linear.app/kai02221514/issue/KAI-41/)、[KAI-43](https://linear.app/kai02221514/issue/KAI-43/)、[KAI-44](https://linear.app/kai02221514/issue/KAI-44/) |
 | Canceled | [KAI-12](https://linear.app/kai02221514/issue/KAI-12/)、[KAI-16](https://linear.app/kai02221514/issue/KAI-16/)、[KAI-37](https://linear.app/kai02221514/issue/KAI-37/)、[KAI-40](https://linear.app/kai02221514/issue/KAI-40/)、[KAI-45](https://linear.app/kai02221514/issue/KAI-45/)、[KAI-46](https://linear.app/kai02221514/issue/KAI-46/)、[KAI-47](https://linear.app/kai02221514/issue/KAI-47/) |
 
-KAI-15のDoneは教材・課題等の整備に関する状態で、追加教材の研究者内容レビューは未確認である。KAI-12はCanceledで、OQ-009の残余仕様は未確定。研究用の同意・評価ログ・エクスポートは未実装で、実参加者評価・学習効果・教育上の優位性は未評価である。D-034の指導教員確認と、履修計画書の利用評価から技術検証への変更に伴う学内手続の要否は確認待ち。
+KAI-15のDoneは教材・課題等の整備に関する状態で、追加教材の研究者内容レビューは未確認である。KAI-12はCanceled。保存年数、正式起算日、個別承認証跡、参加者用環境・権限、具体的な研究イベント・保存先・バックアップ期限・研究者用取得／出力は [OQ-009](02-open-questions.md#oq-009-データ保存期間と管理方法) の残余として未確定。研究用の同意・評価ログ・エクスポートは未実装で、実参加者評価・学習効果・教育上の優位性は未評価である。D-034の指導教員確認と、履修計画書の利用評価から技術検証への変更に伴う学内手続の要否は確認待ち。
 
 以下の募集・参加者用環境・本評価の手順と当時のIssue状態は、将来の参照用の記録とする。提出版はローカルの合成データで検証した。
 
@@ -122,7 +122,7 @@ KAI-12からKAI-40・KAI-45へのblockは、上記の根拠確認・環境調査
 
 ### 旧記述の読み方
 
-- KAI-12の2026-10-01追記を現況とする。PR [#19](https://github.com/kai02221514/Weblearningtool/pull/19)は2026-09-05T10:42:08Zに`006a89ff1fea60e2d1b62ab4033ea726d4568709`としてmerged。旧Draft維持・Task A開始前という記述は当時の作業記録である。KAI-12の残余は未完了。
+- KAI-12の2026-10-01追記は当時の記録である。Canceledとなった現在の状態とOQ-009の残余は冒頭を参照する。PR [#19](https://github.com/kai02221514/Weblearningtool/pull/19)は2026-09-05T10:42:08Zに`006a89ff1fea60e2d1b62ab4033ea726d4568709`としてmerged。旧Draft維持・Task A開始前という記述は当時の作業記録である。KAI-12の残余は未完了。
 - KAI-16の2026-10-01追記は、KAI-28/32〜34の診断・表示名保存完了と残余を区別している。旧「プロフィール未実装」は現在の型付き表示名の状態を表さず、撤去した旧5項目を復活・移行する根拠にもならない。
 - KAI-13の2026-10-01追記と現行package/CIを照合した。`verify`→`check`→`typecheck`/`lint`/`test`/`build`、CheckとSupabase Diagnosisが存在する。旧「基盤不足」は新規再構築の根拠にせず、残る充足監査・CI必須化判断を別作業として扱う。
 - 以下の履歴にある「現在」「次作業」「未実施」は各記録時点を指す。過去の検証は今回の再実行ではなく、最新作業状態は上表と実Linearを参照する。
@@ -263,7 +263,7 @@ pnpm、Yarn、Bun等のロックファイルがある場合は、対応するコ
 
 ## Codexに任せる作業
 
-[確定事項] Codexは確定済み仕様に基づく実装を担当する。純粋な`routeGenerator`は独立Issueの受入条件に従って実装できるが、KAI-12完了前に保存・同意・評価ログの未確定事項を含めてはならない。
+[確定事項] Codexは確定済み仕様に基づく実装を担当する。純粋な`routeGenerator`は独立Issueの受入条件に従って実装できるが、研究用の保存・同意・評価ログはOQ-009の該当する残余仕様が確定した範囲で扱う。
 
 - 型定義、純粋関数、テスト
 - ID参照整合性検証
