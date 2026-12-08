@@ -231,6 +231,7 @@ const existingChallenges = {
       { id: 'p-rule', label: 'pセレクタの波括弧内に宣言がある', mode: 'limited-automatic' },
       { id: 'blue-color', label: 'color: blue; がある', mode: 'limited-automatic' },
       { id: 'font-size', label: 'font-size: 20px; がある', mode: 'limited-automatic' },
+      { id: 'same-p-rule', label: '色とサイズの両方を同じpルール内で指定する', mode: 'limited-automatic' },
       { id: 'preview-style', label: 'プレビューで段落が青色・20pxで表示される', mode: 'display-only' },
     ],
     acceptedSolutionConditions: [
