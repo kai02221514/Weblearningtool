@@ -95,3 +95,27 @@ it('keeps code input editing and submits only on an unmodified, non-composing En
   await user.keyboard('{Enter}')
   expect(onAttemptFinalized).toHaveBeenCalledTimes(1)
 })
+
+it('advances and submits once with Enter on a selected radio option', async () => {
+  const { onAttemptFinalized, user } = renderQuiz()
+  const question = () => screen.getByRole('region', { name: /[？。]$/ })
+
+  for (let number = 1; number <= 3; number += 1) {
+    expect(screen.getByText(`問題 ${number} / 3`)).toBeTruthy()
+    question().focus()
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getAllByRole('radio')[0])
+    await user.keyboard('[Space]')
+    const selected = screen.getByRole('radio', { checked: true })
+    expect(selected).toBe(screen.getAllByRole('radio')[0])
+    expect(document.activeElement).toBe(selected)
+
+    await user.keyboard('{Shift>}{Enter}{/Shift}')
+    fireEvent.keyDown(selected, { key: 'Enter', isComposing: true })
+    expect(screen.getByText(`問題 ${number} / 3`)).toBeTruthy()
+    await user.keyboard('{Enter}')
+  }
+
+  expect(screen.getByText(/^正答率:/)).toBeTruthy()
+  expect(onAttemptFinalized).toHaveBeenCalledTimes(1)
+})

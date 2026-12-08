@@ -144,7 +144,7 @@ export function Quiz({
     }
   }, [currentQuestion])
 
-  const handleQuestionKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleQuestionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!quiz || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
 
@@ -164,7 +164,7 @@ export function Quiz({
       }
 
       // The radio group handles selection and focus when a radio has focus.
-      if (radioHasFocus) return
+      if (radioHasFocus && event.key !== 'Enter') return
 
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         const currentAnswer = getQuizQuestionAnswer(answers, question)
@@ -418,7 +418,14 @@ export function Quiz({
                         htmlFor={optionId}
                         className="flex items-center space-x-2 p-3 rounded border hover:bg-gray-50 cursor-pointer"
                       >
-                        <RadioGroupItem value={choice.id} id={optionId} />
+                        <RadioGroupItem
+                          value={choice.id}
+                          id={optionId}
+                          onKeyDown={(event) => {
+                            // Radix cancels Enter before it can bubble to the question card.
+                            if (event.key === 'Enter') handleQuestionKeyDown(event)
+                          }}
+                        />
                         <span className="flex-1">
                           <span className="mr-2 text-muted-foreground">{index + 1}.</span>
                           {choice.presentation === 'code' ? (
