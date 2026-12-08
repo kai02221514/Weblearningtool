@@ -243,11 +243,9 @@ function SupportedPracticeChallenge({
     }
 
     if (/<style>[^<]*\b(?:color|font-size)\s*=/i.test(code)) {
-      const errorMapping = getPracticeErrorMapping('E_CSS_SYNTAX_MISSING_SEMICOLON')
       skills.push({
-        errorId: 'E_CSS_SYNTAX_MISSING_SEMICOLON',
         message: 'CSSのプロパティと値は `=` ではなく `:` で区切ります。',
-        relatedNodeIds: errorMapping?.nodeRefs.map(ref => ref.nodeId) ?? [],
+        relatedNodeIds: ['css-011'],
       })
     }
 
