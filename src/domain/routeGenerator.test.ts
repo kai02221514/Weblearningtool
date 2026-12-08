@@ -5,6 +5,7 @@ import { MVP_NODE_IDS, type MvpNodeId } from './mvpScope'
 import {
   decideStartNode,
   getMvpRouteCatalog,
+  type QuizResult,
   type RouteCatalog,
   type RouteGenerationInput,
 } from './routeGeneration'
@@ -938,7 +939,7 @@ describe('routeGenerator output contract', () => {
     // 仕様・カタログ・参照データの版を確認し、時刻や実行IDが生成結果に含まれないことも調べる。
     const result = routeGenerator(inputFor())
 
-    expect(result.specVersion).toBe('route-spec/1.0')
+    expect(result.specVersion).toBe('route-spec/1.1')
     expect(result.catalogVersion).toBe('1.0.0')
     expect(result.dataVersion).toBe('1.1.0')
     expect(result.dataVersion).toBe(ROUTE_DATA_VERSION)
@@ -966,5 +967,84 @@ describe('routeGenerator output contract', () => {
         expect(reason.evidence.refId.length).toBeGreaterThan(0)
       }
     }
+  })
+})
+
+describe('D-036 P4 auxiliary quiz signals', () => {
+  const failed: QuizResult = {
+    quizId: 'quiz-html-021',
+    nodeId: 'html-021',
+    passed: false,
+    score: 33,
+    attempt: 2,
+    takenAt: '2026-12-03T05:00:00Z',
+    auxiliaryReview: {
+      questionSetVersion: 'quiz-html-021/v0.1',
+      incorrectPrerequisites: [
+        { nodeId: 'html-020', questionId: 'html-021-q3' },
+        { nodeId: 'html-020', questionId: 'html-021-q2' },
+      ],
+    },
+  }
+
+  it('keeps an assumed prerequisite satisfied while reinserting it for review', () => {
+    const result = routeGenerator(inputFor({
+      progress: { completedNodeIds: ['html-000', 'html-010'], assumedNodeIds: ['html-020'] },
+      quizResults: [failed],
+    }))
+    expect(result.route.slice(0, 2).map(item => item.nodeId)).toEqual(['html-021', 'html-020'])
+    const reasons = result.route[1].reasons
+    expect(reasons.find(reason => reason.reasonCode === 'REVIEW')?.evidence.detail).toBe('{"state":"assumed"}')
+    expect(reasons).not.toContainEqual(expect.objectContaining({ reasonCode: 'PREREQUISITE' }))
+  })
+
+  it('emits unmet prerequisites first and preserves deterministic output for equivalent evidence', () => {
+    const input = inputFor({ quizResults: [failed] })
+    const result = routeGenerator(input)
+    expect(result.route.slice(0, 4).map(item => item.nodeId)).toEqual([
+      'html-000', 'html-010', 'html-020', 'html-021',
+    ])
+    expect(result.route[2].reasons.map(reason => reason.reasonCode))
+      .toEqual(['QUIZ_AUXILIARY_REVIEW', 'PREREQUISITE'])
+
+    const { questionSetVersion, incorrectPrerequisites } = failed.auxiliaryReview!
+    const reordered = { ...failed, auxiliaryReview: {
+      questionSetVersion, incorrectPrerequisites: [...incorrectPrerequisites].reverse().concat(incorrectPrerequisites),
+    } }
+    expect(routeGenerator({ ...input, quizResults: [reordered, failed] })).toEqual(result)
+    expect(routeGenerator({ ...input, quizResults: [failed, reordered] })).toEqual(result)
+    expect(routeGenerator(input)).toEqual(result)
+  })
+
+  it('clears the quiz auxiliary reason without removing the same node’s independent error reason', () => {
+    const input = inputFor({
+      progress: { completedNodeIds: [...MVP_NODE_IDS] },
+      quizResults: [failed],
+      errorHistory: [{
+        errorId: 'E_HTML_MISSING_CLOSING_TAG',
+        occurrenceCount: 1,
+        lastOccurredAt: failed.takenAt,
+        resolved: false,
+      }],
+    })
+    const reasonCodes = (result: ReturnType<typeof routeGenerator>) =>
+      result.route.find(item => item.nodeId === 'html-020')?.reasons.map(reason => reason.reasonCode)
+    expect(reasonCodes(routeGenerator(input))).toEqual(['ERROR_REMEDIATION', 'REVIEW', 'QUIZ_AUXILIARY_REVIEW'])
+    const passed = { ...failed, passed: true, attempt: 3, takenAt: '2026-12-03T05:01:00Z' }
+    expect(reasonCodes(routeGenerator({ ...input, quizResults: [failed, passed] })))
+      .toEqual(['ERROR_REMEDIATION', 'REVIEW'])
+  })
+
+  it.each([
+    ['2026-12-03T05:01:00Z', 1, ['html-021', 'html-040', 'html-020']],
+    ['2026-12-03T05:00:00Z', 3, ['html-021', 'html-040', 'html-020']],
+    ['2026-12-03T05:00:00Z', 2, ['html-021', 'html-020', 'html-040']],
+  ] as const)('orders P4 by timestamp %s, count %s, then catalog order', (lastOccurredAt, occurrenceCount, order) => {
+    const result = routeGenerator(inputFor({
+      progress: { completedNodeIds: [...MVP_NODE_IDS] },
+      quizResults: [failed],
+      errorHistory: [{ errorId: 'E_HTML_INVALID_NESTING', occurrenceCount, lastOccurredAt, resolved: false }],
+    }))
+    expect(result.route.map(item => item.nodeId)).toEqual(order)
   })
 })
