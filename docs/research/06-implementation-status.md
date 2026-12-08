@@ -1,8 +1,8 @@
 # 実装状態
 
-## 提出版の現況（2026-12-03、D-032〜D-035）
+## 提出版の現況（2026-12-08、D-032〜D-036）
 
-照合対象は [main `ec12a93`](https://github.com/kai02221514/Weblearningtool/commit/ec12a93a747966d739fc3deb67994bf08e21c05b)。D-032のHTML基礎4単元デモと固定順との合成比較、D-033の通常アプリ12単元は、以下の版別の技術検証を参照する。
+照合対象は [main `2ef4727`](https://github.com/kai02221514/Weblearningtool/commit/2ef47270c84186c4cc9b8c46ce6f953eff05cdd3)。D-032のHTML基礎4単元デモと固定順との合成比較、D-033の通常アプリ12単元は、以下の版別の技術検証を参照する。
 
 - [PR #66](https://github.com/kai02221514/Weblearningtool/pull/66) でD-034の本人用記録を反映した。開発モードの通常アプリで `VITE_ENABLE_LOCAL_LEARNING_PROGRESS=1` を指定し、SupabaseのURLを `http://localhost` または `http://127.0.0.1`（任意のポート）に設定すると、有効な認証セッションからローカル実DBへ完了単元と単元ごとの最新の実践チェック結果・振り返りを保存・復元する。4単元の提出版デモでは本人用の学習記録の保存を無効にする。[PR #71](https://github.com/kai02221514/Weblearningtool/pull/71) でCSSの対象宣言間の区切り欠落を本人用実践チェックの記録にも反映した。
 - [PR #68](https://github.com/kai02221514/Weblearningtool/pull/68) でD-035の [推薦入力契約](../architecture/route-generation.md#通常アプリの限定推薦入力d-035) を反映した。[PR #69](https://github.com/kai02221514/Weblearningtool/pull/69) と [PR #70](https://github.com/kai02221514/Weblearningtool/pull/70) により、既存の入れ子誤りとCSS宣言間の区切り欠落、単元完了時に確定する選択式振り返りをセッション内で推薦に反映する。通常画面の接続は [App.tsx](../../src/App.tsx) を参照する。本人用に保存した振り返り・SRKチェックは推薦入力に含めない。
@@ -10,7 +10,7 @@
 
 ## D-036の確認テスト由来の補助復習推薦
 
-KAI-52の実装では、最新の不合格試行と同じ問題集合版の定義に照合し、誤答問題に紐づく前提単元をP4に加える。受験単元自体の主推薦はP3を使用する。ノードごとに理由を統合し、補助理由にはテストID・試行・問題集合版・誤答IDを持たせる。合格後は同じテスト由来の理由を解除し、別の原因はその原因の規則で扱う。誤答と補助理由はセッション内で扱う。
+[PR #77](https://github.com/kai02221514/Weblearningtool/pull/77)（KAI-52）では、最新の不合格試行と同じ問題集合版の定義に照合し、誤答問題に紐づく前提単元をP4に加える。受験単元自体の主推薦はP3を使用する。ノードごとに理由を統合し、補助理由にはテストID・試行・問題集合版・誤答IDを持たせる。合格後は同じテスト由来の理由を解除し、別の原因はその原因の規則で扱う。誤答と補助理由はセッション内で扱う。
 
 ## 提出版の初期状態・振り返りの照合（2026-12-02、PR #67時点）
 
@@ -189,7 +189,7 @@ PR CIはmerge-refの検証であり、実mainと区別する。`Supabase Diagnos
 - SRK区分と初回MVP適用範囲を含むエラーマッピングデータ
 - MVP 8エラーの正規ノード参照と、MVP外6エラーの実行可能参照からの明示的除外
 - エラーID集合、MVP区分、MVPノード参照、MVP外除外理由、ランタイム取得境界の参照整合性テスト
-- `route-spec/1.0`の入出力型、1〜12だけを表現する`MaxRecommendations`、開始ノード決定、MVPルートカタログ境界
+- `route-spec/1.1`の入出力型、1〜12だけを表現する`MaxRecommendations`、開始ノード決定、MVPルートカタログ境界
 - 診断、進捗、確認テスト、エラー、振り返りを統合するUI非依存の純粋な`routeGenerator`
 - 診断K群3項目、完了・仮定・進行中状態、確定済み`QuizAttemptResult`を`RouteGenerationInput`へ変換するUI非依存の実行時adapter
 - `routeGenerator`の生成順を維持した上位3件と、構造化理由・evidence・status・warningsのDashboard表示
