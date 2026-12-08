@@ -419,13 +419,9 @@ function SupportedPracticeChallenge({
 
   const resetCode = () => updateCode(startingCode)
 
-  const completionAllowed = canCompletePractice(evaluation, confirmedDisplayConditionIds)
-
-  const completeChallenge = () => {
-    if (canCompletePractice(evaluation, confirmedDisplayConditionIds)) {
-      onComplete()
-    }
-  }
+  const reviewUnconfirmed = Boolean(persistReview) && (reviewSave === 'saving' || reviewSave === 'failed')
+  const completionAllowed = !reviewUnconfirmed
+    && canCompletePractice(evaluation, confirmedDisplayConditionIds)
 
   // ページ内リンクの解決先をアプリのURLからプレビュー文書へ切り替える。
   const previewDocument = challenge.nodeId === 'html-022'
@@ -462,7 +458,9 @@ function SupportedPracticeChallenge({
           <div className="practice-header-layout flex flex-col gap-3">
             <Button type="button" variant="outline" size="sm" onClick={onDashboard}>
               <Home className="mr-2 h-4 w-4" />
-              {includeReflection ? '学習一覧へ戻る' : '推薦を確認する'}
+              {reviewUnconfirmed ? '保存を確認せず学習一覧へ戻る' : (
+                includeReflection ? '学習一覧へ戻る' : '推薦を確認する'
+              )}
             </Button>
             <h1 className="text-xl">{challenge.title}</h1>
           </div>
@@ -666,7 +664,14 @@ function SupportedPracticeChallenge({
                     )
                   })}
                 </ul>
-                <Button onClick={completeChallenge} className="w-full" size="lg" disabled={!completionAllowed}>
+                {reviewUnconfirmed && (
+                  <p className="mb-2 text-sm text-muted-foreground">
+                    {reviewSave === 'failed'
+                      ? '条件をもう一度確認して、チェック結果を保存してから進んでください。'
+                      : 'チェック結果の保存が終わると、次へ進めます。'}
+                  </p>
+                )}
+                <Button onClick={onComplete} className="w-full" size="lg" disabled={!completionAllowed}>
                   {completionLabel}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
@@ -724,6 +729,7 @@ function SupportedPracticeChallenge({
                                     variant="outline" 
                                     size="sm" 
                                     className="text-xs h-6 mt-1"
+                                    disabled={reviewUnconfirmed}
                                     onClick={() => onStartLearning(error.relatedNodeIds![0])}
                                   >
                                     <BookOpen className="w-3 h-3 mr-1" />
@@ -748,6 +754,7 @@ function SupportedPracticeChallenge({
                                     variant="outline" 
                                     size="sm" 
                                     className="text-xs h-6 mt-1"
+                                    disabled={reviewUnconfirmed}
                                     onClick={() => onStartLearning(error.relatedNodeIds![0])}
                                   >
                                     <BookOpen className="w-3 h-3 mr-1" />
@@ -772,6 +779,7 @@ function SupportedPracticeChallenge({
                                     variant="outline" 
                                     size="sm" 
                                     className="text-xs h-6 mt-1"
+                                    disabled={reviewUnconfirmed}
                                     onClick={() => onStartLearning(error.relatedNodeIds![0])}
                                   >
                                     <BookOpen className="w-3 h-3 mr-1" />
@@ -810,6 +818,7 @@ function SupportedPracticeChallenge({
                                   variant="outline" 
                                   size="sm" 
                                   className="text-xs h-6"
+                                  disabled={reviewUnconfirmed}
                                   onClick={() => onStartLearning(error.relatedNodeIds![0])}
                                 >
                                   <BookOpen className="w-3 h-3 mr-1" />
@@ -854,6 +863,7 @@ function SupportedPracticeChallenge({
                                   variant="outline" 
                                   size="sm" 
                                   className="text-xs h-6"
+                                  disabled={reviewUnconfirmed}
                                   onClick={() => onStartLearning(error.relatedNodeIds![0])}
                                 >
                                   <BookOpen className="w-3 h-3 mr-1" />
@@ -891,6 +901,7 @@ function SupportedPracticeChallenge({
                                   variant="outline" 
                                   size="sm" 
                                   className="text-xs h-6"
+                                  disabled={reviewUnconfirmed}
                                   onClick={() => onStartLearning(error.relatedNodeIds![0])}
                                 >
                                   <BookOpen className="w-3 h-3 mr-1" />
@@ -957,6 +968,7 @@ function SupportedPracticeChallenge({
                             variant="outline" 
                             size="sm" 
                             className="w-full h-6 text-xs"
+                            disabled={reviewUnconfirmed}
                             onClick={() => onStartLearning(selectedNodeForPreview)}
                           >
                             <BookOpen className="w-3 h-3 mr-1" />
@@ -1021,6 +1033,7 @@ function SupportedPracticeChallenge({
                               variant="outline"
                               data-recommend-node-id={nodeId}
                               className="h-auto w-full justify-between whitespace-normal border-red-300 p-2 text-left"
+                              disabled={reviewUnconfirmed}
                               onClick={() => onStartLearning(nodeId)}
                             >
                               <span>{node.title}</span>
@@ -1048,6 +1061,7 @@ function SupportedPracticeChallenge({
                               key={index}
                               variant="outline"
                               className="h-auto w-full justify-between whitespace-normal p-2 text-left"
+                              disabled={reviewUnconfirmed}
                               onClick={() => onStartLearning(nodeId)}
                             >
                               <span>{node.title}</span>
