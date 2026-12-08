@@ -108,3 +108,27 @@ it('allows retrying a failed CSS review save without a recommendation callback',
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   expect(onRecordReview).toHaveBeenNthCalledWith(2, [CSS_MISSING_SEMICOLON_ERROR_ID])
 })
+
+it('shows the assignment hint without recording a declaration-separator error', async () => {
+  const onErrorCheck = vi.fn()
+  const onRecordReview = vi.fn().mockResolvedValue(undefined)
+  const draftCode = '<!DOCTYPE html><html><head><style>p { color = blue; font-size: 20px; }</style></head><body><p>Example</p></body></html>'
+  render(
+    <PracticeChallenge
+      nodeId="css-011"
+      draftCode={draftCode}
+      onComplete={() => {}}
+      onDashboard={() => {}}
+      onErrorCheck={onErrorCheck}
+      onRecordReview={onRecordReview}
+    />,
+  )
+
+  expect(screen.getByText(/CSSのプロパティと値は/)).toBeTruthy()
+  expect(screen.queryByText(cssSeparatorHint)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '条件を確認' }))
+  await waitFor(() => expect(screen.queryByText('チェック結果を保存しています…')).toBeNull())
+
+  expect(onRecordReview).toHaveBeenCalledWith([])
+  expect(onErrorCheck).toHaveBeenCalledWith(CSS_MISSING_SEMICOLON_ERROR_ID, 'indeterminate')
+})
