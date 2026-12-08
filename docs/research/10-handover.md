@@ -1,14 +1,16 @@
 # AI引継ぎ手順
 
-## 提出版の現在地（2026-12-03）
+## 提出版の現在地（2026-12-08）
 
-照合対象は [main `ec12a93`](https://github.com/kai02221514/Weblearningtool/commit/ec12a93a747966d739fc3deb67994bf08e21c05b)。D-032のHTML基礎4単元デモと固定順との合成比較を維持する。D-033の通常アプリはMVP 12単元を合成データで通し検証済み。D-034の本人用記録はローカル実DBに保存する（PR #66）。D-035の限定エラーと選択式振り返りはセッション内で推薦に反映する（PR #68〜#70）。再現方法はREADME、実装と検証の対象版は [実装状態](06-implementation-status.md) を参照する。
+照合対象は [main `2ef4727`](https://github.com/kai02221514/Weblearningtool/commit/2ef47270c84186c4cc9b8c46ce6f953eff05cdd3)。D-032のHTML基礎4単元デモと固定順との合成比較を維持する。D-033の通常アプリはMVP 12単元を合成データで通し検証済み。D-034の本人用記録はローカル実DBに保存する（PR #66）。D-035の限定エラーと選択式振り返りはセッション内で推薦に反映する（PR #68〜#70）。再現方法はREADME、実装と検証の対象版は [実装状態](06-implementation-status.md) を参照する。
 
-2026-12-03（日本時間）にLinearで確認した状態を示す。
+D-036（PR #76・#77）は `route-spec/1.1` に反映済み。受験単元への主推薦（P3）と誤答別の前提単元への補助復習推薦（P4）をセッション内で生成する。
+
+2026-12-08（日本時間）にLinearで確認した状態を示す。
 
 | 状態 | Issue |
 | --- | --- |
-| Done | [KAI-13](https://linear.app/kai02221514/issue/KAI-13/)、[KAI-19](https://linear.app/kai02221514/issue/KAI-19/)、[KAI-15](https://linear.app/kai02221514/issue/KAI-15/)、[KAI-17](https://linear.app/kai02221514/issue/KAI-17/)、[KAI-41](https://linear.app/kai02221514/issue/KAI-41/)、[KAI-43](https://linear.app/kai02221514/issue/KAI-43/)、[KAI-44](https://linear.app/kai02221514/issue/KAI-44/) |
+| Done | [KAI-13](https://linear.app/kai02221514/issue/KAI-13/)、[KAI-19](https://linear.app/kai02221514/issue/KAI-19/)、[KAI-15](https://linear.app/kai02221514/issue/KAI-15/)、[KAI-17](https://linear.app/kai02221514/issue/KAI-17/)、[KAI-41](https://linear.app/kai02221514/issue/KAI-41/)、[KAI-43](https://linear.app/kai02221514/issue/KAI-43/)、[KAI-44](https://linear.app/kai02221514/issue/KAI-44/)、[KAI-49](https://linear.app/kai02221514/issue/KAI-49/)、[KAI-50](https://linear.app/kai02221514/issue/KAI-50/)、[KAI-51](https://linear.app/kai02221514/issue/KAI-51/)、[KAI-52](https://linear.app/kai02221514/issue/KAI-52/) |
 | Canceled | [KAI-12](https://linear.app/kai02221514/issue/KAI-12/)、[KAI-16](https://linear.app/kai02221514/issue/KAI-16/)、[KAI-37](https://linear.app/kai02221514/issue/KAI-37/)、[KAI-40](https://linear.app/kai02221514/issue/KAI-40/)、[KAI-45](https://linear.app/kai02221514/issue/KAI-45/)、[KAI-46](https://linear.app/kai02221514/issue/KAI-46/)、[KAI-47](https://linear.app/kai02221514/issue/KAI-47/) |
 
 KAI-15のDoneは教材・課題等の整備に関する状態で、追加教材の研究者内容レビューは未確認である。KAI-12はCanceled。保存年数、正式起算日、個別承認証跡、参加者用環境・権限、具体的な研究イベント・保存先・バックアップ期限・研究者用取得／出力は [OQ-009](02-open-questions.md#oq-009-データ保存期間と管理方法) の残余として未確定。研究用の同意・評価ログ・エクスポートは未実装で、実参加者評価・学習効果・教育上の優位性は未評価である。D-034の指導教員確認と、履修計画書の利用評価から技術検証への変更に伴う学内手続の要否は確認待ち。
@@ -223,19 +225,19 @@ pnpm、Yarn、Bun等のロックファイルがある場合は、対応するコ
 ## 主要ファイル
 
 - `src/domain/mvpScope.ts`: MVP 12ノードの単一定義
-- `src/domain/routeGeneration.ts`: `route-spec/1.0`準拠の公開入出力型、開始ノード決定、MVPルートカタログ境界
+- `src/domain/routeGeneration.ts`: `route-spec/1.1`準拠の公開入出力型、開始ノード決定、MVPルートカタログ境界
 - `src/domain/routeGenerator.ts`: MVP 12ノード限定・UI非依存の純粋なルート生成本体
 - `src/domain/routeGeneratorSupport.ts`: 入力正規化、カタログ検証、決定的比較、理由生成の内部支援
 - `src/data/learningNodes.ts`: 全学習ノード
 - `src/data/errorMappings.ts`: SRK分類とノード対応
-- `src/features/quiz/`: 予備試行用3ノード9問の型付きクイズカタログと構造検証テスト
-- `src/features/material/`: 予備試行対象3ノードの研究者レビュー済み・予備試行前教材案を保持する型付き教材カタログ、resolver、参照整合テスト
-- `src/components/LearningModule.tsx`: `currentNodeId`に応じた対象3ノード教材表示と未対応表示
+- `src/features/quiz/`: MVP 12単元・各3問の型付きクイズカタログと構造検証テスト
+- `src/features/material/`: 型付き教材カタログ、resolver、参照整合テスト。追加教材は内容レビュー待ち
+- `src/components/LearningModule.tsx`: 正規ノードIDに応じたMVP 12単元の教材表示と未対応表示
 - `src/App.tsx`: 画面遷移と状態管理
 - `src/components/Dashboard.tsx`: 推薦表示
-- `src/components/Quiz.tsx`: 対象3ノードの型付きクイズ表示・回答・採点接続。未対応ノードでは固定問題へフォールバックせず、未対応状態を表示する
-- `src/features/practice/`: 予備試行対象3ノードの型付き実践課題、限定判定、参照整合テスト
-- `src/components/PracticeChallenge.tsx`: 対象3ノードの実践課題UI・簡易エラー検出・未対応表示
+- `src/components/Quiz.tsx`: MVP 12単元の型付きクイズ表示・回答・採点接続。対象外ノードは未対応状態を表示する
+- `src/features/practice/`: MVP 12単元の型付き実践課題、限定判定、参照整合テスト
+- `src/components/PracticeChallenge.tsx`: MVP 12単元の実践課題UI・簡易エラー検出・未対応表示
 - `docs/research/03-mvp-scope.md`: 現在有効なMVP仕様
 - `docs/research/06-implementation-status.md`: 実装状態
 - `docs/references/mvp-scope-initial.md`、`docs/references/research-status-legacy.md`: 参考資料・旧文書
