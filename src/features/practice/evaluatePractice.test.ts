@@ -99,12 +99,25 @@ describe('evaluatePracticeCode', () => {
     expect(result.automaticChecksPassed).toBe(false)
   })
 
+  it.each([
+    ['color: blue; font-size: 19px;', true, false],
+    ['color: red; font-size: 20px;', false, true],
+  ])('reports individual CSS declarations for %s', (declarations, color, size) => {
+    const result = evaluatePracticeCode('css-011', `<style>p { ${declarations} }</style>`)
+    const conditions = Object.fromEntries(result.conditionResults.map(({ id, passed }) => [id, passed]))
+
+    expect(conditions).toMatchObject({ 'blue-color': color, 'font-size': size, 'same-p-rule': false })
+    expect(result.automaticChecksPassed).toBe(false)
+  })
+
   it('requires both css-011 declarations in the same p rule', () => {
     const result = evaluatePracticeCode(
       'css-011',
       '<style>p { color: blue; } p { font-size: 20px; }</style>',
     )
 
+    const conditions = Object.fromEntries(result.conditionResults.map(({ id, passed }) => [id, passed]))
+    expect(conditions).toMatchObject({ 'blue-color': true, 'font-size': true, 'same-p-rule': false })
     expect(result.automaticChecksPassed).toBe(false)
   })
 

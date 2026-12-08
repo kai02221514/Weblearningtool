@@ -133,16 +133,15 @@ function evaluateCss011(code: string): Record<string, boolean> {
   const styleContents = [...code.matchAll(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>/gi)]
     .map(match => match[1])
   const pRules = styleContents.flatMap(styleContent => (
-    [...styleContent.matchAll(/(?:^|})\s*p\s*\{([^}]*)\}/gi)].map(match => match[1])
+    [...styleContent.matchAll(/(?:^|(?<=}))\s*p\s*\{([^}]*)\}/gi)].map(match => match[1])
   ))
   const hasBlue = (declarations: string) => /(?:^|;)\s*color\s*:\s*blue\s*;/i.test(`;${declarations}`)
   const hasFontSize = (declarations: string) => /(?:^|;)\s*font-size\s*:\s*20px\s*;/i.test(`;${declarations}`)
-  const acceptedRule = pRules.find(declarations => hasBlue(declarations) && hasFontSize(declarations))
-
   return {
     'p-rule': pRules.length > 0,
-    'blue-color': acceptedRule !== undefined,
-    'font-size': acceptedRule !== undefined,
+    'blue-color': pRules.some(hasBlue),
+    'font-size': pRules.some(hasFontSize),
+    'same-p-rule': pRules.some(declarations => hasBlue(declarations) && hasFontSize(declarations)),
   }
 }
 
