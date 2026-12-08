@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback, type KeyboardEvent } from 'react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Progress } from './ui/progress'
@@ -144,75 +144,61 @@ export function Quiz({
     }
   }, [currentQuestion])
 
-  useEffect(() => {
-    if (quiz === null || currentAttempt !== null) return
+  const handleQuestionKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!quiz || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
 
     const question = quiz.questions[currentQuestion]
+    const target = event.target
+    const isCodeAnswer = target instanceof HTMLInputElement && target.id === 'quiz-code-answer'
+    const radioHasFocus = target instanceof Element && target.closest('[role="radio"]') !== null
+    const controls = 'button, a[href], input, textarea, select, [role="button"], [contenteditable]'
+    if (!isCodeAnswer && !radioHasFocus && target instanceof Element && target.closest(controls)) return
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement
-      const isTextInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
-
-      if (question.type === 'single-choice' && !isTextInput) {
-        const num = parseInt(event.key)
-        if (num >= 1 && num <= question.choices.length) {
-          handleAnswer(question.choices[num - 1].id)
-          event.preventDefault()
-          return
-        }
-
-        const currentAnswer = getQuizQuestionAnswer(answers, question)
-        const currentChoiceId = currentAnswer?.type === 'single-choice'
-          ? currentAnswer.choiceId
-          : null
-        const currentChoiceIndex = currentChoiceId === null
-          ? -1
-          : question.choices.findIndex(choice => choice.id === currentChoiceId)
-
-        if (event.key === 'ArrowUp') {
-          const previousIndex = currentChoiceIndex > 0
-            ? currentChoiceIndex - 1
-            : question.choices.length - 1
-          handleAnswer(question.choices[previousIndex].id)
-          event.preventDefault()
-          return
-        }
-
-        if (event.key === 'ArrowDown') {
-          const nextIndex = currentChoiceIndex >= 0 && currentChoiceIndex < question.choices.length - 1
-            ? currentChoiceIndex + 1
-            : 0
-          handleAnswer(question.choices[nextIndex].id)
-          event.preventDefault()
-          return
-        }
-      }
-
-      if (event.key === 'Enter' && (question.type !== 'code-completion' || isTextInput)) {
-        if (isQuizQuestionAnswered(answers, question)) {
-          nextQuestion()
-          event.preventDefault()
-        }
-        return
-      }
-
-      if (!isTextInput && event.key === 'ArrowLeft') {
-        prevQuestion()
+    if (question.type === 'single-choice') {
+      const choice = question.choices[Number(event.key) - 1]
+      if (/^[1-9]$/.test(event.key) && choice) {
+        handleAnswer(choice.id)
         event.preventDefault()
         return
       }
 
-      if (!isTextInput && event.key === 'ArrowRight') {
-        if (isQuizQuestionAnswered(answers, question) && currentQuestion < quiz.questions.length - 1) {
-          nextQuestion()
-          event.preventDefault()
-        }
+      // The radio group handles selection and focus when a radio has focus.
+      if (radioHasFocus) return
+
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        const currentAnswer = getQuizQuestionAnswer(answers, question)
+        const currentIndex = currentAnswer?.type === 'single-choice'
+          ? question.choices.findIndex(choice => choice.id === currentAnswer.choiceId)
+          : -1
+        const lastIndex = question.choices.length - 1
+        const nextIndex = event.key === 'ArrowUp'
+          ? (currentIndex > 0 ? currentIndex - 1 : lastIndex)
+          : (currentIndex < lastIndex ? currentIndex + 1 : 0)
+        handleAnswer(question.choices[nextIndex].id)
+        event.preventDefault()
+        return
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [answers, currentAttempt, currentQuestion, handleAnswer, nextQuestion, prevQuestion, quiz])
+    if (event.key === 'Enter' && (question.type === 'single-choice' || isCodeAnswer)) {
+      if (isQuizQuestionAnswered(answers, question)) {
+        nextQuestion()
+        event.preventDefault()
+      }
+      return
+    }
+
+    if (isCodeAnswer) return
+    if (event.key === 'ArrowLeft') {
+      prevQuestion()
+      event.preventDefault()
+    } else if (event.key === 'ArrowRight' && currentQuestion < quiz.questions.length - 1 &&
+      isQuizQuestionAnswered(answers, question)) {
+      nextQuestion()
+      event.preventDefault()
+    }
+  }
 
   if (quiz === null) {
     return (
@@ -403,7 +389,13 @@ export function Quiz({
           <Progress value={progress} />
         </div>
 
-        <Card className="shadow-lg">
+        <Card
+          className="shadow-lg"
+          role="region"
+          aria-labelledby={question.questionId}
+          tabIndex={0}
+          onKeyDown={handleQuestionKeyDown}
+        >
           <CardHeader>
             <CardTitle>問題 {currentQuestion + 1}</CardTitle>
           </CardHeader>
