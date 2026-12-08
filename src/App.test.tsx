@@ -1,12 +1,26 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagnosisAnswers, StoredDiagnosis } from '../supabase/functions/_shared/diagnosis'
 import App from './App'
 import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
 import { getDiagnosis, saveDiagnosis, signin, signup } from './utils/auth'
+import { savePracticeReview } from './utils/learningRecords'
+
+const persistence = vi.hoisted(() => ({ enabled: false }))
+
+vi.mock('./utils/learningProgress', () => ({
+  get learningProgressEnabled() { return persistence.enabled },
+  loadCompletedNodes: vi.fn(async () => []),
+}))
+
+vi.mock('./utils/learningRecords', async importOriginal => ({
+  ...await importOriginal<typeof import('./utils/learningRecords')>(),
+  loadLearningRecords: vi.fn(async () => ({ practiceReviews: [], reflections: [] })),
+  savePracticeReview: vi.fn(),
+}))
 
 vi.mock('./components/ui/select', async () => {
   const React = await import('react')
@@ -210,7 +224,51 @@ describe('authenticated diagnosis flow', () => {
     })
   })
 
-  afterEach(() => cleanup())
+  afterEach(() => {
+    persistence.enabled = false
+    cleanup()
+  })
+
+  it.each([false, true])('saves the newest practice check after reopening the unit (earlier save fails: %s)', async olderFails => {
+    persistence.enabled = true
+    mockedGetDiagnosis.mockResolvedValue({ status: 'complete', diagnosis: storedDiagnosis(experiencedAnswers) })
+    const older = deferred<void>()
+    const newer = deferred<void>()
+    const save = vi.mocked(savePracticeReview)
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise)
+    const user = await signIn()
+    await screen.findByTestId('route-recommendation-html-010')
+    await openHtml010Practice(user)
+
+    const valid = '<!DOCTYPE html><html><head><title>自己紹介</title></head><body><p>こんにちは</p></body></html>'
+    const checkCode = async (code: string) => {
+      fireEvent.change(screen.getByPlaceholderText('HTMLコードをここに入力...'), { target: { value: code } })
+      await user.click(screen.getByRole('button', { name: '条件を確認' }))
+    }
+    await checkCode(valid.replace('</body>', ''))
+    expect(save).toHaveBeenNthCalledWith(1, 'synthetic-access-token', 'html-010', ['E_HTML_MISSING_CLOSING_TAG'])
+    await user.click(screen.getByRole('button', { name: '保存を確認せず学習一覧へ戻る' }))
+
+    const unit = await screen.findByTestId('learning-node-html-010')
+    await user.click(within(unit).getByRole('button', { name: '続ける' }))
+    await user.click(screen.getByRole('button', { name: '教材を開始する' }))
+    await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
+    await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+    await user.click(screen.getByRole('button', { name: '合格済み：実践課題へ進む' }))
+    await checkCode(valid)
+    expect(screen.getByText('チェック結果を保存しています…')).toBeTruthy()
+    expect(save).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      if (olderFails) older.reject(new Error('Synthetic review save failure'))
+      else older.resolve(undefined)
+    })
+    expect(save).toHaveBeenNthCalledWith(2, 'synthetic-access-token', 'html-010', [])
+    expect(screen.getByText('チェック結果を保存しています…')).toBeTruthy()
+    await act(async () => newer.resolve(undefined))
+    expect(await screen.findByText('最後に確認したチェック結果を保存しました。')).toBeTruthy()
+  })
 
   it('reopens a practice draft from the learning list without retaking a passed quiz', async () => {
     mockedGetDiagnosis.mockResolvedValue({ status: 'complete', diagnosis: storedDiagnosis(experiencedAnswers) })

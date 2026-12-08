@@ -84,6 +84,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const [progress, setProgress] = useState<Progress>(createInitialProgress)
   const practiceDrafts = useRef<Record<string, string>>({})
   const activeSession = useRef<string | null>(null)
+  const pendingPracticeReviews = useRef(new Map<string, Promise<void>>())
   const persistProgress = learningProgressEnabled && !submissionMode
 
   useEffect(() => {
@@ -226,8 +227,23 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     const session = userData?.accessToken
     if (!isMvpNodeId(nodeId)) return
     if (persistProgress) {
-      if (!session) throw new Error('ログインし直してください。')
-      await savePracticeReview(session, nodeId, errorIds)
+      if (!session || !userData) throw new Error('ログインし直してください。')
+
+      // 学習一覧を経由して課題を開き直しても、同じ本人・単元の保存順を保つ。
+      const key = `${userData.userId}:${nodeId}`
+      const previousSave = pendingPracticeReviews.current.get(key) ?? Promise.resolve()
+      const pendingSave = previousSave.catch(() => undefined).then(() => {
+        if (activeSession.current !== session) throw new Error('ログインし直してください。')
+        return savePracticeReview(session, nodeId, errorIds)
+      })
+      pendingPracticeReviews.current.set(key, pendingSave)
+      try {
+        await pendingSave
+      } finally {
+        if (pendingPracticeReviews.current.get(key) === pendingSave) {
+          pendingPracticeReviews.current.delete(key)
+        }
+      }
     }
     if (activeSession.current === session) {
       setProgress(previous => ({

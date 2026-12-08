@@ -19,10 +19,15 @@
 
 ## Running the Code
 
+CIと同じ Node.js 24.x を使います。`node --version` で確認してから、依存関係とローカル設定ファイルを準備します。
+
 ```bash
-npm i
-npm run dev
+npm ci
 ```
+
+`.env.local` がない初回だけ、`.env.example` をコピーして作成します。既存の `.env.local` はコピーで上書きしません。
+
+[Supabaseのローカル設定](docs/operations/supabase-setup.md#ローカル設定)に従い、`.env.local` に接続先URLと公開用キーを設定してから `npm run dev` を実行します。表示されたURLの `/` が通常アプリの入口です。合成データを使う場合は、下記の提出版デモを参照してください。
 
 ## Verification
 

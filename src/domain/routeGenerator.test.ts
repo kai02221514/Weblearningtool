@@ -143,7 +143,7 @@ describe('routeGenerator representative scenarios', () => {
         quizId: 'quiz-html-031',
         nodeId: 'html-031',
         passed: false,
-        score: 60,
+        score: 33,
         attempt: 1,
         takenAt: '2026-01-02T00:00:00.000Z',
       }],
@@ -154,7 +154,7 @@ describe('routeGenerator representative scenarios', () => {
         resolved: false,
       }],
       reflections: [{
-        nodeId: 'html-022',
+        nodeId: 'html-020',
         struggledNodeIds: ['html-021'],
         submittedAt: '2026-01-01T00:00:00.000Z',
       }],

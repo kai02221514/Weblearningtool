@@ -368,11 +368,13 @@ interface RecommendationReason {
 
 ### 13.3 例3: 学習途中で特定エラーが発生した学習者
 
+これはルート生成器へ誤答別の補助入力を渡さない場合の合成例である。通常アプリが誤答と問題定義から補助入力を作る場合は§13.4を参照する。
+
 - 入力:
   - 進捗: completed = [`html-000`, `html-010`, `html-020`, `html-021`, `html-022`]、inProgress = null
-  - テスト: `quiz-html-031`（nodeId `html-031`）、passed = false、score 60、attempt 1、takenAt = T2
+  - テスト: `quiz-html-031`（nodeId `html-031`）、passed = false、score 33（3問中1問正解）、attempt 1、takenAt = T2
   - エラー: `E_HTML_INVALID_NESTING`、occurrenceCount 1、lastOccurredAt = T3、resolved = false（nodeRefs: 主 `html-021`、補助 `html-040`）
-  - 振り返り: struggledNodeIds = [`html-021`]、submittedAt = T1（T1 < T2 < T3）
+  - 振り返り: `html-020` の終了時（`html-021` は未完了）に `html-021` を選択。struggledNodeIds = [`html-021`]、submittedAt = T1（T1 < T2 < T3）
 - 判定過程:
   - P2: エラー主推薦`html-021`は完了済み → REVIEW条件(a)を満たし候補化（ERROR_REMEDIATION + REVIEW）。
   - P3: `html-031`（不合格テスト対象、前提`html-021`完了済みのため直接推薦可）。
@@ -381,11 +383,17 @@ interface RecommendationReason {
   - P6: 前提充足済み未完了 = `html-031`、`html-040`、`css-000`。前2者は既候補のため`css-000`のみ追加。
 - 出力ルート（先頭3件提示）:
   1. `html-021` — reasons: [ERROR_REMEDIATION / error / E_HTML_INVALID_NESTING], [REVIEW / progress / html-021], [REFLECTION_FLAG / reflection / html-021]
-  2. `html-031` — reasons: [QUIZ_FAILED / quiz / quiz-html-031 (score 60, attempt 1)]
+  2. `html-031` — reasons: [QUIZ_FAILED / quiz / quiz-html-031 (score 33, attempt 1)]
   3. `html-040` — reasons: [ERROR_REMEDIATION / error / E_HTML_INVALID_NESTING（補助）]
   - 4位以降: `css-000`（NEXT_UNLOCKED）
 - status: `active`。説明例:「実践課題で『HTMLの不正な入れ子』が未解消のため、完了済みの『入れ子構造』の復習を最優先で提案します（振り返りでも同単元を選択しています）」。
 - 決定性確認: 同一入力で優先レベル・タイムスタンプ・カタログ順がすべて固定のため、出力は常に上記と一致する。
+
+### 13.4 例4: 確認テストの誤答から前提単元を復習する（D-036）
+
+- 入力: `html-000`、`html-010`、`html-020` は完了済み。`html-021` の確認テスト（問題集合 `quiz-html-021/v0.2`）で第2問・第3問を誤答し、3問中1問正解で不合格となる。
+- 出力: P3で受験単元 `html-021` を主推薦する。P4で両方の誤答が参照する前提単元 `html-020` を一度だけ補助復習に出し、該当する2問のIDを理由に保持する。
+- 再受験に合格すると、このテスト由来の主・補助理由を解除する。実践エラーなど、別の原因による理由は各原因の規則に従う。
 
 ## 14. 反証・リスク検査結果
 
@@ -430,6 +438,7 @@ interface RecommendationReason {
 - D-016として、OQ-004の診断規則・開始ノード規則を正式反映済みである。
 - D-017として、OQ-005のルート生成規則・出力契約を正式反映済みである。
 - 版番号を`route-spec/1.0`へ変更した理由は、Phase 3仕様案が研究者本人により承認され、D-016/D-017として正本文書へ反映されたためである。
+- [D-036](../research/09-decision-log.md#d-036)として、確認テストの最新の誤答によるP4補助復習、理由コードと根拠参照、再受験・合格時の更新を `route-spec/1.1` に反映済みである。
 
 ## 18. 変更履歴
 
@@ -439,6 +448,7 @@ interface RecommendationReason {
 | 1.0 | 2026-07-03 | 研究者承認に基づきDG-01〜DG-07/DG-09/DG-10、RT-01〜RT-12を正式仕様化。RT-02とRT-07を修正反映し、DG-08をOQ-009へ移管 | 承認済み仕様 |
 | 1.0補足 | 2026-07-03 | RT-02の`generatedAt`責務を補足。純粋な`RouteGenerationResult`から分離し、保存・評価ログ記録層のメタ情報としてOQ-009へ接続 | 承認済み仕様の補足 |
 | 1.0補足 | 2026-09-05 | D-022に基づきDG-08を確定。初回診断必須化、保存成功ゲート、再ログイン後復元、K群3項目の最小保存境界を同期 | 承認済み仕様の補足 |
+| 1.1 | 2026-12-03 | D-036のP4補助復習と理由コード `QUIZ_AUXILIARY_REVIEW`、試行・問題集合版・誤答IDの根拠参照を追加 | 研究者決定・実装済み |
 
 ## 通常アプリの限定推薦入力（D-035）
 
