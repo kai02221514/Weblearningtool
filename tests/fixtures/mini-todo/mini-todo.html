@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-L5zaIt6NPjxDd1ltF94sJMqUD3tykF8Kg4cfbipkCIs='">
+  <title>ミニTodoの動作確認</title>
+</head>
+<body>
+  <main>
+    <h1>ミニTodoの動作確認</h1>
+    <p>架空の用件を入力し、追加ボタンまたは Enter で一覧に追加します。</p>
+    <form id="todo-form" autocomplete="off">
+      <label for="todo-text">やること</label>
+      <input id="todo-text" type="text">
+      <button type="submit">追加</button>
+    </form>
+    <p id="todo-message" role="status"></p>
+    <h2>やること一覧</h2>
+    <ul id="todo-list"></ul>
+  </main>
+  <script>
+    const form = document.getElementById('todo-form');
+    const input = document.getElementById('todo-text');
+    const list = document.getElementById('todo-list');
+    const message = document.getElementById('todo-message');
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+
+      const todo = input.value;
+      if (todo.trim() === '') {
+        message.textContent = 'やることを入力してください。';
+        input.focus();
+        return;
+      }
+
+      const item = document.createElement('li');
+      item.textContent = todo;
+      list.append(item);
+      message.textContent = '一覧に追加しました。';
+      input.value = '';
+      input.focus();
+    });
+  </script>
+</body>
+</html>
