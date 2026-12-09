@@ -138,7 +138,9 @@ VITE_SUPABASE_FUNCTION_NAME=make-server-f3d88633
    ].join("\n"), { flag: "wx" });'
    ```
 
-5. 接続先を上書きする `VITE_SUPABASE_*` や `VITE_ENABLE_LOCAL_LEARNING_PROGRESS` が未設定のシェルで `npm run dev -- --host 127.0.0.1 --no-open` を実行し、表示URLの `/` を同じPCのブラウザで開きます。合成アカウントで操作する前に、ブラウザのネットワーク欄でDB・Functionsへの接続先が隔離したループバックURLであることを照合してください。
+5. **合成アカウントの登録前**に、`.env.local` の `VITE_SUPABASE_URL` が手順2で設定した専用スタックのループバックURL（例 `http://127.0.0.1:55321`）と一致し、手順3のヘルス確認が同じホストとポートで成功していることを確認します。APIポートを変更した場合は、変更後の設定と照合します。`VITE_SUPABASE_*` と `VITE_ENABLE_LOCAL_LEARNING_PROGRESS` が未設定のシェルで `npm run dev -- --host 127.0.0.1 --no-open` を実行します。
+
+   表示URLの `/` を同じPCのブラウザで開き、開発者ツールの Network 欄を表示します。下の合成確認表に沿って、最初の合成アカウントを「アカウントを作成する」で登録した直後に、認証用の `POST …/signup` の Request URL を確認します。ホストとポートが確認済みのローカルURLに一致したらログインし、初回診断の「診断を保存して推薦を見る」を押した直後に、Functions の `PUT …/diagnosis` の Request URL も同様に確認します。どちらかが一致しなければ後続の操作を止め、接続設定を確認します。
 
 #### 通常アプリの合成確認
 
