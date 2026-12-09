@@ -70,7 +70,7 @@ Dashboard上の手作業やad hoc SQLで、Git管理外のschema差分を作ら�
 
 `.env.local` が存在しない初回だけ、`.env.example` をコピーして作成する。既に `.env.local` がある場合はコピーせず、必要な項目だけを確認・更新する。値はコミットしない。
 
-以下は既存の非本番リモートに接続する場合の設定例。本人用の学習記録をローカル実DBで検証する場合は、[ローカル実DBで学習を再開する](#ローカル実dbで学習を再開する) を参照する。
+以下は既存の非本番リモートに接続する場合の設定例。本人用の学習記録をローカル実DBで検証する場合は、[合成専用ローカルDBで通常アプリを起動する](#合成専用ローカルdbで通常アプリを起動する) を参照する。
 
 ```sh
 VITE_SUPABASE_URL=https://znfwkrhquegvlcmugkoe.supabase.co
@@ -80,9 +80,77 @@ VITE_SUPABASE_FUNCTION_NAME=make-server-f3d88633
 
 `VITE_SUPABASE_PUBLISHABLE_KEY` 以外の秘密情報をブラウザへ露出させない。
 
-### ローカル実DBで学習を再開する
+### 合成専用ローカルDBで通常アプリを起動する
 
-ローカルSupabaseを起動し、マイグレーションを反映した開発環境で、`VITE_SUPABASE_URL` をローカルAPI URL、`VITE_SUPABASE_PUBLISHABLE_KEY` をその公開用キーに設定する。`VITE_ENABLE_LOCAL_LEARNING_PROGRESS=1` を追加して開発サーバーを再起動し、通常アプリのルート `/` からアカウントを作成してログインする。既存プロジェクトとポートが重なる場合は、別のローカル作業ディレクトリとポートで起動する。
+別PCで再現する場合は、新規クローンで対象コミットを確認してください。ホストに Git、Node.js 24.x（npm同梱）、Supabase CLI 2.65.5、ローカルのDocker Engine、ブラウザが必要です。DBと付随サービスはDocker、Viteはホストで動きます。コマンド例はBash系のシェル向けです。
+
+1. クローンのルートで `git rev-parse HEAD`、`node --version`、`supabase --version`、`docker context ls`、`docker version` を確認し、`npm ci` を実行します。Dockerはローカルのコンテキストを選び、Serverの版まで取得できることを確認します。既存の `.env.local`、旧PCのDB、設定・キーのコピーは不要です。
+2. `SUPABASE_WORKDIR` と `SUPABASE_ENV` が未設定のシェルで、このクローンの `supabase/config.toml` の先頭（最初のセクションの前）に、下記のローカル設定を追加します。既存の `[functions.make-server-f3d88633]` と `verify_jwt = false` は維持します。`weblearningtool-a1-local` とポートは例です。`docker ps -a --filter name=weblearningtool-a1-local`、`docker volume ls --filter name=weblearningtool-a1-local` と `docker ps` のポート欄を照合し、同名のコンテナ・ボリュームがなく、各ポートが空いている組み合わせを選びます。ポートを変更した場合は後述のURLもそろえます。この設定変更はクローン内の合成確認に用いるものです。
+
+   ```toml
+   project_id = "weblearningtool-a1-local"
+
+   [api]
+   port = 55321
+
+   [db]
+   port = 55322
+   shadow_port = 55320
+
+   [db.seed]
+   enabled = false
+
+   [studio]
+   port = 55323
+
+   [inbucket]
+   port = 55324
+
+   [analytics]
+   port = 55327
+
+   [edge_runtime]
+   inspector_port = 18083
+   ```
+
+   DockerはViteとは別にポートを公開します。起動前に、LANから隔離した端末か、ホストのファイアウォールで公開ポートへの外部接続を遮断した端末であることを確認します。[Supabase CLIの設定](https://supabase.com/docs/guides/local-development/cli/config)
+3. 同じクローンで `supabase start > /dev/null` を実行します。新規のスタック起動時に追跡済みのマイグレーションが適用されます。コマンドが正常終了し、下記のヘルス応答が `{"status":"ok"}` であることを確認します。APIの状態を取得できるまでは登録・学習の確認に進みません。この手順でクラウドへのログインやリンク、既存DBのリセットを行う必要はありません。
+
+   ```sh
+   curl --fail --silent --show-error http://127.0.0.1:55321/functions/v1/make-server-f3d88633/health
+   ```
+
+4. `git check-ignore .env.local` でファイルが追跡対象外であることを確認します。`supabase status -o json` の出力から、隔離したスタックの `API_URL` と `PUBLISHABLE_KEY` だけを使います。下の例は設定したAPIポートとの一致を確認してから、`.env.local` を新規作成します。既にファイルが存在する場合はエラーになるので、対象クローンと接続先を確認してから手動で直してください。
+
+   ```sh
+   supabase status -o json | node --input-type=module -e '
+   import { readFileSync, writeFileSync } from "node:fs";
+   const { API_URL, PUBLISHABLE_KEY } = JSON.parse(readFileSync(0, "utf8"));
+   if (API_URL !== "http://127.0.0.1:55321" || !PUBLISHABLE_KEY) {
+     throw new Error("合成専用APIのURLと公開用キーを確認してください");
+   }
+   writeFileSync(".env.local", [
+     `VITE_SUPABASE_URL=${API_URL}`,
+     `VITE_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY}`,
+     "VITE_SUPABASE_FUNCTION_NAME=make-server-f3d88633",
+     "VITE_ENABLE_LOCAL_LEARNING_PROGRESS=1",
+     "",
+   ].join("\n"), { flag: "wx" });'
+   ```
+
+5. 接続先を上書きする `VITE_SUPABASE_*` や `VITE_ENABLE_LOCAL_LEARNING_PROGRESS` が未設定のシェルで `npm run dev -- --host 127.0.0.1 --no-open` を実行し、表示URLの `/` を同じPCのブラウザで開きます。合成アカウントで操作する前に、ブラウザのネットワーク欄でDB・Functionsへの接続先が隔離したループバックURLであることを照合してください。
+
+#### 通常アプリの合成確認
+
+| 操作 | 期待値 |
+| --- | --- |
+| 新規の合成アカウントAで登録・ログイン。診断を `no / none / unknown` で保存 | DG-RULE-1。初回の推薦順は `html-000` → `html-010` → `html-020`。開始単元は `html-000` |
+| 新規の合成アカウントBで登録・ログイン。診断を `yes / confident / structure_style` で保存 | DG-RULE-3。初回の推薦順は `html-010` → `html-020` → `html-021`。`html-000` は診断に基づく習得仮定であり、完了一覧や完了数に加わらない |
+| 各アカウントで開始単元から教材、確認テスト、実践、振り返りを進め、`html-020`「要素とタグ」まで完了。復元を照合できるよう、振り返りには架空の文を入力して保存する。その後ログアウトして同じアカウントで再ログイン | 保存された診断を再入力せずに学習一覧へ進める。実際に完了した単元と「学習記録」の本人用振り返りが復元される。入れ子 `html-021` とCSS基礎 `css-000` の前提が満たされる |
+| Viteを止め、当該クローンで `supabase stop --project-id weblearningtool-a1-local` を実行。名前を変えた場合はそのIDを指定してから、同じ設定で再起動・再ログイン | 専用Dockerボリュームに保存した診断・完了状況が再起動後も一致する |
+| [READMEの提出版デモ](../../README.md#提出版デモd-032)を別のVite実行で開く | 合成ログインとHTML基礎4単元の入口が開き、入れ子課題から復習理由を確認できる |
+
+対象コミット・OS・Node・Docker Server・CLI・ブラウザの版、ケースごとの実測と未実施を記録してください。既存の [検証コマンド](testing.md#実行コマンド) と、合成専用スタックでの `npm run test:diagnosis-api`、`npm run test:profile-api` を併用できます。本人用の進捗保存はVite開発モードかつローカル接続時に有効です。公開用ビルドにおける参加者の進捗復元は別途検証が必要です。
 
 通常アプリのローカル開発設定では、単元完了と、入力がある場合の振り返りを一つのトランザクションで保存する。振り返りは本人の単元ごとの最新一件で、目標達成度、つまずきと原因、次の行動計画を保持する。実践課題では「条件を確認」を押した時点の対応済みSRK分類IDだけを単元ごとに上書きする。再ログイン後は学習一覧の「学習記録」で両方を確認できる。
 

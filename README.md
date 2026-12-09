@@ -19,6 +19,8 @@
 
 ## Running the Code
 
+別PCの新規クローンから、Docker上の合成専用DBで通常アプリ `/` を起動する場合は、[合成専用ローカルDBで通常アプリを起動する](docs/operations/supabase-setup.md#合成専用ローカルdbで通常アプリを起動する)を参照してください。
+
 CIと同じ Node.js 24.x を使います。`node --version` で確認してから、依存関係とローカル設定ファイルを準備します。
 
 ```bash
