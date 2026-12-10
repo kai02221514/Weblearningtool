@@ -4,5 +4,8 @@
   import "./index.css";
 
   createRoot(document.getElementById("root")!).render(
-    <App experimentMode={import.meta.env.VITE_ENABLE_EXPERIMENT_PROGRESS === '1'} />,
+    <App
+      experimentMode={import.meta.env.VITE_ENABLE_EXPERIMENT_PROGRESS === '1'}
+      experimentSurveyEnabled={import.meta.env.VITE_ENABLE_EXPERIMENT_SURVEY === '1'}
+    />,
   );

@@ -1,3 +1,9 @@
+import { useLayoutEffect, useMemo } from 'react'
+import type { RecommendationDisplay } from '../utils/experimentSurvey'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from './ui/alert-dialog'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Progress } from './ui/progress'
@@ -25,6 +31,11 @@ import {
 
 interface DashboardProps {
   onStartLearning: (module: string) => void
+  onRecommendationStart?: (nodeId: string) => void
+  onRecommendationDisplay?: (display: RecommendationDisplay) => void
+  onFinishLearning?: () => void
+  surveyBusy?: boolean
+  surveyError?: string
   onViewCompletion: () => void
   onViewReflections?: () => void
   onTakeSurvey: () => void
@@ -50,6 +61,11 @@ const learningNodesArray = getMvpLearningNodes()
 
 export function Dashboard({
   onStartLearning,
+  onRecommendationStart = onStartLearning,
+  onRecommendationDisplay,
+  onFinishLearning,
+  surveyBusy = false,
+  surveyError,
   onViewReflections,
   onTakeSurvey,
   onReturnToLogin,
@@ -97,7 +113,25 @@ export function Dashboard({
     }
   }
 
-  const recommendations = getPresentedRecommendations(routeResult, submissionMode ? isSubmissionNode : undefined)
+  const { completedNodeIds, assumedNodeIds } = progress
+  const recommendations = useMemo(() => getPresentedRecommendations(routeResult, submissionMode ? isSubmissionNode : undefined)
+    .map(recommendation => ({
+      ...recommendation,
+      missing: getUnmetPrerequisites(recommendation.node.id, { completedNodeIds, assumedNodeIds }),
+    })), [routeResult, submissionMode, completedNodeIds, assumedNodeIds])
+  useLayoutEffect(() => {
+    onRecommendationDisplay?.({
+      route_version: routeResult.specVersion,
+      catalog_version: routeResult.catalogVersion,
+      data_version: routeResult.dataVersion,
+      candidates: recommendations.map(({ node, reasons, missing }, index) => ({
+        node_id: node.id,
+        position: index + 1,
+        startable: missing.length === 0,
+        reasons: missing.length === 0 ? [...new Set(reasons.map(reason => reason.reasonCode))] : [],
+      })),
+    })
+  }, [onRecommendationDisplay, recommendations, routeResult])
   const visibleNodes = submissionMode ? learningNodesArray.filter(node => isSubmissionNode(node.id)) : learningNodesArray
   const submissionComplete = submissionMode && SUBMISSION_NODE_IDS.every(id => progress.completedNodeIds.includes(id))
   const mvpComplete = !submissionMode && visibleNodes.every(node => progress.completedNodeIds.includes(node.id))
@@ -127,7 +161,7 @@ export function Dashboard({
               </div>
             </div>
             <div className="dashboard-header-actions flex flex-wrap gap-2">
-              <Button onClick={onTakeSurvey} variant="outline">
+              <Button onClick={onTakeSurvey} disabled={surveyBusy} variant="outline">
                 <Target className="w-4 h-4 mr-2" />
                 診断に回答・再回答
               </Button>
@@ -137,7 +171,24 @@ export function Dashboard({
                   学習記録
                 </Button>
               )}
-              <Button onClick={onReturnToLogin} variant="ghost">
+              {onFinishLearning && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="outline" disabled={surveyBusy}>学習を終了する</Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>今回の学習を終了しますか？</AlertDialogTitle>
+                      <AlertDialogDescription>学習後アンケートに進みます。再ログイン後も同じアンケートから再開できます。</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>学習に戻る</AlertDialogCancel>
+                      <AlertDialogAction onClick={onFinishLearning}>終了してアンケートへ</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+              <Button onClick={onReturnToLogin} disabled={surveyBusy} variant="ghost">
                 <LogOut className="w-4 h-4 mr-2" />
                 ログイン画面へ戻る
               </Button>
@@ -147,6 +198,8 @@ export function Dashboard({
       </div>
 
       <div className="max-w-7xl mx-auto px-4 py-8">
+        {surveyError && <p role="alert" className="mb-4 text-sm text-red-800">{surveyError}</p>}
+        {surveyBusy && <p role="status" className="mb-4 text-sm">学習体験を保存しています…</p>}
         {notice && (
           <div
             className="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900"
@@ -251,7 +304,10 @@ export function Dashboard({
                     {recommendations.length > 0 && (
                     <div className="space-y-3" data-testid="route-recommendation-list">
                       {recommendations.map((recommendation, index) => {
-                        const prerequisite = checkPrerequisites(recommendation.node.id)
+                        const prerequisite = {
+                          met: recommendation.missing.length === 0,
+                          unmetNodes: recommendation.missing.map(id => learningNodesArray.find(node => node.id === id)?.title ?? id),
+                        }
                         return (
                         <div
                           key={recommendation.node.id}
@@ -276,7 +332,8 @@ export function Dashboard({
                             </div>
                             {prerequisite.met ? (
                               <Button
-                                onClick={() => onStartLearning(recommendation.node.id)}
+                                onClick={() => onRecommendationStart(recommendation.node.id)}
+                                disabled={surveyBusy}
                                 size={index === 0 ? 'lg' : 'sm'}
                                 variant={index === 0 ? 'default' : 'outline'}
                               >
@@ -343,6 +400,7 @@ export function Dashboard({
                       </div>
                       {status !== 'locked' && <Button
                         onClick={() => onStartLearning(node.id)}
+                        disabled={surveyBusy}
                         variant={status === 'current' ? 'default' : 'outline'}
                       >
                         {status === 'completed' ? '復習する' :

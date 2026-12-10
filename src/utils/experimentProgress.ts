@@ -2,11 +2,12 @@ import { validateDiagnosisAnswers, type DiagnosisAnswers } from '../../supabase/
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, validateSupabaseConfig } from '../config/supabase'
 import { isMvpNodeId, type MvpNodeId } from '../domain/mvpScope'
 
-async function requestExperimentProgress(
+export async function requestExperimentProgress(
   accessToken: string,
-  operation: 'get_experiment_progress' | 'save_experiment_diagnosis' | 'complete_experiment_unit',
+  operation: 'get_experiment_progress' | 'save_experiment_diagnosis' | 'complete_experiment_unit'
+    | 'log_experiment_survey_event' | 'get_experiment_survey' | 'finish_experiment_learning' | 'submit_experiment_survey',
   message: string,
-  body: Record<string, string> = {},
+  body: Record<string, unknown> = {},
 ): Promise<Response> {
   validateSupabaseConfig()
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${operation}`, {
