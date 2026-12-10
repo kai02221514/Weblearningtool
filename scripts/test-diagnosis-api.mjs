@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const local = JSON.parse(execFileSync('supabase', ['status', '-o', 'json'], {
   encoding: 'utf8',
@@ -30,6 +31,36 @@ function authHeaders(token) {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
   }
+}
+
+async function waitForProfileDataApi() {
+  const endpoint = new URL('profiles', local.REST_URL.replace(/\/?$/, '/'))
+  endpoint.search = new URLSearchParams({
+    select: 'display_name,created_at,updated_at',
+    limit: '0',
+  })
+
+  const deadline = Date.now() + 15_000
+  let lastStatus = 'connection unavailable'
+  do {
+    const response = await fetch(endpoint, {
+      headers: authHeaders(local.SERVICE_ROLE_KEY),
+      signal: AbortSignal.timeout(Math.min(2_000, Math.max(1, deadline - Date.now()))),
+    }).catch(error => {
+      if (!(error instanceof TypeError) && error.name !== 'TimeoutError') throw error
+      return null
+    })
+
+    if (response) {
+      await response.body?.cancel()
+      if (response.ok) return
+      lastStatus = 'HTTP ' + response.status
+      assert.ok([502, 503, 504].includes(response.status), 'Profile Data API failed readiness: ' + lastStatus)
+    }
+    await delay(250)
+  } while (Date.now() < deadline)
+
+  assert.fail('Profile Data API did not become ready after local Supabase startup: ' + lastStatus)
 }
 
 async function createSyntheticUser(user) {
@@ -83,6 +114,7 @@ const answersB = {
   knowledge_concept: 'structure_style',
 }
 
+await waitForProfileDataApi()
 await Promise.all(users.map(createSyntheticUser))
 const [tokenA, tokenB] = await Promise.all(users.map(signIn))
 
