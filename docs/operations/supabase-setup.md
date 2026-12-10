@@ -174,6 +174,17 @@ B4に加えて `VITE_ENABLE_EXPERIMENT_SURVEY=1` を指定して静的成果物�
 
 設問文・順番・適用条件・数値選択肢の定義は `experiment_private.survey_versions` にある。定義を差し替えるときは新しいマイグレーションで旧版を非アクティブにし、別の `version` の定義を有効化する。既発行票が参照する版の定義は編集しない。設問には一意の `id`、`text`、適用条件の `target` を指定する。実装済みの条件は `recommendation`、`reason`、`completed_recommendation`、`explanation`、`review`。新しい種類の体験を尋ねる場合は、その記録と対象判定も追加する。
 
+#### 後続評価B6の内部出力と撤回停止
+
+DB管理者が研究者本人用の専用認証アカウントを1件だけ作り、管理接続からその認証IDを `experiment_private.research_operators` に登録する。研究者のアカウントは参加者に登録しない。参加者を登録すると、研究用のランダムな仮名IDが `experiment_private.research_participant_ids` に作られる。対応表は管理接続で扱い、参加者用APIやCSVでは公開しない。
+
+研究者の管理端末で `RESEARCH_SUPABASE_URL`、`RESEARCH_SUPABASE_PUBLISHABLE_KEY`、`RESEARCH_OPERATOR_EMAIL` を環境変数に指定する。URLはHTTPSを使用し、ループバックの合成環境はHTTPでも検証できる。公開用キー（`sb_publishable_…`）を使い、パスワードは非表示の端末プロンプトで入力する。操作ごとに認証し、DBは作成から5分以内で有効な専用アカウントのセッションを確認する。
+
+- 内部出力は `npm run research:operations -- export <新規ディレクトリ>`。CSVはUTF-8。ディレクトリを新規作成し、ファイルは所有者だけが読める権限で保存する。出力の完了は `manifest.csv` の存在で確認する。
+- `participants.csv` と `displays.csv` の件数から参加者と推薦の表示機会をそれぞれ集計できる。ほかに候補、履修、実践エラー、票、設問、回答を別ファイルに保存する。`participant_id` と各出来事ID、設問版を組み合わせて照合する。回答には `answered`、`unseen`、`unanswered`、`unsubmitted`、`not_applicable` を記録し、数値回答だけに点数が入る。
+- 本人確認後、対応表で対象の仮名IDを照合して `npm run research:operations -- withdraw-confirmed <仮名ID>` を実行する。成功時刻を確認する。以後の本人の読み書きと再送が拒否され、新規出力から除外される。同じ停止を再実行すると元の停止時刻を返す。保存済みの行と取得済みの出力の消去は、別に決定する手順で扱う。
+- 出力発行と初回停止は、管理接続に限定された `experiment_private.research_operations` で確認する。失敗時はコマンドの終了状態とHTTPステータスを確認する。障害対応の記録には操作種別、時刻、ステータスを残す。回答内容、認証情報、対応表は添付しない。復旧の検証は隔離した合成環境で行い、復元前に確定していた停止を再適用してから読み書きと出力を確認する。
+
 ## Supabase CLI
 
 ログインする。
