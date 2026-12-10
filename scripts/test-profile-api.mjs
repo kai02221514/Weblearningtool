@@ -74,6 +74,22 @@ async function deleteAuthUser(id) {
   assert.ok([200, 204].includes(response.status), `Auth cleanup failed: ${JSON.stringify(body)}`)
 }
 
+if (process.argv.includes('--expect-signup-disabled')) {
+  const email = `kai32-closed-${randomUUID()}@example.invalid`
+  const direct = await jsonRequest(`${local.API_URL}/auth/v1/signup`, {
+    method: 'POST',
+    headers: publicHeaders(),
+    body: JSON.stringify({ email, password }),
+  })
+  assert.equal(direct.body?.error_code ?? direct.body?.code, 'signup_disabled', 'Auth signup must be disabled')
+
+  const edge = await signup(email, '合成利用者')
+  assert.equal(edge.response.status, 403, 'Edge signup must follow the Auth setting')
+  await assertAuthEmailAbsent(email, 'closed signup must not leave an Auth user')
+  console.log('Profile API closed signup: PASS (Auth and Edge Function)')
+  process.exit(0)
+}
+
 for (const [label, displayName] of [
   ['empty', ''],
   ['spaces', '   '],
