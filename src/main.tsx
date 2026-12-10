@@ -3,5 +3,6 @@
   import App from "./App.tsx";
   import "./index.css";
 
-  createRoot(document.getElementById("root")!).render(<App />);
-  
+  createRoot(document.getElementById("root")!).render(
+    <App experimentMode={import.meta.env.VITE_ENABLE_EXPERIMENT_PROGRESS === '1'} />,
+  );

@@ -16,6 +16,7 @@ interface LearningReflectionFormProps {
   onComplete: (answers: ReflectionAnswers, selection?: readonly string[]) => Promise<void> | void
   onDashboard: () => void
   persistentProgress?: boolean
+  showPersonalReflection?: boolean
   currentNodeName: string
   learningObjective: string
   savedReflection?: ReflectionAnswers
@@ -26,6 +27,7 @@ export function LearningReflectionForm({
   onComplete,
   onDashboard,
   persistentProgress = false,
+  showPersonalReflection = true,
   currentNodeName,
   learningObjective,
   savedReflection,
@@ -67,7 +69,7 @@ export function LearningReflectionForm({
         <Card>
           <CardHeader>
             <CardTitle>
-              {isComplete ? `${currentNodeName} を完了しました` : '学習の振り返り'}
+              {isComplete ? `${currentNodeName} を完了しました` : showPersonalReflection ? '学習の振り返り' : '単元の完了'}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -90,6 +92,7 @@ export function LearningReflectionForm({
                   <strong>「{currentNodeName}」の目標</strong><br />
                   {learningObjective}
                 </p>
+                {showPersonalReflection && <>
                 <p className="text-sm text-muted-foreground">
                   {persistentProgress
                     ? '入力は任意です。学習記録に保存されます。名前などの個人情報は書かないでください。'
@@ -127,6 +130,7 @@ export function LearningReflectionForm({
                     placeholder="例：次の課題で、閉じタグを書く前に字下げで入れ子を確認する。"
                   />
                 </div>
+                </>}
                 {recommendationOptions && (
                   <fieldset className="space-y-2" disabled={isSaving}>
                     <legend className="font-medium">次に確認したい関連単元（任意・最大2件）</legend>
@@ -168,7 +172,7 @@ export function LearningReflectionForm({
                 {completionError && <p role="alert" className="text-sm text-red-800">{completionError}</p>}
                 <Button type="submit" disabled={isSaving}>
                   <CheckCircle className="mr-2 h-4 w-4" />
-                  {isSaving ? '学習記録を保存しています…' : '振り返りを確定して単元を完了する'}
+                  {isSaving ? '学習記録を保存しています…' : showPersonalReflection ? '振り返りを確定して単元を完了する' : '単元を完了する'}
                 </Button>
               </form>
             )}

@@ -26,7 +26,7 @@ import {
 interface DashboardProps {
   onStartLearning: (module: string) => void
   onViewCompletion: () => void
-  onViewReflections: () => void
+  onViewReflections?: () => void
   onTakeSurvey: () => void
   onReturnToLogin: () => void
   userData: { displayName?: string } | null
@@ -131,7 +131,7 @@ export function Dashboard({
                 <Target className="w-4 h-4 mr-2" />
                 診断に回答・再回答
               </Button>
-              {!submissionMode && (
+              {!submissionMode && onViewReflections && (
                 <Button onClick={onViewReflections} variant="outline">
                   <BookOpen className="w-4 h-4 mr-2" />
                   学習記録

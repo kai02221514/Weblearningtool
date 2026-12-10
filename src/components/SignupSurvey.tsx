@@ -39,6 +39,7 @@ interface SignupSurveyProps {
   userName: string
   accessToken: string
   onComplete: (answers: DiagnosisAnswers) => void
+  saveAnswers?: (answers: DiagnosisAnswers, accessToken: string) => Promise<DiagnosisAnswers>
   initialAnswers?: DiagnosisAnswers
   onCancel?: () => void
 }
@@ -53,7 +54,7 @@ const questionConfig: Question[] = questionConfigData.filter(question => (
   diagnosisQuestionIds.has(question.id)
 ))
 
-export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers, onCancel }: SignupSurveyProps) {
+export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers, onCancel, saveAnswers }: SignupSurveyProps) {
   const [formData, setFormData] = useState<SurveyData>(() => ({ ...initialAnswers }))
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -85,8 +86,10 @@ export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers
     setIsLoading(true)
 
     try {
-      const saved = await saveDiagnosis(validation.data, accessToken)
-      onComplete(saved.answers)
+      const answers = saveAnswers
+        ? await saveAnswers(validation.data, accessToken)
+        : (await saveDiagnosis(validation.data, accessToken)).answers
+      onComplete(answers)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : '診断の保存に失敗しました')
     } finally {
