@@ -147,7 +147,7 @@ declare
   candidate_id uuid;
 begin
   if exists (select 1 from experiment_private.post_learning_surveys where user_id = participant_id) then
-    raise exception using errcode = '55000', message = 'Learning has ended';
+    raise exception using errcode = 'PT409', message = 'Learning has ended';
   end if;
   if p_kind = 'display' then
     if jsonb_typeof(p_data->'candidates') is distinct from 'array'

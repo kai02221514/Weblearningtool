@@ -22,6 +22,10 @@ export async function requestExperimentProgress(
   if (response.status === 401 || response.status === 403) {
     throw new Error('このアカウントでは研究用の学習を開始・再開できません。')
   }
+  if (operation === 'log_experiment_survey_event' && response.status === 409) {
+    const data = await response.json().catch(() => null)
+    if (data?.code === 'PT409') throw new Error('学習は終了済みです。再ログインするとアンケートを開けます。')
+  }
   if (!response.ok) throw new Error(message)
   return response
 }

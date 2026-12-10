@@ -48,7 +48,7 @@ select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id'
 select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{"next_clarity":2}') #>> '{answers,next_clarity}',
   '4', 'a later submit cannot change the original answer');
 select throws_ok($$select public.log_experiment_survey_event('start','b5000000-0000-4000-8002-000000000003','{"node_id":"html-020","entry":"list"}')$$,
-  '55000', null, 'ending fixes the captured learning history');
+  'PT409', null, 'ending fixes the captured learning history');
 
 reset role;
 select results_eq(
