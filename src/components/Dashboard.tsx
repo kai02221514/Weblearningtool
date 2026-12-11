@@ -35,6 +35,7 @@ interface DashboardProps {
   onRecommendationDisplay?: (display: RecommendationDisplay) => void
   onFinishLearning?: () => void
   surveyBusy?: boolean
+  startingRecommendationNodeId?: string
   surveyError?: string
   onViewCompletion: () => void
   onViewReflections?: () => void
@@ -66,6 +67,7 @@ export function Dashboard({
   onRecommendationDisplay,
   onFinishLearning,
   surveyBusy = false,
+  startingRecommendationNodeId,
   surveyError,
   onViewReflections,
   onTakeSurvey,
@@ -318,6 +320,7 @@ export function Dashboard({
                           met: recommendation.missing.length === 0,
                           unmetNodes: recommendation.missing.map(id => learningNodesArray.find(node => node.id === id)?.title ?? id),
                         }
+                        const isStarting = startingRecommendationNodeId === recommendation.node.id
                         return (
                         <div
                           key={recommendation.node.id}
@@ -327,7 +330,7 @@ export function Dashboard({
                           }`}
                         >
                           <div className="dashboard-node-layout flex flex-col items-start justify-between gap-3">
-                            <div className="flex-1">
+                            <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2 mb-2">
                                 <Badge className="bg-blue-600 text-white">{submissionMode ? index + 1 : recommendation.order}番目</Badge>
                                 <h4 className="font-medium">{recommendation.node.title}</h4>
@@ -344,11 +347,12 @@ export function Dashboard({
                               <Button
                                 onClick={() => onRecommendationStart(recommendation.node.id)}
                                 disabled={surveyBusy}
+                                aria-busy={isStarting}
                                 size={index === 0 ? 'lg' : 'sm'}
                                 variant={index === 0 ? 'default' : 'outline'}
                               >
                                 {index === 0 && <ArrowRight className="w-4 h-4 mr-1" />}
-                                {index === 0 ? 'この単元を始める' : '開始'}
+                                {isStarting ? '単元を開いています…' : 'この単元を始める'}
                               </Button>
                             ) : (
                               <p className="text-sm text-muted-foreground" data-testid="route-prerequisite">

@@ -1,5 +1,5 @@
 import { getReflectionOptions } from './features/route/reflectionOptions'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
 import { Tutorial } from './components/Tutorial'
@@ -67,6 +67,11 @@ interface Progress {
 }
 
 type DashboardNotice = 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
+type LearningEntry = 'list' | 'recommendation' | 'support'
+type SurveyOperation =
+  | { kind: 'start'; nodeId: string; entry: LearningEntry }
+  | { kind: 'finish' }
+  | { kind: 'logout' }
 
 const createInitialProgress = (): Progress => ({
   completedNodeIds: [],
@@ -93,7 +98,7 @@ export default function App({
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
   const [surveyError, setSurveyError] = useState('')
-  const [surveyBusy, setSurveyBusy] = useState(false)
+  const [surveyOperation, setSurveyOperation] = useState<SurveyOperation | null>(null)
   const [logoutSaveFailed, setLogoutSaveFailed] = useState(false)
   const surveyTransition = useRef(false)
   const surveyEvents = useRef<SurveyEventQueue | null>(null)
@@ -107,7 +112,8 @@ export default function App({
   const pendingPracticeReviews = useRef(new Map<string, Promise<void>>())
   const persistLocalRecords = learningProgressEnabled && !submissionMode && !experimentMode
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Reset the scroll before the newly mounted screen can be seen or clicked.
     const viewport = document.scrollingElement ?? document.documentElement
     viewport.scrollTop = 0
   }, [phase, progress.currentNodeId])
@@ -223,13 +229,14 @@ export default function App({
   }, [reportSurveyLogError])
 
   const withSurveyEvents = async (
+    action: SurveyOperation,
     operation: (session: string) => Promise<void>,
     onFailure?: () => void,
   ) => {
     const session = activeSession.current
     if (!session || surveyTransition.current) return
     surveyTransition.current = true
-    setSurveyBusy(true)
+    setSurveyOperation(action)
     setSurveyError('')
     setLogoutSaveFailed(false)
     try {
@@ -240,11 +247,11 @@ export default function App({
       if (activeSession.current === session) onFailure?.()
     } finally {
       surveyTransition.current = false
-      setSurveyBusy(false)
+      setSurveyOperation(null)
     }
   }
 
-  const handleStartLearning = (nodeId: string, entry: 'list' | 'recommendation' | 'support' = 'list') => {
+  const handleStartLearning = (nodeId: string, entry: LearningEntry = 'list') => {
     if (!evaluateExperience) {
       openLearningUnit(nodeId)
       return
@@ -252,7 +259,7 @@ export default function App({
     if (!isMvpNodeId(nodeId) || !canStartLearning(nodeId)) return
     const displayId = entry === 'recommendation' ? recommendationDisplayId.current : undefined
     if (displayId === null) return
-    void withSurveyEvents(async session => {
+    void withSurveyEvents({ kind: 'start', nodeId, entry }, async session => {
       const key = JSON.stringify([nodeId, entry, displayId])
       const visit = pendingVisit.current?.key === key ? pendingVisit.current : { key, id: crypto.randomUUID() }
       pendingVisit.current = visit
@@ -267,7 +274,7 @@ export default function App({
   }
 
   const handleFinishLearning = () => {
-    void withSurveyEvents(async session => {
+    void withSurveyEvents({ kind: 'finish' }, async session => {
       const survey = await finishExperimentLearning(session)
       if (activeSession.current !== session) return
       setEvaluationSurvey(survey)
@@ -485,13 +492,16 @@ export default function App({
           onRecommendationStart={evaluateExperience ? nodeId => handleStartLearning(nodeId, 'recommendation') : undefined}
           onRecommendationDisplay={evaluateExperience ? recordRecommendationDisplay : undefined}
           onFinishLearning={evaluateExperience ? handleFinishLearning : undefined}
-          surveyBusy={surveyBusy}
+          surveyBusy={surveyOperation !== null}
+          startingRecommendationNodeId={surveyOperation?.kind === 'start' && surveyOperation.entry === 'recommendation'
+            ? surveyOperation.nodeId
+            : undefined}
           surveyError={surveyError}
           onViewCompletion={handleViewCompletion}
           onViewReflections={experimentMode ? undefined : handleViewReflections}
           onTakeSurvey={handleTakeSurvey}
           onReturnToLogin={evaluateExperience ? () => {
-            void withSurveyEvents(async () => handleReturnToLogin(), () => setLogoutSaveFailed(true))
+            void withSurveyEvents({ kind: 'logout' }, async () => handleReturnToLogin(), () => setLogoutSaveFailed(true))
           } : handleReturnToLogin}
           onReturnWithoutSaving={logoutSaveFailed ? handleReturnToLogin : undefined}
           userData={userData}
