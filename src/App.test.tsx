@@ -426,6 +426,43 @@ describe('authenticated diagnosis flow', () => {
     })
   })
 
+  it('offers account creation in participant mode only when enabled', async () => {
+    const user = userEvent.setup()
+    const view = render(<App experimentMode />)
+
+    expect(screen.queryByRole('button', { name: '新規アカウントを作成する' })).toBeNull()
+
+    view.rerender(<App experimentMode experimentSignupEnabled />)
+    mockedSignup.mockResolvedValue({ success: true, emailConfirmationRequired: true })
+    await user.click(screen.getByRole('button', { name: '新規アカウントを作成する' }))
+    await user.type(screen.getByLabelText('ユーザネーム'), '合成参加者')
+    await user.type(screen.getByLabelText('メールアドレス'), 'participant@example.invalid')
+    await user.type(screen.getByLabelText('パスワード'), 'test-password')
+    await user.click(screen.getByRole('button', { name: 'アカウントを作成する' }))
+
+    expect(await screen.findByText(/確認メールのリンクを開いたあと/)).not.toBeNull()
+    expect((screen.getByLabelText('メールアドレス') as HTMLInputElement).value)
+      .toBe('participant@example.invalid')
+    expect((screen.getByLabelText('パスワード') as HTMLInputElement).value).toBe('')
+    expect(mockedSignup).toHaveBeenCalledWith({
+      email: 'participant@example.invalid', password: 'test-password', displayName: '合成参加者',
+    })
+    expect(mockedSignin).not.toHaveBeenCalled()
+  })
+
+  it('returns to manual sign-in after email confirmation and clears the token fragment', () => {
+    window.history.replaceState(null, '', '/?source=test#type=signup&access_token=synthetic')
+    try {
+      render(<App experimentMode experimentSignupEnabled />)
+      expect(screen.getByText('メールアドレスを確認しました。ログインしてください。')).not.toBeNull()
+      expect(window.location.hash).toBe('')
+      expect(window.location.search).toBe('?source=test')
+      expect(mockedSignin).not.toHaveBeenCalled()
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
   it('rejects a whitespace-only display name before signup', async () => {
     const user = userEvent.setup()
     render(<App />)

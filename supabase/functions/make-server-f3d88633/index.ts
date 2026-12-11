@@ -19,7 +19,6 @@ const FUNCTION_NAME = "make-server-f3d88633"
 
 interface ServerConfig {
   supabaseUrl: string
-  serviceRoleKey: string
   anonKey: string
 }
 
@@ -36,31 +35,29 @@ function readEnv(name: string): string {
   return Deno.env.get(name)?.trim() ?? ""
 }
 
-function getServerConfig(
-  options: { requireAnonKey?: boolean; requireServiceRole?: boolean } = {},
-): ServerConfig {
+function getServerConfig(): ServerConfig {
   const supabaseUrl = readEnv("SUPABASE_URL")
-  const serviceRoleKey = readEnv("SUPABASE_SERVICE_ROLE_KEY")
   const anonKey = readEnv("SUPABASE_ANON_KEY")
   const missingVariables = [
     !supabaseUrl && "SUPABASE_URL",
-    options.requireServiceRole && !serviceRoleKey && "SUPABASE_SERVICE_ROLE_KEY",
-    options.requireAnonKey && !anonKey && "SUPABASE_ANON_KEY",
+    !anonKey && "SUPABASE_ANON_KEY",
   ].filter((value): value is string => Boolean(value))
 
   if (missingVariables.length > 0) {
     throw new ServerConfigError(missingVariables)
   }
 
-  return { supabaseUrl, serviceRoleKey, anonKey }
+  return { supabaseUrl, anonKey }
 }
 
-function createAdminClient(config: ServerConfig) {
-  return createClient(config.supabaseUrl, config.serviceRoleKey)
-}
-
-function createPublicClient(config: ServerConfig & { anonKey: string }) {
-  return createClient(config.supabaseUrl, config.anonKey)
+function createPublicClient(config: ServerConfig) {
+  return createClient(config.supabaseUrl, config.anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  })
 }
 
 async function readPublicSignupSetting(config: ServerConfig): Promise<boolean | null> {
@@ -78,7 +75,7 @@ async function readPublicSignupSetting(config: ServerConfig): Promise<boolean | 
   }
 }
 
-function createUserClient(config: ServerConfig & { anonKey: string }, accessToken: string) {
+function createUserClient(config: ServerConfig, accessToken: string) {
   return createClient(config.supabaseUrl, config.anonKey, {
     global: {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -129,7 +126,7 @@ async function authenticateRequest(c: { req: { header: (name: string) => string 
   const accessToken = getBearerToken(c.req.header("Authorization"))
   if (!accessToken) return null
 
-  const config = getServerConfig({ requireAnonKey: true })
+  const config = getServerConfig()
   const publicClient = createPublicClient(config)
   const { data: { user }, error } = await publicClient.auth.getUser(accessToken)
 
@@ -178,7 +175,7 @@ app.get("/health", (c) => {
 
 app.post("/signup", async (c) => {
   try {
-    const config = getServerConfig({ requireAnonKey: true, requireServiceRole: true })
+    const config = getServerConfig()
     const signupEnabled = await readPublicSignupSetting(config)
     if (signupEnabled === null) {
       return c.json({ error: "新規登録の受付状況を確認できません" }, 503)
@@ -187,8 +184,6 @@ app.post("/signup", async (c) => {
       return c.json({ error: "新規アカウントの登録は受け付けていません" }, 403)
     }
 
-    const adminClient = createAdminClient(config)
-    const publicClient = createPublicClient(config)
     let body: unknown
     try {
       body = await c.req.json()
@@ -218,67 +213,75 @@ app.post("/signup", async (c) => {
 
     const displayName = displayNameValidation.displayName
 
-    const { data, error } = await adminClient.auth.admin.createUser({
+    const publicClient = createPublicClient(config)
+    const { data, error } = await publicClient.auth.signUp({
       email,
       password,
-      user_metadata: { display_name: displayName },
-      email_confirm: true,
-    });
+      options: { data: { display_name: displayName } },
+    })
 
     if (error) {
-      console.log(`サインアップエラー: ${error.message}`);
-      return c.json({ error: error.message }, 400);
+      console.log(`サインアップエラー: ${error.code ?? "unknown"} (HTTP ${error.status ?? "unknown"})`)
+      if (error.code === "signup_disabled" || error.code === "email_provider_disabled") {
+        return c.json({ error: "新規アカウントの登録は受け付けていません" }, 403)
+      }
+      if (error.status === 429 || error.code === "over_email_send_rate_limit" || error.code === "over_request_rate_limit") {
+        return c.json({ error: "登録が混み合っています。時間をおいてもう一度お試しください" }, 429)
+      }
+      if (error.code === "email_address_not_authorized") {
+        return c.json({ error: "確認メールを送信できません。研究担当者にお問い合わせください" }, 503)
+      }
+      if (!error.status || error.status >= 500) {
+        return c.json({ error: "アカウントを作成できませんでした。時間をおいてもう一度お試しください" }, 500)
+      }
+      if (error.code === "user_already_exists" || error.code === "email_exists") {
+        return c.json({ error: "すでに登録済みの場合はログインしてください" }, 400)
+      }
+      if (error.code === "weak_password") {
+        return c.json({ error: "パスワードが要件を満たしていません。より長く推測されにくいパスワードを入力してください" }, 400)
+      }
+      return c.json({ error: "メールアドレスとパスワードを確認してください" }, 400)
     }
 
     if (!data.user) {
-      return c.json({ error: "ユーザー作成結果を確認できません" }, 500);
+      return c.json({ error: "ユーザー作成結果を確認できません" }, 500)
     }
 
-    const { data: signInData, error: signInError } = await publicClient.auth.signInWithPassword({
-      email,
-      password,
-    })
-    const createdUserId = data.user.id
-    let profile: Profile | null = null
-    let verificationErrorCode: string | null = null
-
-    if (signInError || !signInData.session) {
-      verificationErrorCode = "profile-verification-signin"
-    } else {
-      const verification = await readOwnProfile(
-        createUserClient(config, signInData.session.access_token),
-        createdUserId,
-      )
-      profile = verification.profile
-      verificationErrorCode = verification.errorCode
+    if (!data.session) {
+      // Supabase may return an obfuscated user for a repeated signup.
+      return c.json({ success: true, emailConfirmationRequired: true })
     }
 
+    const { profile, errorCode } = await readOwnProfile(
+      createUserClient(config, data.session.access_token),
+      data.user.id,
+    )
     if (!profile || profile.displayName !== displayName) {
-      const { error: deleteError } = await adminClient.auth.admin.deleteUser(createdUserId)
-      console.log(
-        `サインアップprofile検証エラー: ${verificationErrorCode ?? "missing-or-mismatched"}; cleanup=${deleteError ? "failed" : "completed"}`,
-      )
-      return c.json({ error: "必須プロフィールを作成できませんでした" }, 500)
+      // Profile creation is part of the Auth insert transaction. A failed read
+      // does not show that this request created an account that we can delete.
+      console.log(`サインアップprofile検証エラー: ${errorCode ?? "missing-or-mismatched"}`)
+      return c.json({ error: "必須プロフィールを確認できませんでした" }, 500)
     }
 
     return c.json({
       success: true,
-      userId: createdUserId,
+      emailConfirmationRequired: false,
+      userId: data.user.id,
       email: data.user.email,
       displayName: profile.displayName,
-    });
+    })
   } catch (error) {
     const configResponse = serverConfigErrorResponse(c, error)
     if (configResponse) return configResponse
 
-    console.log(`サインアップ処理エラー: ${error}`);
+    console.log(`サインアップ処理エラー: ${error instanceof Error ? error.name : "unknown"}`);
     return c.json({ error: "サインアップに失敗しました" }, 500);
   }
 });
 
 app.post("/signin", async (c) => {
   try {
-    const config = getServerConfig({ requireAnonKey: true })
+    const config = getServerConfig()
     const publicClient = createPublicClient(config)
     const { email, password } = await c.req.json();
 
@@ -291,8 +294,12 @@ app.post("/signin", async (c) => {
       password,
     });
 
+    if (error?.code === "email_not_confirmed") {
+      return c.json({ error: "メールアドレスが未確認です。登録時の確認メールを開いてから、もう一度ログインしてください。" }, 401)
+    }
+
     if (error || !data.session) {
-      console.log(`サインインエラー: ${error?.message ?? "session not returned"}`);
+      console.log(`サインインエラー: ${error?.code ?? "session not returned"}`);
       return c.json({ error: "メールアドレスまたはパスワードが正しくありません" }, 401);
     }
 
@@ -316,7 +323,7 @@ app.post("/signin", async (c) => {
     const configResponse = serverConfigErrorResponse(c, error)
     if (configResponse) return configResponse
 
-    console.log(`サインイン処理エラー: ${error}`);
+    console.log(`サインイン処理エラー: ${error instanceof Error ? error.name : "unknown"}`);
     return c.json({ error: "サインインに失敗しました" }, 500);
   }
 });

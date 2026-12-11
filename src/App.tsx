@@ -83,7 +83,13 @@ export default function App({
   submissionMode = false,
   experimentMode = false,
   experimentSurveyEnabled = false,
-}: { submissionMode?: boolean; experimentMode?: boolean; experimentSurveyEnabled?: boolean }) {
+  experimentSignupEnabled = false,
+}: {
+  submissionMode?: boolean
+  experimentMode?: boolean
+  experimentSurveyEnabled?: boolean
+  experimentSignupEnabled?: boolean
+}) {
   const [phase, setPhase] = useState<Phase>('auth')
   const [userData, setUserData] = useState<UserData | null>(null)
   const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
@@ -410,8 +416,14 @@ export default function App({
 
   // レンダリング
   switch (phase) {
-    case 'auth':
-      return <Auth onSigninSuccess={handleSigninSuccess} allowSignup={!experimentMode} />
+    case 'auth': {
+      const participantSignup = experimentMode && experimentSignupEnabled && !submissionMode
+      return <Auth
+        onSigninSuccess={handleSigninSuccess}
+        allowSignup={!experimentMode || participantSignup}
+        participantSignup={participantSignup}
+      />
+    }
 
     case 'diagnosis-loading':
       return (
