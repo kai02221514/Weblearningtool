@@ -63,6 +63,21 @@ function createPublicClient(config: ServerConfig & { anonKey: string }) {
   return createClient(config.supabaseUrl, config.anonKey)
 }
 
+async function readPublicSignupSetting(config: ServerConfig): Promise<boolean | null> {
+  try {
+    const response = await fetch(new URL("/auth/v1/settings", config.supabaseUrl), {
+      headers: { apikey: config.anonKey },
+      signal: AbortSignal.timeout(3000),
+    })
+    if (!response.ok) return null
+
+    const settings: { disable_signup?: unknown } | null = await response.json()
+    return typeof settings?.disable_signup === "boolean" ? !settings.disable_signup : null
+  } catch {
+    return null
+  }
+}
+
 function createUserClient(config: ServerConfig & { anonKey: string }, accessToken: string) {
   return createClient(config.supabaseUrl, config.anonKey, {
     global: {
@@ -149,7 +164,7 @@ app.use("*", logger(console.log));
 app.use(
   "/*",
   cors({
-    origin: "*",
+    origin: readEnv("APP_ALLOWED_ORIGIN") || "*",
     allowHeaders: ["authorization", "x-client-info", "apikey", "content-type"],
     allowMethods: ["POST", "PUT", "GET", "OPTIONS"],
     exposeHeaders: ["Content-Length"],
@@ -164,6 +179,14 @@ app.get("/health", (c) => {
 app.post("/signup", async (c) => {
   try {
     const config = getServerConfig({ requireAnonKey: true, requireServiceRole: true })
+    const signupEnabled = await readPublicSignupSetting(config)
+    if (signupEnabled === null) {
+      return c.json({ error: "新規登録の受付状況を確認できません" }, 503)
+    }
+    if (!signupEnabled) {
+      return c.json({ error: "新規アカウントの登録は受け付けていません" }, 403)
+    }
+
     const adminClient = createAdminClient(config)
     const publicClient = createPublicClient(config)
     let body: unknown
