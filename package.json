@@ -57,6 +57,7 @@
     "test": "vitest run",
     "test:diagnosis-api": "node scripts/test-diagnosis-api.mjs",
     "test:profile-api": "node scripts/test-profile-api.mjs",
+    "research:operations": "node scripts/research-operations.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "verify": "npm run check"
   },

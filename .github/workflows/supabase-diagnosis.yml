@@ -48,6 +48,22 @@ jobs:
       - name: Test profile API with synthetic users
         run: npm run test:profile-api
 
+      - name: Report local API error codes
+        if: failure()
+        run: |
+          docker ps --format '{{.Names}}' | while IFS= read -r container; do
+            case "$container" in
+              supabase_edge_runtime_*)
+                docker logs --tail 150 "$container" 2>&1 |
+                  sed -nE 's/.*(profile取得エラー: [[:alnum:]_-]+).*/\1/p'
+                ;;
+              supabase_rest_*)
+                docker logs --tail 150 "$container" 2>&1 |
+                  sed -nE 's/.*(PGRST[0-9]{3}).*/\1/p' | sort | uniq -c
+                ;;
+            esac
+          done
+
       - name: Stop local Supabase
         if: always()
         run: supabase stop
