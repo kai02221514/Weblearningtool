@@ -1,4 +1,8 @@
 import { useRef, useState } from 'react'
+import { getMvpLearningNodes } from '../domain/mvpScope'
+import type { PracticeErrorId } from '../features/learning/learningRecords'
+import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
+import { SUBMISSION_NESTING_ERROR_ID } from '../features/practice/submissionNesting'
 import type { ExperimentSurvey, SurveyAnswers } from '../utils/experimentSurvey'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
@@ -9,12 +13,20 @@ interface Props {
   onLogout: () => void
 }
 
+const errorLabels: Partial<Record<PracticeErrorId, string>> = {
+  [SUBMISSION_NESTING_ERROR_ID]: 'HTMLの終了タグの順序',
+  [CSS_MISSING_SEMICOLON_ERROR_ID]: 'CSS宣言を区切るセミコロン',
+}
+
 export function PostLearningSurvey({ survey, onSubmit, onLogout }: Props) {
   const [answers, setAnswers] = useState<SurveyAnswers>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
   const questions = survey.questions.filter(question => question.available)
+  const recommendation = getMvpLearningNodes().find(node => node.id === survey.recommendation_node_id)
+  const errorLabel = survey.error_code ? errorLabels[survey.error_code] : undefined
+  const hasReferenceContext = survey.recommendation_node_id !== undefined || survey.error_code !== undefined
 
   const submit = async () => {
     if (submitting.current) return
@@ -36,13 +48,28 @@ export function PostLearningSurvey({ survey, onSubmit, onLogout }: Props) {
       <Card className="mx-auto max-w-2xl">
         <CardHeader>
           <h1 className="text-lg font-semibold">学習後アンケート</h1>
-          {survey.answers ? (
-            <p role="status">回答を保存しました。</p>
-          ) : (
+          {survey.answers && <p role="status">回答を保存しました。</p>}
+          {!survey.answers && questions.length > 0 && !hasReferenceContext && (
             <p className="text-sm text-muted-foreground">
-              推薦カードから最後に始めた単元を思い出して回答してください。
-              カードから始めていない場合は最後のおすすめについて、エラーの設問は直近のエラー支援について回答してください。
+              推薦カードから最後に始めた単元について回答してください。カードから始めていない場合は、最後に表示された開始可能なおすすめのうち、最上位の単元を振り返ってください。
+              エラーの設問では、練習中に自分で生じさせたエラーで、案内が表示された最後のものを振り返ってください。
             </p>
+          )}
+          {(recommendation || errorLabel) && (
+            <dl className="space-y-2 rounded-md bg-muted px-3 py-2 text-sm">
+              {recommendation && (
+                <div>
+                  <dt className="font-medium">推薦の設問で振り返る単元</dt>
+                  <dd>{recommendation.title}</dd>
+                </div>
+              )}
+              {errorLabel && (
+                <div>
+                  <dt className="font-medium">エラー支援の設問で振り返るエラー</dt>
+                  <dd>{errorLabel}</dd>
+                </div>
+              )}
+            </dl>
           )}
         </CardHeader>
         <CardContent>
