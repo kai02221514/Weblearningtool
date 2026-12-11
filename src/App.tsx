@@ -1,5 +1,5 @@
 import { getReflectionOptions } from './features/route/reflectionOptions'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
 import { Tutorial } from './components/Tutorial'
@@ -7,6 +7,7 @@ import { LearningModule } from './components/LearningModule'
 import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
 import { Dashboard } from './components/Dashboard'
+import { PostLearningSurvey } from './components/PostLearningSurvey'
 import { Completion } from './components/Completion'
 import { LearningReflections } from './components/LearningReflections'
 import { LearningReflectionForm } from './components/LearningReflectionForm'
@@ -27,6 +28,10 @@ import type { SubmissionNestingCheck } from './features/practice/submissionNesti
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
 import { completeExperimentUnit, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
+import {
+  finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
+  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay,
+} from './utils/experimentSurvey'
 import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
 import { completeUnitWithReflection, loadLearningRecords, savePracticeReview } from './utils/learningRecords'
 import { hasReflection, type LearningReflection, type PracticeErrorId, type PracticeReview, type ReflectionAnswers } from './features/learning/learningRecords'
@@ -36,7 +41,7 @@ import { Button } from './components/ui/button'
 
 const learningNodes = getMvpLearningNodes()
 
-type Phase = 'auth' | 'diagnosis-loading' | 'diagnosis-error' | 'survey' | 'tutorial' | 'dashboard' | 'learning' | 'quiz' | 'practice' | 'reflection' | 'completion' | 'reflections'
+type Phase = 'auth' | 'diagnosis-loading' | 'diagnosis-error' | 'survey' | 'tutorial' | 'dashboard' | 'learning' | 'quiz' | 'practice' | 'reflection' | 'completion' | 'reflections' | 'post-learning-survey'
 
 interface UserData {
   displayName: string
@@ -77,7 +82,8 @@ const createInitialProgress = (): Progress => ({
 export default function App({
   submissionMode = false,
   experimentMode = false,
-}: { submissionMode?: boolean; experimentMode?: boolean }) {
+  experimentSurveyEnabled = false,
+}: { submissionMode?: boolean; experimentMode?: boolean; experimentSurveyEnabled?: boolean }) {
   const [phase, setPhase] = useState<Phase>('auth')
   const [userData, setUserData] = useState<UserData | null>(null)
   const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
@@ -85,6 +91,15 @@ export default function App({
   const [diagnosisError, setDiagnosisError] = useState('')
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
+  const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
+  const [surveyError, setSurveyError] = useState('')
+  const [surveyBusy, setSurveyBusy] = useState(false)
+  const surveyTransition = useRef(false)
+  const surveyEvents = useRef<SurveyEventQueue | null>(null)
+  const recommendationDisplayId = useRef<string | null>(null)
+  const surveyVisitId = useRef<string | null>(null)
+  const pendingVisit = useRef<{ key: string; id: string } | null>(null)
+  const evaluateExperience = experimentMode && experimentSurveyEnabled && !submissionMode
   const [progress, setProgress] = useState<Progress>(createInitialProgress)
   const practiceDrafts = useRef<Record<string, string>>({})
   const activeSession = useRef<string | null>(null)
@@ -107,6 +122,15 @@ export default function App({
     setPhase('diagnosis-loading')
 
     try {
+      if (evaluateExperience) {
+        const survey = await loadExperimentSurvey(accessToken)
+        if (activeSession.current !== accessToken) return
+        if (survey) {
+          setEvaluationSurvey(survey)
+          setPhase('post-learning-survey')
+          return
+        }
+      }
       const [diagnosis, completedNodeIds, records] = experimentMode
         ? await loadExperimentProgress(accessToken).then(
           progress => [progress.diagnosis, progress.completedNodeIds, null] as const,
@@ -140,6 +164,7 @@ export default function App({
 
   const handleSigninSuccess = async (email: string, displayName: string, accessToken: string, userId: string) => {
     activeSession.current = accessToken
+    if (evaluateExperience) surveyEvents.current = new SurveyEventQueue(accessToken)
     setUserData({ email, displayName, userId, accessToken })
     await resolveDiagnosis(accessToken)
   }
@@ -155,7 +180,7 @@ export default function App({
     setPhase('dashboard')
   }
 
-  const handleStartLearning = (nodeId: string) => {
+  const openLearningUnit = (nodeId: string) => {
     const node = learningNodes.find(item => item.id === nodeId)
     if (!node) return
     if (!canStartLearning(node.id)) return
@@ -168,6 +193,77 @@ export default function App({
     setRouteState(prev => startRouteNode(prev, node.id))
     setDashboardNotice(null)
     setPhase('learning')
+  }
+
+  const reportSurveyLogError = useCallback((error: unknown, session: string | null) => {
+    if (activeSession.current === session) {
+      setSurveyError(error instanceof Error ? error.message : '学習体験を保存できませんでした。')
+    }
+  }, [])
+
+  const recordRecommendationDisplay = useCallback((display: RecommendationDisplay) => {
+    const queue = surveyEvents.current
+    const session = activeSession.current
+    recommendationDisplayId.current = display.candidates.length > 0 ? crypto.randomUUID() : null
+    if (!queue || !recommendationDisplayId.current) return
+    void queue.enqueue({ kind: 'display', id: recommendationDisplayId.current, data: display })
+      .catch(error => reportSurveyLogError(error, session))
+  }, [reportSurveyLogError])
+
+  const recordErrorDisplay = useCallback(({ id, ...data }: PracticeErrorDisplay) => {
+    const visitId = surveyVisitId.current
+    const session = activeSession.current
+    if (!visitId) return
+    void surveyEvents.current?.enqueue({ kind: 'error', id, data: { ...data, visit_id: visitId } })
+      .catch(error => reportSurveyLogError(error, session))
+  }, [reportSurveyLogError])
+
+  const withSurveyEvents = async (operation: (session: string) => Promise<void>) => {
+    const session = activeSession.current
+    if (!session || surveyTransition.current) return
+    surveyTransition.current = true
+    setSurveyBusy(true)
+    setSurveyError('')
+    try {
+      await surveyEvents.current?.flush()
+      if (activeSession.current === session) await operation(session)
+    } catch (error) {
+      reportSurveyLogError(error, session)
+    } finally {
+      surveyTransition.current = false
+      setSurveyBusy(false)
+    }
+  }
+
+  const handleStartLearning = (nodeId: string, entry: 'list' | 'recommendation' | 'support' = 'list') => {
+    if (!evaluateExperience) {
+      openLearningUnit(nodeId)
+      return
+    }
+    if (!isMvpNodeId(nodeId) || !canStartLearning(nodeId)) return
+    const displayId = entry === 'recommendation' ? recommendationDisplayId.current : undefined
+    if (displayId === null) return
+    void withSurveyEvents(async session => {
+      const key = JSON.stringify([nodeId, entry, displayId])
+      const visit = pendingVisit.current?.key === key ? pendingVisit.current : { key, id: crypto.randomUUID() }
+      pendingVisit.current = visit
+      await logSurveyEvent(session, { kind: 'start', id: visit.id, data: {
+        node_id: nodeId, entry, display_id: displayId,
+      } })
+      if (activeSession.current !== session) return
+      pendingVisit.current = null
+      surveyVisitId.current = visit.id
+      openLearningUnit(nodeId)
+    })
+  }
+
+  const handleFinishLearning = () => {
+    void withSurveyEvents(async session => {
+      const survey = await finishExperimentLearning(session)
+      if (activeSession.current !== session) return
+      setEvaluationSurvey(survey)
+      setPhase('post-learning-survey')
+    })
   }
 
   const handleLearningComplete = () => {
@@ -225,8 +321,16 @@ export default function App({
     if (persistLocalRecords || experimentMode) {
       const accessToken = userData?.accessToken
       if (!accessToken) throw new Error('学習記録を保存できませんでした。ログインし直してください。')
-      if (experimentMode) await completeExperimentUnit(accessToken, nodeId)
-      else await completeUnitWithReflection(accessToken, nodeId, answers)
+      if (evaluateExperience) {
+        const visitId = surveyVisitId.current
+        if (!visitId) throw new Error('学習の開始記録を読み込めませんでした。')
+        await surveyEvents.current?.flush()
+        await logSurveyEvent(accessToken, { kind: 'complete', id: visitId, data: {} })
+      } else if (experimentMode) {
+        await completeExperimentUnit(accessToken, nodeId)
+      } else {
+        await completeUnitWithReflection(accessToken, nodeId, answers)
+      }
       if (activeSession.current !== accessToken) return
     }
     completeCurrentUnit(!experimentMode && hasReflection(answers)
@@ -267,6 +371,12 @@ export default function App({
 
   const handleReturnToLogin = () => {
     activeSession.current = null
+    surveyEvents.current = null
+    recommendationDisplayId.current = null
+    pendingVisit.current = null
+    surveyVisitId.current = null
+    setEvaluationSurvey(null)
+    setSurveyError('')
     setUserData(null)
     setRouteState(createInitialRouteRuntimeState())
     setQuizAttemptHistory([])
@@ -359,10 +469,17 @@ export default function App({
       return (
         <Dashboard
           onStartLearning={handleStartLearning}
+          onRecommendationStart={evaluateExperience ? nodeId => handleStartLearning(nodeId, 'recommendation') : undefined}
+          onRecommendationDisplay={evaluateExperience ? recordRecommendationDisplay : undefined}
+          onFinishLearning={evaluateExperience ? handleFinishLearning : undefined}
+          surveyBusy={surveyBusy}
+          surveyError={surveyError}
           onViewCompletion={handleViewCompletion}
           onViewReflections={experimentMode ? undefined : handleViewReflections}
           onTakeSurvey={handleTakeSurvey}
-          onReturnToLogin={handleReturnToLogin}
+          onReturnToLogin={evaluateExperience ? () => {
+            void surveyEvents.current?.flush().catch(() => undefined).finally(handleReturnToLogin)
+          } : handleReturnToLogin}
           userData={userData}
           progress={{
             ...progress,
@@ -412,8 +529,10 @@ export default function App({
           nodeId={progress.currentNodeId}
           onComplete={handlePracticeComplete}
           onDashboard={handleDashboard}
-          onStartLearning={handleStartLearning}
+          onStartLearning={nodeId => handleStartLearning(nodeId, 'support')}
           canStartLearning={canStartLearning}
+          onErrorDisplay={evaluateExperience ? recordErrorDisplay : undefined}
+          surveyError={surveyError}
           draftCode={practiceDrafts.current[progress.currentNodeId]}
           onDraftChange={code => { practiceDrafts.current[progress.currentNodeId] = code }}
           completionLabel={submissionMode ? '実践課題を完了して学習一覧へ' : undefined}
@@ -450,6 +569,22 @@ export default function App({
         />
       )
       
+    case 'post-learning-survey':
+      if (!evaluationSurvey) return null
+      return (
+        <PostLearningSurvey
+          key={evaluationSurvey.id}
+          survey={evaluationSurvey}
+          onLogout={handleReturnToLogin}
+          onSubmit={async answers => {
+            const token = activeSession.current
+            if (!token) throw new Error('ログインし直してください。')
+            const saved = await submitExperimentSurvey(token, evaluationSurvey.id, answers)
+            if (activeSession.current === token) setEvaluationSurvey(saved)
+          }}
+        />
+      )
+
     case 'reflections':
       return (
         <LearningReflections

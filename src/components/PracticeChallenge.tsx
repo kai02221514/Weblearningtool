@@ -1,5 +1,5 @@
 import { checkCssDeclarationSeparator, CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Play, CheckCircle, AlertTriangle, Home, ArrowRight, RefreshCw, Lightbulb, Square, XCircle, BookOpen } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Button } from './ui/button'
@@ -21,6 +21,7 @@ import type {
   PracticeEvaluationResult,
 } from '../features/practice/types'
 import { LearningFlowProgress } from './LearningFlowProgress'
+import type { PracticeErrorDisplay } from '../utils/experimentSurvey'
 
 const mvpLearningNodes = getMvpLearningNodes()
 const CSS_SEPARATOR_HINT = '次のCSS宣言の前に区切りの `;` が必要です。'
@@ -36,6 +37,8 @@ interface PracticeChallengeProps {
   persistReview?: boolean
   onRecordReview?: (errorIds: readonly PracticeErrorId[]) => Promise<void>
   onErrorCheck?: (errorId: string, check: SubmissionNestingCheck) => void
+  onErrorDisplay?: (event: PracticeErrorDisplay) => void
+  surveyError?: string
   initialCode?: string
   draftCode?: string
   onDraftChange?: (code: string) => void
@@ -43,6 +46,7 @@ interface PracticeChallengeProps {
 
 interface ErrorItem {
   errorId?: PracticeErrorId
+  surveyErrorCode?: PracticeErrorId
   line?: number
   message: string
   relatedNodeIds?: string[]  // 関連する学習ノードのIDリスト
@@ -61,6 +65,8 @@ export function PracticeChallenge({
   completionLabel,
   includeReflection,
   onErrorCheck,
+  onErrorDisplay,
+  surveyError,
   onRecordReview,
   persistReview,
   initialCode,
@@ -105,6 +111,8 @@ export function PracticeChallenge({
       completionLabel={completionLabel}
       includeReflection={includeReflection}
       onErrorCheck={onErrorCheck}
+      onErrorDisplay={onErrorDisplay}
+      surveyError={surveyError}
       onRecordReview={onRecordReview}
       persistReview={persistReview}
     />
@@ -122,6 +130,8 @@ interface SupportedPracticeChallengeProps {
   persistReview?: boolean
   onRecordReview?: (errorIds: readonly PracticeErrorId[]) => Promise<void>
   onErrorCheck?: (errorId: string, check: SubmissionNestingCheck) => void
+  onErrorDisplay?: (event: PracticeErrorDisplay) => void
+  surveyError?: string
   initialCode?: string
   draftCode?: string
   onDraftChange?: (code: string) => void
@@ -136,6 +146,8 @@ function SupportedPracticeChallenge({
   completionLabel = '実践課題を完了して振り返りへ',
   includeReflection = true,
   onErrorCheck,
+  onErrorDisplay,
+  surveyError,
   onRecordReview,
   persistReview,
   initialCode,
@@ -203,6 +215,7 @@ function SupportedPracticeChallenge({
         skills.push({
           errorId: CSS_MISSING_SEMICOLON_ERROR_ID,
           line: index + 1,
+          surveyErrorCode: CSS_MISSING_SEMICOLON_ERROR_ID,
           message: CSS_SEPARATOR_HINT,
           relatedNodeIds: getPracticeErrorMapping(CSS_MISSING_SEMICOLON_ERROR_ID)?.nodeRefs.map(ref => ref.nodeId),
         })
@@ -236,6 +249,7 @@ function SupportedPracticeChallenge({
       const errorMapping = getPracticeErrorMapping('E_HTML_INVALID_NESTING')
       rules.push({
         errorId: 'E_HTML_INVALID_NESTING',
+        surveyErrorCode: SUBMISSION_NESTING_ERROR_ID,
         message: '`<p>` と `<strong>` の終了タグが交差しています。内側の `<strong>` から閉じてください。',
         example: '<p><strong>重要</strong>なお知らせです。</p>',
         relatedNodeIds: errorMapping?.nodeRefs.map(ref => ref.nodeId) ?? [],
@@ -331,6 +345,7 @@ function SupportedPracticeChallenge({
     if (cssSeparatorStatus === 'detected') {
       const separatorHint: ErrorItem = skills.find(error => error.errorId === CSS_MISSING_SEMICOLON_ERROR_ID) ?? {
         errorId: CSS_MISSING_SEMICOLON_ERROR_ID,
+        surveyErrorCode: CSS_MISSING_SEMICOLON_ERROR_ID,
         message: CSS_SEPARATOR_HINT,
         relatedNodeIds: getPracticeErrorMapping(CSS_MISSING_SEMICOLON_ERROR_ID)?.nodeRefs.map(ref => ref.nodeId),
       }
@@ -447,6 +462,49 @@ function SupportedPracticeChallenge({
       )
     ),
   ]
+
+  const errorCode = challenge.nodeId === 'html-021' ? SUBMISSION_NESTING_ERROR_ID
+    : challenge.nodeId === 'css-011' ? CSS_MISSING_SEMICOLON_ERROR_ID : undefined
+  const observedCheck = onErrorDisplay && errorCode === SUBMISSION_NESTING_ERROR_ID
+    ? checkSubmissionNesting(code) : cssSeparatorStatus
+  const baseline = useRef(draftCode ?? startingCode)
+  const establishedCorrection = useRef(false)
+  const occurrence = useRef<PracticeErrorDisplay | null>(null)
+  const shownErrors = srkTab === 'overview' ? [...skillErrors.slice(0, 2), ...ruleErrors.slice(0, 2)]
+    : srkTab === 'skill' ? skillErrors : srkTab === 'rule' ? ruleErrors : []
+  const shownExplanation = errorCode && shownErrors.find(item => item.surveyErrorCode === errorCode)
+  const explanationShown = Boolean(shownExplanation)
+  const inlineReview = shownExplanation && learningNodesArray.some(node => node.id === shownExplanation.relatedNodeIds?.[0])
+  const errorReviewNodes = recommendations.find(mapping => mapping.errorId === errorCode)?.nodeRefs
+  const shownReviewNodes = [...recommendNodeIds.slice(0, 3),
+    ...relatedNodeIds.filter(id => !recommendNodeIds.includes(id)).slice(0, 2)]
+  const reviewShown = Boolean(onStartLearning && (inlineReview || errorReviewNodes?.some(ref =>
+    shownReviewNodes.includes(ref.nodeId) && learningNodesArray.some(node => node.id === ref.nodeId)
+  )))
+
+  useEffect(() => {
+    if (!onErrorDisplay || !errorCode) return
+    if (observedCheck === 'corrected') {
+      establishedCorrection.current = true
+      occurrence.current = null
+    }
+    if (observedCheck !== 'detected') return
+
+    const previous = occurrence.current
+    if (previous && (previous.explanation_shown || !explanationShown) && (previous.review_shown || !reviewShown)) return
+    const origin = establishedCorrection.current ? 'natural'
+      : errorCode === SUBMISSION_NESTING_ERROR_ID && baseline.current === startingCode ? 'seeded'
+      : 'unknown'
+    const event: PracticeErrorDisplay = {
+      id: previous?.id ?? crypto.randomUUID(),
+      error_code: errorCode,
+      origin,
+      explanation_shown: Boolean(previous?.explanation_shown || explanationShown),
+      review_shown: Boolean(previous?.review_shown || reviewShown),
+    }
+    occurrence.current = event
+    onErrorDisplay(event)
+  }, [errorCode, explanationShown, observedCheck, onErrorDisplay, reviewShown, startingCode])
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -686,6 +744,7 @@ function SupportedPracticeChallenge({
                 <p className="text-xs text-muted-foreground">
                   {Object.values(SRK_LABELS).join(' ／ ')}。コード上の手がかりから修正候補を示します。
                 </p>
+                {surveyError && <p role="alert" className="text-xs text-red-800">{surveyError}</p>}
                 {reviewSave === 'saving' && <p role="status" className="text-xs">チェック結果を保存しています…</p>}
                 {persistReview && reviewSave === 'saved' && <p role="status" className="text-xs">最後に確認したチェック結果を保存しました。</p>}
                 {reviewSave === 'failed' && (
