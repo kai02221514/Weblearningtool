@@ -26,6 +26,7 @@ import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } fr
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
+import { completeExperimentUnit, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
 import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
 import { completeUnitWithReflection, loadLearningRecords, savePracticeReview } from './utils/learningRecords'
 import { hasReflection, type LearningReflection, type PracticeErrorId, type PracticeReview, type ReflectionAnswers } from './features/learning/learningRecords'
@@ -73,7 +74,10 @@ const createInitialProgress = (): Progress => ({
   practiceReviews: [],
 })
 
-export default function App({ submissionMode = false }: { submissionMode?: boolean }) {
+export default function App({
+  submissionMode = false,
+  experimentMode = false,
+}: { submissionMode?: boolean; experimentMode?: boolean }) {
   const [phase, setPhase] = useState<Phase>('auth')
   const [userData, setUserData] = useState<UserData | null>(null)
   const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
@@ -85,7 +89,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const practiceDrafts = useRef<Record<string, string>>({})
   const activeSession = useRef<string | null>(null)
   const pendingPracticeReviews = useRef(new Map<string, Promise<void>>())
-  const persistProgress = learningProgressEnabled && !submissionMode
+  const persistLocalRecords = learningProgressEnabled && !submissionMode && !experimentMode
 
   useEffect(() => {
     const viewport = document.scrollingElement ?? document.documentElement
@@ -103,19 +107,24 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     setPhase('diagnosis-loading')
 
     try {
-      const [result, completedNodeIds, records] = await Promise.all([
-        getDiagnosis(accessToken),
-        persistProgress ? loadCompletedNodes(accessToken) : Promise.resolve([]),
-        persistProgress ? loadLearningRecords(accessToken) : Promise.resolve(null),
-      ])
+      const [diagnosis, completedNodeIds, records] = experimentMode
+        ? await loadExperimentProgress(accessToken).then(
+          progress => [progress.diagnosis, progress.completedNodeIds, null] as const,
+        )
+        : await Promise.all([
+          getDiagnosis(accessToken).then(result => result.status === 'complete' ? result.diagnosis.answers : null),
+          persistLocalRecords ? loadCompletedNodes(accessToken) : Promise.resolve([]),
+          persistLocalRecords ? loadLearningRecords(accessToken) : Promise.resolve(null),
+        ])
       if (activeSession.current !== accessToken) return
-      if (records) {
-        setProgress(previous => ({ ...previous, completedNodeIds, ...records }))
-        setRouteState(previous => completedNodeIds.reduce(completeRouteNode, previous))
+      if (records || experimentMode) {
+        const restoredNodeIds: string[] = completedNodeIds
+        setProgress(previous => ({ ...previous, completedNodeIds: restoredNodeIds, ...records }))
+        setRouteState(previous => restoredNodeIds.reduce(completeRouteNode, previous))
       }
-      if (result.status === 'complete') {
-        setSavedDiagnosisAnswers(result.diagnosis.answers)
-        setRouteState(prev => applyDiagnosis(prev, result.diagnosis.answers))
+      if (diagnosis) {
+        setSavedDiagnosisAnswers(diagnosis)
+        setRouteState(prev => applyDiagnosis(prev, diagnosis))
         setDashboardNotice('diagnosis-restored')
         setPhase('dashboard')
         return
@@ -213,11 +222,14 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   const confirmCurrentUnit = async (answers: ReflectionAnswers, selection?: readonly string[]) => {
     const nodeId = progress.currentNodeId
     if (!isMvpNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
-    if (persistProgress) {
-      if (!userData?.accessToken) throw new Error('学習記録を保存できませんでした。ログインし直してください。')
-      await completeUnitWithReflection(userData.accessToken, nodeId, answers)
+    if (persistLocalRecords || experimentMode) {
+      const accessToken = userData?.accessToken
+      if (!accessToken) throw new Error('学習記録を保存できませんでした。ログインし直してください。')
+      if (experimentMode) await completeExperimentUnit(accessToken, nodeId)
+      else await completeUnitWithReflection(accessToken, nodeId, answers)
+      if (activeSession.current !== accessToken) return
     }
-    completeCurrentUnit(hasReflection(answers)
+    completeCurrentUnit(!experimentMode && hasReflection(answers)
       ? { ...answers, nodeId, updatedAt: new Date().toISOString() }
       : undefined, selection)
   }
@@ -226,7 +238,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
     const nodeId = progress.currentNodeId
     const session = userData?.accessToken
     if (!isMvpNodeId(nodeId)) return
-    if (persistProgress) {
+    if (persistLocalRecords) {
       if (!session || !userData) throw new Error('ログインし直してください。')
 
       // 学習一覧を経由して課題を開き直しても、同じ本人・単元の保存順を保つ。
@@ -289,7 +301,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
   // レンダリング
   switch (phase) {
     case 'auth':
-      return <Auth onSigninSuccess={handleSigninSuccess} />
+      return <Auth onSigninSuccess={handleSigninSuccess} allowSignup={!experimentMode} />
 
     case 'diagnosis-loading':
       return (
@@ -329,6 +341,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           onComplete={handleSurveyComplete}
           userName={userData?.displayName || 'ユーザー'}
           accessToken={userData?.accessToken || ''}
+          saveAnswers={experimentMode ? saveExperimentDiagnosis : undefined}
           initialAnswers={savedDiagnosisAnswers ?? undefined}
           onCancel={savedDiagnosisAnswers ? handleDashboard : undefined}
         />
@@ -347,7 +360,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
         <Dashboard
           onStartLearning={handleStartLearning}
           onViewCompletion={handleViewCompletion}
-          onViewReflections={handleViewReflections}
+          onViewReflections={experimentMode ? undefined : handleViewReflections}
           onTakeSurvey={handleTakeSurvey}
           onReturnToLogin={handleReturnToLogin}
           userData={userData}
@@ -362,7 +375,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           routeResult={routeState.result}
           notice={dashboardNotice}
           submissionMode={submissionMode}
-          persistentProgress={persistProgress}
+          persistentProgress={persistLocalRecords || experimentMode}
         />
       )
       
@@ -407,7 +420,7 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           includeReflection={!submissionMode}
           onErrorCheck={handleErrorCheck}
           onRecordReview={submissionMode ? undefined : recordPracticeReview}
-          persistReview={persistProgress}
+          persistReview={persistLocalRecords}
         />
       )
       
@@ -428,7 +441,8 @@ export default function App({ submissionMode = false }: { submissionMode?: boole
           recommendationOptions={getReflectionOptions(
             progress.currentNodeId, routeState.progress.completedNodeIds, routeState.progress.assumedNodeIds,
           )}
-          persistentProgress={persistProgress}
+          persistentProgress={persistLocalRecords || experimentMode}
+          showPersonalReflection={!experimentMode}
           onDashboard={handleDashboard}
           currentNodeName={progress.currentNodeName}
           learningObjective={getPilotPracticeChallenge(progress.currentNodeId)?.learningObjective ?? progress.currentNodeName}
