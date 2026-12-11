@@ -6,7 +6,7 @@
 
 - 作成日: 2026-07-03
 - 作成者: Claude（研究補助・仕様整理担当）
-- 仕様版: `route-spec/1.0`
+- 仕様版: `route-spec/1.1`（D-036。D-016・D-017の採用版は `route-spec/1.0`）
 - 対象Issue: Linear `KAI-9`（OQ-004）、`KAI-10`（OQ-005）
 - 根拠文書: `docs/research/02-open-questions.md`（OQ-004/OQ-005/OQ-009）、`docs/research/03-mvp-scope.md`、`docs/research/04-learning-model.md`、`docs/research/09-decision-log.md`（D-001/D-002/D-012/D-014/D-015/D-016/D-017）、`docs/operations/ai-research-development-roadmap.md` Phase 3
 - 作成時点の`main`: `e3c8378`（docs: record phase 2 closure commit）
@@ -61,7 +61,7 @@
 | DG-04 | レベル境界（24/17/10） | 採用。現行境界値は開始判定に使用しない | SignupSurvey.tsx | A: 追認 / B: 不採用（決定表へ置換） | B | 境界の教育的根拠がなく、経験なし回答者がadvancedへ到達不能という実装アーティファクトがある | 根拠のない境界を仕様化しない | determineLevelは廃止または表示専用化 | レベルラベルを評価指標にしない | 研究者本人 |
 | DG-05 | 開始ノード候補集合 | 採用。候補は`html-000`と`html-010` | App.tsx | A: {html-000}のみ（全員同一） / B: {html-000, html-010}の2候補 / C: 3候補以上（css系含む） | B | Aでは診断が開始ノードへ影響せず個別化の最小要件を欠く。Cは自己申告の過大評価（Kruger & Dunning 1999）で初学者を途中へ飛ばす危険。Bは診断差を表現しつつ最大1ノードのスキップに制限 | RQの個別化主張の最小根拠 | 決定表2〜4分岐 | 診断差による開始差を評価で観察可能 | 研究者本人（指導教員確認推奨） |
 | DG-06 | スキップ扱いノードの状態 | 採用。`assumedNodeIds`を導入 | — | A: 完了扱い（completedへ追加） / B: 習得仮定（assumed）として分離し、反証で取り消す | B | 自己申告のみで修了扱いにしない方針（旧spec・04-learning-model）と一致。確認テスト・エラーで反証されたら復習へ戻せる | 習得状態の過大推定を防止 | `assumedNodeIds`を状態へ追加 | 完了と仮定を区別してログ化できる | 研究者本人 |
-| DG-07 | 欠損・未回答時の開始ノード | 採用。欠損時は`html-000` | 06-implementation-status | A: 初回診断完了まで学習不可 / B: html-000から開始し警告を記録 | B（純粋関数の防御的フォールバック） | 2026-07-03時点は最保守側の開始を採用した。D-022後は通常導線をDG-08で遮断し、本規則は異常入力への決定的な防御として維持する | 欠損時に最保守側へ倒し、通常導線の診断必須と分離する | フォールバック1分岐。通常UIはDG-08を優先 | 欠損有無を警告で識別可能 | 研究者本人 |
+| DG-07 | 欠損・未回答時の開始ノード | 採用。欠損時は`html-000` | 06-implementation-status | A: 初回診断完了まで学習不可 / B: html-000から開始し警告を記録 | B（純粋関数の防御的フォールバック） | 2026-07-03時点は最保守側の開始を採用した。D-022後は通常導線をDG-08で遮断し、本規則は異常入力への決定的な防御として維持する | フォールバック1分岐。通常UIはDG-08を優先 | 欠損有無を警告で識別可能 | 研究者本人 |
 | DG-08 | 診断必須化・誘導タイミング | D-022で採用。初回診断と保存成功を必須化 | D-022、research-data-management | A: 初回サインイン後に必須 / B: 任意（未回答はDG-07適用） | A | 診断を経ない固定導線と再ログイン後の状態不整合を防ぎ、開始判定とルート生成へ同じK群回答を渡す | 保存成功前はDashboard・学習画面への遷移を拒否し、失敗時は回答を保持して再試行 | K群3項目の最新状態、診断版、完了・更新日時を本人単位で保存・復元 | 評価手順のうち診断→提示の順序を固定。参加者同意は別ゲート | 研究者本人 |
 | DG-09 | 再回答と再計算 | 採用。再回答を許可 | OQ-004 | A: 再回答不可 / B: 再回答可。開始ノード規則を再適用するが、completedNodeIdsは変更しない | B | 再回答は誤回答の救済に必要。完了実績を消さないことで進捗の単調性を保つ | 診断変更の影響範囲が限定的 | 再計算トリガに追加 | 再回答イベントをログ化 | 研究者本人 |
 | DG-10 | 診断結果の説明方法 | 採用。構造化記録から表示文を生成 | — | A: 自由文のみ / B: 適用規則ID＋使用回答の構造化記録＋表示文の機械生成 | B | 説明文と内部判定の乖離を構造的に防ぐ（説明の透明性: Tintarev & Masthoff 2007） | 説明可能性の中核 | `startNodeDecision`構造体 | 納得感評価の対象を明確化 | 研究者本人 |
@@ -98,7 +98,7 @@
 | A群（属性・文脈） | `background`、`learning_goal`、`available_time` | 参加者記述・群分け分析用 | 使用しない |
 
 - [承認済み仕様] S群・A群は開始ノード決定に使用しない。重み（weight）による加点も行わない。
-- [確定事項] D-031により、初回予備試行ではS群・A群、年齢および職業を入力・送信・保存・分析しない。将来収集する場合は別Decisionを必要とする。
+- [確定事項] D-022により、初回診断保存ではS群・A群を保存しない。将来の研究データとしての収集要否と年齢・職業の追加取得はOQ-009および評価計画の未確定事項として残す。
 - [根拠の論理] 開始位置は既有知識の状態で決めるべきであり、先行知識は学習成果の主要な予測因子である（Dochy et al. 1999）。立場・目的・時間は学習継続の文脈情報ではあるが、「どのノードから始めるか」への因果的関係を示す根拠がなく、これらを加点に含めると診断の説明可能性が損なわれる。
 
 ### 3.2 スコア化の要否 [承認済み仕様]
@@ -183,6 +183,7 @@ interface RouteGenerationInput {
     score: number           // 参考値（0-100）
     attempt: number
     takenAt: string         // ISO 8601
+    auxiliaryReview?: { questionSetVersion: string; incorrectPrerequisites: readonly { nodeId: string; questionId: string }[] }
   }[]
   errorHistory: {
     errorId: string         // E_<領域>_<内容>
@@ -202,15 +203,13 @@ interface RouteGenerationInput {
 - [承認済み仕様] 合格閾値はルート生成の外（OQ-006 / KAI-11）で確定し、本契約は`passed`を入力として受け取る。これによりOQ-005とOQ-006の依存を一方向に保つ。
 - [承認済み仕様] エラーからノードへの対応は`errorMappings`の`nodeRefs`（主推薦=priority 1、補助=priority 2）を使用する。MVP 8エラー以外の参照（非正規ID）は使用しない（KAI-14の修正対象）。
 - [承認済み仕様] 振り返りの`struggledNodeIds`は正規ノードIDで受け取る。現行UIの固定7概念（ノードID非対応）は本契約を満たさないため、実装時に選択肢のノードID化が必要（実装Issue側の作業）。
-- [D-031確定境界] 自動記録は決定的に検出可能な承認済みMVP 8エラーだけに限定する。各`errorId`の主・補助`nodeId`、検出・非検出例、訂正、発生・解消・再発、回数、最新時刻および原因単位解除はKAI-41で詳細契約を確定する。既存MVP 8エラーを参照できるが、未確認のID・mapping・検出規則を創作しない。
-- [D-031確定境界] 振り返りの保存契約は正規`reflectionId`を持つ選択式だけとする。同一完了時点の再回答は最新版、別試行は別記録、重複は集合として正規化し、未回答から推測しない。純粋関数へは正規化後の`struggledNodeIds`を渡す。自由記述は入力・送信・保存・解析・ルート利用しない。
 - 旧spec項目の採否: `inProgressNodeId`・完了ノード・テスト・エラー・振り返り・カタログ版は採用。「利用可能時間・対象領域」等のセッション制約は初版では不採用（検証可能な最小契約を優先。将来の追加はDecisionを要する）。
 
 ## 6. ルート生成出力契約（KAI-10）
 
 ```ts
 interface RouteGenerationResult {
-  specVersion: string        // 本仕様の版（例: "route-spec/1.0"）
+  specVersion: string        // 本仕様の版（例: "route-spec/1.1"）
   catalogVersion: string
   dataVersion: string        // ルート生成結果に影響する参照データ版
   status: 'active' | 'completed' | 'insufficient-input' | 'error'
@@ -224,19 +223,16 @@ interface RouteGenerationResult {
   warnings: string[]
 }
 
+// D-031で扱った旧予備試行の保存イベント案。後続評価B5のDB形式はD-041を参照。
 interface StoredRouteGeneration {
-  eventId: string            // 保存event側が付与するUUID
-  generatedAt: string        // 保存層がDB側UTCで付与する生成記録時刻
+  eventId: string
+  generatedAt: string
   status: RouteGenerationResult['status']
-  startNodeId: string | null // 診断結果から導出された開始node
+  startNodeId: string | null
   specVersion: string
   catalogVersion: string
   dataVersion: string
-  presentedRoute: {
-    nodeId: string
-    order: number
-    reasons: RecommendationReason[]
-  }[]
+  presentedRoute: RouteGenerationResult['route']
 }
 ```
 
@@ -244,14 +240,13 @@ interface StoredRouteGeneration {
 - `dataVersion`は、ルート生成結果に影響する参照データ（例: ノードカタログ、前提関係、`errorMappings`、理由コード定義）の版を表す。空文字・nullは許可しない。
 - 初版でも明示的な版文字列を使用する。既存データファイルの`version: "1.0.0"`を参照する場合、最小例は`dataVersion: "1.0.0"`とする。
 - `generatedAt`は`RouteGenerationResult`には含めない。純粋なルート生成関数は現在時刻を読まず、同一入力に対して同一の`RouteGenerationResult`を返す。
-- `generatedAt`は保存・評価ログ記録層がDB側UTCで付与するメタ情報である。保存先、保持期間および具体的なevent/schema名はOQ-009（KAI-12）の実装契約で確定する。
-- D-031により、純粋な`RouteGenerationResult`へ`routeId`を追加しない。保存event側へUUIDの`eventId`を付与し、状態、開始node、実際に提示した順序、構造化理由、`specVersion`、`catalogVersion`および`dataVersion`だけを保存する。未提示候補ルート、`warnings`および入力スナップショットをこの保存eventへ追加しない。
+- D-031の保存案では、保存層がUUIDの`eventId`とDB側UTCの`generatedAt`を付与し、表示処理が用いた提示順、理由、状態、開始単元と版を扱う。実際に表示した候補を保存し、純粋関数には`routeId`を追加しない。
+- 後続評価ではD-041に従い、表示された推薦と理由を表示IDで実履修・票に結ぶ。未提示候補、全入力スナップショットや警告はこの記録の対象外である。保持と削除はOQ-009で扱う。
 - 不変条件:
   1. `route`内の全`nodeId`はMVP 12ノード集合に属する。違反時は`status: 'error'`とし、部分結果を返さない。
   2. `route`内の各ノードの前提は、`completedNodeIds ∪ assumedNodeIds`または同ルート内でより小さい`order`のノードに含まれる（前提未完了ノードの直接推薦の構造的禁止）。
   3. 同一`nodeId`は`route`内に高々1回。
   4. 同一入力に対して同一の`RouteGenerationResult`。
-  5. 保存時の`presentedRoute`は、表示処理で使用した`result.route.slice(0, result.presentedCount)`とフィールド単位で一致する。全`result.route`またはslice外の未提示候補を保存してはならず、`StoredRouteGeneration`は`RouteGenerationResult`全体を保持しない。
 - 決定性の定義: 入力スナップショットが等しければ、`RouteGenerationResult`の全フィールドがフィールド単位で等しい。
 
 ## 7. 優先順位（競合時）
@@ -263,11 +258,12 @@ interface StoredRouteGeneration {
 | P1 | 進行中ノード（`inProgressNodeId`が未完了） | `IN_PROGRESS` | 学習継続性 |
 | P2 | 未解消エラーの主推薦ノード（priority 1） | `ERROR_REMEDIATION` | 客観・直近・直接 |
 | P3 | 不合格確認テストの対象ノード | `QUIZ_FAILED` | 客観・直接 |
-| P4 | 未解消エラーの補助推薦ノード（priority 2） | `ERROR_REMEDIATION` | 客観・間接 |
+| P4 | 未解消エラーの補助推薦ノード（priority 2）、最新の不合格試行の誤答に対応する前提単元（D-036） | `ERROR_REMEDIATION`、`QUIZ_AUXILIARY_REVIEW` | 客観・間接 |
 | P5 | 振り返りで選択されたつまずきノード | `REFLECTION_FLAG` | 自己申告 |
 | P6 | 前提充足済みの未完了ノード（新規学習） | `NEXT_UNLOCKED`（初回診断由来の先頭は`DIAGNOSIS_START`） | 静的順序 |
 
 - 前提補完（`PREREQUISITE`）は優先レベルではなく、候補確定後の順序変換として扱う: 候補の未完了前提を再帰的にルートへ追加し、トポロジカル順で候補より前へ置く。補完ノードは元候補の優先レベルを継承し、`prerequisiteFor`で元候補を参照する。
+- D-036の補助候補には、試行の問題集合版に対応する既存問題定義から得た `incorrectPrerequisites` をセッション内で渡す。対応がない試行でも、受験単元への主推薦は従来どおり処理する。
 - 同一ノードが複数レベルに該当する場合、最高（最小）レベルに配置し、`reasons`には該当する全理由を保持する。
 - 診断は開始ノード決定（§4）にのみ寄与し、学習開始後の競合には参加しない。
 - [根拠の論理] 学習開始後は、成果物から検出されたエラーとテスト結果が、初回診断より新しく客観的な学習者状態の証拠である。逐次的な実測で学習者状態の推定を更新する考え方は知識追跡（Corbett & Anderson 1994）で確立している。自己申告（振り返り）は有用だが精度の限界（Kruger & Dunning 1999）があるため客観証拠に劣後させる。旧specの案（前提をレベルとして扱う）は、前提補完を順序変換に再整理した点のみ変更し、他の相対順（進行中>エラー>テスト>振り返り>診断）は踏襲した。
@@ -290,10 +286,10 @@ interface StoredRouteGeneration {
 [承認済み仕様]
 
 1. 復習（`REVIEW`）は、完了済みまたは習得仮定ノードが再びルートへ入る場合の付加reasonCodeとする。
-2. 挿入条件: (a) 未解消（`resolved: false`）エラーの参照ノードが完了済みまたはassumed、(b) 不合格テストの対象ノードが完了済みまたはassumed、のいずれか。
+2. 挿入条件: 完了済みまたはassumedの単元に未解消エラーの主・補助理由、最新の不合格テストの主理由、またはD-036の補助理由がある場合。補助理由だけでは習得仮定を取り消さない（§4.2）。
 3. 復習原因は原因単位で管理する。
 4. エラー由来の復習理由は、対応するエラーが解消された場合にのみ無効化する。
-5. テスト由来の復習理由は、対応するテストに合格した場合にのみ無効化する。
+5. 再受験が不合格なら、そのテスト由来の補助理由を最新の誤答に対応する理由で置き換える。合格なら、そのテスト由来の主・補助理由を無効化する。別の原因は各規則に従う。
 6. 振り返り由来の理由は、ルート再計算時の最新振り返り状態に従う。
 7. 対象ノードに有効な復習原因が1件以上残る限り、復習候補として維持する。すべての復習原因が無効化された場合のみ、復習候補から除外する。
 8. 解消済みエラーの再発は、新しい未解消エラーとして再び挿入条件を満たす。
@@ -314,7 +310,7 @@ interface StoredRouteGeneration {
 
 - 画面遷移・時間経過・再表示は再計算の契機としない（同一状態での結果の揺れを防ぐ）。
 - 再計算は常に最新の入力スナップショット全体から全量計算する（差分更新をしない。単純さと決定性を優先）。
-- 各再計算の入力スナップショットと出力を評価ログへ記録できる形式にする（保存の要否・保持期間はOQ-009で確定）。
+- 再計算の入力と出力は実行時に照合できる。研究用ログにはD-031・D-041の提示記録の範囲を適用する。
 
 ## 11. 例外・欠損時処理
 
@@ -337,7 +333,7 @@ interface StoredRouteGeneration {
 ```ts
 interface RecommendationReason {
   reasonCode:
-    | 'IN_PROGRESS' | 'ERROR_REMEDIATION' | 'QUIZ_FAILED'
+    | 'IN_PROGRESS' | 'ERROR_REMEDIATION' | 'QUIZ_FAILED' | 'QUIZ_AUXILIARY_REVIEW'
     | 'REFLECTION_FLAG' | 'NEXT_UNLOCKED' | 'DIAGNOSIS_START'
     | 'PREREQUISITE' | 'REVIEW'
   evidence: {
@@ -351,7 +347,7 @@ interface RecommendationReason {
 
 - 必須項目: `reasonCode`、`evidence.kind`、`evidence.refId`。
 - 表示文（自然言語説明）は`reasonCode`と`evidence`から機械生成し、生成規則と独立した自由文を保存しない。これにより説明文と内部判定の乖離を構造的に防ぐ（説明の透明性・信頼の観点: Tintarev & Masthoff 2007）。
-- 旧spec採否: `reasonCodes: string[]`＋`sourceSignals: string[]`の分離案に代えて、理由と根拠参照を1オブジェクトに統合（理由と根拠の対応が失われないようにするため）。コード集合は旧specの7種から`DIAGNOSTIC_GAP`を除き（診断は開始のみに寄与）、`QUIZ_FAILED`/`REFLECTION_FLAG`/`NEXT_UNLOCKED`/`DIAGNOSIS_START`へ名称を具体化した8種。後続で名称または種類を変更する場合はDecisionを追加する。
+- 旧spec採否: `reasonCodes: string[]`＋`sourceSignals: string[]`の分離案に代えて、理由と根拠参照を1オブジェクトに統合（理由と根拠の対応が失われないようにするため）。コード集合は旧specの7種から`DIAGNOSTIC_GAP`を除き（診断は開始のみに寄与）、`QUIZ_FAILED`/`REFLECTION_FLAG`/`NEXT_UNLOCKED`/`DIAGNOSIS_START`へ名称を具体化した8種。D-036で `QUIZ_AUXILIARY_REVIEW` を追加した。根拠は `kind: quiz`、`refId: quizId` とし、試行番号・受験時刻・誤答問題ID・問題集合版を `detail` で追跡する。
 
 ## 13. 具体例
 
@@ -379,11 +375,13 @@ interface RecommendationReason {
 
 ### 13.3 例3: 学習途中で特定エラーが発生した学習者
 
+これはルート生成器へ誤答別の補助入力を渡さない場合の合成例である。通常アプリが誤答と問題定義から補助入力を作る場合は§13.4を参照する。
+
 - 入力:
   - 進捗: completed = [`html-000`, `html-010`, `html-020`, `html-021`, `html-022`]、inProgress = null
-  - テスト: `quiz-html-031`（nodeId `html-031`）、passed = false、score 60、attempt 1、takenAt = T2
+  - テスト: `quiz-html-031`（nodeId `html-031`）、passed = false、score 33（3問中1問正解）、attempt 1、takenAt = T2
   - エラー: `E_HTML_INVALID_NESTING`、occurrenceCount 1、lastOccurredAt = T3、resolved = false（nodeRefs: 主 `html-021`、補助 `html-040`）
-  - 振り返り: struggledNodeIds = [`html-021`]、submittedAt = T1（T1 < T2 < T3）
+  - 振り返り: `html-020` の終了時（`html-021` は未完了）に `html-021` を選択。struggledNodeIds = [`html-021`]、submittedAt = T1（T1 < T2 < T3）
 - 判定過程:
   - P2: エラー主推薦`html-021`は完了済み → REVIEW条件(a)を満たし候補化（ERROR_REMEDIATION + REVIEW）。
   - P3: `html-031`（不合格テスト対象、前提`html-021`完了済みのため直接推薦可）。
@@ -392,11 +390,17 @@ interface RecommendationReason {
   - P6: 前提充足済み未完了 = `html-031`、`html-040`、`css-000`。前2者は既候補のため`css-000`のみ追加。
 - 出力ルート（先頭3件提示）:
   1. `html-021` — reasons: [ERROR_REMEDIATION / error / E_HTML_INVALID_NESTING], [REVIEW / progress / html-021], [REFLECTION_FLAG / reflection / html-021]
-  2. `html-031` — reasons: [QUIZ_FAILED / quiz / quiz-html-031 (score 60, attempt 1)]
+  2. `html-031` — reasons: [QUIZ_FAILED / quiz / quiz-html-031 (score 33, attempt 1)]
   3. `html-040` — reasons: [ERROR_REMEDIATION / error / E_HTML_INVALID_NESTING（補助）]
   - 4位以降: `css-000`（NEXT_UNLOCKED）
 - status: `active`。説明例:「実践課題で『HTMLの不正な入れ子』が未解消のため、完了済みの『入れ子構造』の復習を最優先で提案します（振り返りでも同単元を選択しています）」。
 - 決定性確認: 同一入力で優先レベル・タイムスタンプ・カタログ順がすべて固定のため、出力は常に上記と一致する。
+
+### 13.4 例4: 確認テストの誤答から前提単元を復習する（D-036）
+
+- 入力: `html-000`、`html-010`、`html-020` は完了済み。`html-021` の確認テスト（問題集合 `quiz-html-021/v0.2`）で第2問・第3問を誤答し、3問中1問正解で不合格となる。
+- 出力: P3で受験単元 `html-021` を主推薦する。P4で両方の誤答が参照する前提単元 `html-020` を一度だけ補助復習に出し、該当する2問のIDを理由に保持する。
+- 再受験に合格すると、このテスト由来の主・補助理由を解除する。実践エラーなど、別の原因による理由は各原因の規則に従う。
 
 ## 14. 反証・リスク検査結果
 
@@ -409,7 +413,7 @@ interface RecommendationReason {
 | 初学者を途中ノードへ飛ばす危険がないか | 問題なし | 開始候補は{html-000, html-010}に限定。スキップ最大1ノード、かつassumedとして反証可能 |
 | 復習推薦が無限ループしないか | 問題なし（停滞は残る） | 原因単位で無効化し、全原因が無効化された場合のみ解除する（§9）。未解消原因が続く場合は同一推薦が継続するが、推薦は強制でなく他ノード選択可。停滞は評価観察対象として記録 |
 | 説明文と内部判定が一致するか | 問題なし | 表示文をreasonCode＋evidenceから機械生成し、独立した自由文を保存しない（§12） |
-| 評価時に個別化の根拠を記録できるか | 問題なし（保存はOQ-009依存） | 入力スナップショット＋出力（reasons含む）の対で追跡可能。永続化の要否・期間はOQ-009 |
+| 評価時に個別化の根拠を記録できるか | 問題なし（保存はOQ-009依存） | 表示された候補・理由コード・版をD-041の範囲で追跡する。保持期間はOQ-009 |
 | 研究質問に対して過剰な主張になっていないか | 問題なし | 本仕様は「説明可能・決定的なルート提示の実行可能性」のみを支え、学習効果・固定ルート優位は主張しない（08-constraints、D-011と整合） |
 | 実装可能な複雑さに収まっているか | 問題なし | 決定表＋固定優先度＋トポロジカル整列＋全順序タイブレークのみ。外部サービス・AI推論・乱数に依存しない純粋関数として実装可能 |
 
@@ -429,12 +433,10 @@ interface RecommendationReason {
 
 ## 16. 残存判断事項
 
-D-031により、純粋なルート結果への`routeId`導入、保存層のDB側UTC、提示順・構造化理由・3種の版の保存境界、および未提示候補ルートの非収集は解消した。次は研究判断ではなく、KAI-41の実ID mapping・検出／解除詳細と、KAI-12/KAI-16のevent/schema実装契約を確定する。
-
 以下のうちDG-08はD-022で確定した。その他はOQ-009または後続確認へ残す。
 
 1. DG-08: 初回診断を必須とし、K群3項目の保存成功後だけDashboardへ遷移する。保存失敗時は回答を保持して再試行させ、明示的な再ログイン後は互換な保存済み回答を復元する。欠損・未知値・非互換版は未完了として再診断させる。
-2. OQ-009依存事項: 保持期間の具体年数、削除・同意UI、event/schema/policy名、保存event UUIDの具体生成方式、研究者用exportおよび評価ログ実装。S群・A群・年齢・職業・生回答・未提示候補ルートは初回予備試行で非収集、`generatedAt`はDB側UTC、純粋結果への`routeId`追加は不採用としてD-031で解消済み。
+2. OQ-009依存事項: 保持期間、削除手順、同意の具体運用。評価ログの採用済み範囲はD-041・D-042を参照する。収集項目を追加する場合は別の研究判断を記録する。
 3. 指導教員確認推奨事項: 診断項目が対象者条件や将来の利用評価へ与える影響、および開始2候補・上位3件提示・6段階優先順位を、D-021の中間発表時点の主張範囲を超えて、学習効果・妥当性・優位性の主張へ用いる場合の範囲。
 4. OQ-001はD-021で解消され、本仕様は正式な主RQのシステムレベル検証対象となった。利用者に対する明確さ・納得感は将来評価の副次RQであり、本仕様だけで肯定的な結論を出さない。
 
@@ -443,6 +445,7 @@ D-031により、純粋なルート結果への`routeId`導入、保存層のDB�
 - D-016として、OQ-004の診断規則・開始ノード規則を正式反映済みである。
 - D-017として、OQ-005のルート生成規則・出力契約を正式反映済みである。
 - 版番号を`route-spec/1.0`へ変更した理由は、Phase 3仕様案が研究者本人により承認され、D-016/D-017として正本文書へ反映されたためである。
+- [D-036](../research/09-decision-log.md#d-036)として、確認テストの最新の誤答によるP4補助復習、理由コードと根拠参照、再受験・合格時の更新を `route-spec/1.1` に反映済みである。
 
 ## 18. 変更履歴
 
@@ -452,3 +455,23 @@ D-031により、純粋なルート結果への`routeId`導入、保存層のDB�
 | 1.0 | 2026-07-03 | 研究者承認に基づきDG-01〜DG-07/DG-09/DG-10、RT-01〜RT-12を正式仕様化。RT-02とRT-07を修正反映し、DG-08をOQ-009へ移管 | 承認済み仕様 |
 | 1.0補足 | 2026-07-03 | RT-02の`generatedAt`責務を補足。純粋な`RouteGenerationResult`から分離し、保存・評価ログ記録層のメタ情報としてOQ-009へ接続 | 承認済み仕様の補足 |
 | 1.0補足 | 2026-09-05 | D-022に基づきDG-08を確定。初回診断必須化、保存成功ゲート、再ログイン後復元、K群3項目の最小保存境界を同期 | 承認済み仕様の補足 |
+| 1.1 | 2026-12-03 | D-036のP4補助復習と理由コード `QUIZ_AUXILIARY_REVIEW`、試行・問題集合版・誤答IDの根拠参照を追加 | 研究者決定・実装済み |
+
+## 通常アプリの限定推薦入力（D-035）
+
+| 入力 | 発生 | 解除・保留 |
+| --- | --- | --- |
+| `E_HTML_INVALID_NESTING` | `html-021` の既存ひな形内の `p`・`strong` の終了タグ交差。主 `html-021`、補助 `html-040`。4単元デモの既存範囲を維持する。 | 正しい閉じ順の確認で当該エラーを解除。タグの閉じ忘れなど判定不能なら履歴を維持する。 |
+| `E_CSS_SYNTAX_MISSING_SEMICOLON` | `css-011` の課題用の単純なHTML文書の `head` にある単一の `style` 内の `p` ルールにある `color: blue` と `font-size: 20px` の間の区切りが欠落。順序・空白は問わない。主 `css-011`、補助なし。 | 同じ宣言間の区切りを確認して解除。末尾のみの欠落は検出対象外。宣言不足、別の値、複数ルール、コメントを含む曖昧な構造では判定を保留する。課題採点は既存規則を維持する。 |
+
+条件確認時にセッション内で記録する。重複した未解消の確認と判定不能では履歴を変えない。未知ID、不正時刻、既存の発生時刻より古い確認は無視する。訂正後の再検出で回数と時刻を更新し、別のエラーやクイズ不合格の理由を維持する。他の6件は自動推薦への接続を保留する。
+
+振り返りの推薦用候補は下表を初期対応表とする。候補のうち未完了・非習得仮定のみを提示する。正規ノードIDを選択値とする。
+
+| 振り返り元 | 選択候補 |
+| --- | --- |
+| `html-020` | `html-021`（入れ子の閉じ順） |
+| `html-021` | `html-040`（リストの入れ子） |
+| `css-010` | `css-011`（CSS宣言の書き方） |
+
+単元完了を確定したときに明示選択を反映する。複数選択は最大2件で、重複を正規化する。スキップ時は前回の希望を維持する。「希望なし」の明示は振り返り由来の理由を解除する。新たな明示選択は学習全体の前回選択を置き換える。選んだ単元が完了するとその理由を解除する。既存のP5と前提条件を維持する。推薦用の選択はセッション内で扱い、本人用の振り返り記録には追加しない。

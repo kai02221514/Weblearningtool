@@ -20,6 +20,14 @@ interface DisplayToken {
 }
 
 const expectedSectionTitlesByNodeId = {
+  'html-022': ["属性名と属性値","同じページ内へのリンク"],
+  'html-031': ["見出しは情報の階層を表す","見た目を変えるとき"],
+  'html-040': ["順序付きと順序なしのリスト","項目をリストの中に入れる"],
+  'css-000': ["HTMLの構造とCSSによる見た目","同じHTMLに別の見た目を付ける"],
+  'css-010': ["外部・内部・インラインの違い","ファイルの場所を確かめる"],
+  'css-020': ["要素・class・idで対象を選ぶ","意図した要素に届くか確かめる"],
+  'css-060': ["内容・内側の余白・枠・外側の余白","余白の位置を見比べる"],
+  'html-000': ['構造・見た目・動き', '書いた構造をプレビューで確かめる'],
   'html-010': [
     '3.1 最小のHTML文書',
     '3.2 <!DOCTYPE html> の役割',
@@ -28,6 +36,7 @@ const expectedSectionTitlesByNodeId = {
     '3.5 body要素の役割',
     '3.6 よくある間違い',
   ],
+  'html-020': ['開始タグ・内容・終了タグ', '内容と終了タグを持たない要素'],
   'html-021': [
     '4. html-021: 入れ子構造',
     '4.1 要素の中に要素を入れる（入れ子）',
@@ -48,7 +57,16 @@ const expectedSectionTitlesByNodeId = {
 } as const
 
 const sourceSectionHeadingByNodeId = {
+  'html-022': '## MVP html-022: 属性',
+  'html-031': '## MVP html-031: 見出し階層',
+  'html-040': '## MVP html-040: リスト',
+  'css-000': '## MVP css-000: CSSとは何か',
+  'css-010': '## MVP css-010: CSSの適用方法',
+  'css-020': '## MVP css-020: 基本セレクタ',
+  'css-060': '## MVP css-060: ボックスモデル',
+  'html-000': '## 提出版 html-000: HTMLとは何か',
   'html-010': '## 3. html-010: HTML基本骨格',
+  'html-020': '## 提出版 html-020: 要素とタグ',
   'html-021': '## 4. html-021: 入れ子構造',
   'css-011': '## 5. css-011: CSS基本構文',
 } as const
@@ -240,7 +258,7 @@ function getMaterialText(nodeId: (typeof PILOT_MATERIAL_NODE_IDS)[number]): stri
 
 describe('pilot learning material catalog', () => {
   it('uses the same canonical pilot node ids as quiz and practice', () => {
-    expect(PILOT_MATERIAL_NODE_IDS).toEqual(['html-010', 'html-021', 'css-011'])
+    expect(PILOT_MATERIAL_NODE_IDS).toEqual(MVP_NODE_IDS)
     expect(PILOT_MATERIAL_NODE_IDS).toEqual(PILOT_QUIZ_NODE_IDS)
     expect(PILOT_MATERIAL_NODE_IDS).toEqual(PILOT_PRACTICE_NODE_IDS)
 
@@ -257,7 +275,12 @@ describe('pilot learning material catalog', () => {
 
     expect(materials.map(material => material.nodeId)).toEqual([...PILOT_MATERIAL_NODE_IDS])
     for (const material of materials) {
-      expect(material.reviewStatus).toBe('研究者レビュー済み・予備試行前')
+      const reviewedSubmission = material.nodeId === 'html-000' || material.nodeId === 'html-020'
+      const existingPilot = ['html-010', 'html-021', 'css-011'].includes(material.nodeId)
+      expect(material.reviewStatus).toBe(
+        reviewedSubmission ? '研究者内容レビュー済み'
+          : existingPilot ? '研究者レビュー済み・予備試行前' : '提出版草案・研究者内容レビュー待ち',
+      )
       expect(material.sourceDocumentPath).toBe('docs/content/pilot-material-draft.md')
       expect(material.sourceSection).toContain(material.nodeId)
       expect(material.sections.map(section => section.title)).toEqual(
@@ -357,8 +380,8 @@ describe('pilot learning material catalog', () => {
   })
 
   it('returns no fallback material for unsupported nodes', () => {
-    expect(resolvePilotLearningMaterial('html-000')).toBeNull()
-    expect(resolvePilotLearningMaterial('html-020')).toBeNull()
+    expect(resolvePilotLearningMaterial('html-022')?.nodeId).toBe('html-022')
+    expect(resolvePilotLearningMaterial('css-010')?.nodeId).toBe('css-010')
     expect(resolvePilotLearningMaterial('unknown-node')).toBeNull()
   })
 })

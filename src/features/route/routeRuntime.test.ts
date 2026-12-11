@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { getMvpLearningNodes, MVP_NODE_IDS } from '../../domain/mvpScope'
 import type { QuizAttemptResult } from '../quiz/attempts'
 import { html010Quiz } from '../quiz/data/html-010'
+import { html021Quiz } from '../quiz/data/html-021'
 import {
   applyDiagnosis,
   completeRouteNode,
   createInitialRouteRuntimeState,
   pickRouteDiagnosisAnswers,
   recordQuizAttempt,
+  recordPracticeErrorCheck,
+  recordRouteReflection,
   startRouteNode,
   toRouteQuizResult,
 } from './routeRuntime'
@@ -230,6 +233,77 @@ describe('route runtime integration', () => {
   })
 })
 
+describe('D-036 quiz auxiliary review', () => {
+  function html021Attempt(attemptNumber: number, passed: boolean, incorrectQuestionIds: string[]): QuizAttemptResult {
+    return {
+      ...html010Attempt(attemptNumber, passed),
+      attemptId: `quiz-html-021-attempt-${attemptNumber}`,
+      quizId: html021Quiz.quizId,
+      nodeId: html021Quiz.nodeId,
+      questionSetVersion: html021Quiz.questionSetVersion,
+      incorrectQuestionIds,
+    }
+  }
+
+  const firstFailure = html021Attempt(1, false, ['html-021-q2', 'html-021-q3'])
+  const auxiliaryReason = { reasonCode: 'QUIZ_AUXILIARY_REVIEW' }
+
+  it('returns the completed prerequisite once, with traceable evidence and a distinct Dashboard reason', () => {
+    const state = ['html-000', 'html-010', 'html-020'].reduce(
+      (runtime, nodeId) => completeRouteNode(runtime, nodeId),
+      createInitialRouteRuntimeState(),
+    )
+    const failed = recordQuizAttempt(state, firstFailure)
+    expect(failed.result.route.slice(0, 2).map(item => item.nodeId)).toEqual(['html-021', 'html-020'])
+    const auxiliary = failed.result.route.filter(item => item.nodeId === 'html-020')
+    expect(auxiliary).toHaveLength(1)
+    const [item] = auxiliary
+    expect(item.reasons.map(reason => reason.reasonCode)).toEqual(['REVIEW', 'QUIZ_AUXILIARY_REVIEW'])
+    const evidence = item.reasons.find(reason => reason.reasonCode === 'QUIZ_AUXILIARY_REVIEW')?.evidence
+    expect(evidence).toMatchObject({ kind: 'quiz', refId: 'quiz-html-021' })
+    expect(JSON.parse(evidence?.detail ?? '{}')).toEqual({
+      attempt: 1,
+      takenAt: firstFailure.submittedAt,
+      questionSetVersion: html021Quiz.questionSetVersion,
+      questionIds: ['html-021-q2', 'html-021-q3'],
+    })
+    expect(getPresentedRecommendations(failed.result)[1]?.reasons).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ...auxiliaryReason, message: expect.stringContaining('確認テストで誤答した問題') }),
+    ]))
+    expect(getPresentedRecommendations(failed.result, nodeId => nodeId !== 'html-021')
+      .flatMap(recommendation => recommendation.reasons)).not.toContainEqual(expect.objectContaining(auxiliaryReason))
+  })
+
+  it('updates question evidence per retry and clears only the quiz reasons after passing', () => {
+    const initial = recordPracticeErrorCheck(
+      createInitialRouteRuntimeState(), 'E_HTML_INVALID_NESTING', 'detected', '2026-09-03T10:00:00Z',
+    )
+    const failed = recordQuizAttempt(initial, firstFailure)
+    const retry = html021Attempt(2, false, ['html-021-q1', 'html-021-q3', 'unmapped-question'])
+    const retried = recordQuizAttempt(failed, retry)
+    const reason = retried.result.route.find(item => item.nodeId === 'html-020')?.reasons
+      .find(item => item.reasonCode === 'QUIZ_AUXILIARY_REVIEW')
+    expect(JSON.parse(reason?.evidence.detail ?? '{}')).toMatchObject({
+      attempt: 2,
+      questionIds: ['html-021-q3'],
+    })
+    const passed = recordQuizAttempt(retried, html021Attempt(3, true, ['html-021-q2']))
+    const reasons = passed.result.route.flatMap(item => item.reasons.map(item => item.reasonCode))
+    expect(reasons).toContain('ERROR_REMEDIATION')
+    expect(reasons).not.toContain('QUIZ_FAILED')
+    expect(reasons).not.toContain('QUIZ_AUXILIARY_REVIEW')
+  })
+
+  it('keeps the main reason for a failed attempt without a matching question-set version', () => {
+    const mismatched = { ...firstFailure, questionSetVersion: 'quiz-html-021/v0.99' } as QuizAttemptResult
+    const failed = recordQuizAttempt(createInitialRouteRuntimeState(), mismatched)
+    expect(failed.result.route.find(item => item.nodeId === 'html-021')?.reasons)
+      .toContainEqual(expect.objectContaining({ reasonCode: 'QUIZ_FAILED' }))
+    expect(failed.result.route.flatMap(item => item.reasons))
+      .not.toContainEqual(expect.objectContaining(auxiliaryReason))
+  })
+})
+
 describe('route presentation', () => {
   it('keeps routeGenerator order and limits the Dashboard view to presentedCount', () => {
     const result = createInitialRouteRuntimeState().result
@@ -271,5 +345,39 @@ describe('route presentation', () => {
     const message = formatRouteWarning(warning)
     expect(message).toContain('不明なID')
     expect(message).not.toContain('ノードID')
+  })
+})
+
+describe('session-only route reflection', () => {
+  const at = '2026-12-02T01:00:00.000Z'
+  const later = '2026-12-02T01:01:00.000Z'
+  const hasReason = (state: ReturnType<typeof createInitialRouteRuntimeState>, nodeId: string, code: string) =>
+    state.result.route.some(node => node.nodeId === nodeId && node.reasons.some(reason => reason.reasonCode === code))
+
+  it('distinguishes skip, replacement, and explicit clearing without removing another reason', () => {
+    const initial = recordPracticeErrorCheck(createInitialRouteRuntimeState(), 'E_HTML_INVALID_NESTING', 'detected', at)
+    const selected = recordRouteReflection(initial, 'html-020', ['html-021', 'html-021'], at)
+    expect(selected.latestReflection?.struggledNodeIds).toEqual(['html-021'])
+    expect(hasReason(selected, 'html-021', 'REFLECTION_FLAG')).toBe(true)
+    expect(recordRouteReflection(selected, 'css-010', undefined, later)).toBe(selected)
+    expect(recordRouteReflection(selected, 'css-010', ['html-021'], later)).toBe(selected)
+    const replaced = recordRouteReflection(selected, 'css-010', ['css-011'], later)
+    expect(hasReason(replaced, 'css-011', 'REFLECTION_FLAG')).toBe(true)
+    expect(hasReason(replaced, 'html-021', 'REFLECTION_FLAG')).toBe(false)
+    expect(recordRouteReflection(replaced, 'html-020', ['html-021'], at)).toBe(replaced)
+    const cleared = recordRouteReflection(replaced, 'css-010', [], later)
+    expect(hasReason(cleared, 'css-011', 'REFLECTION_FLAG')).toBe(false)
+    expect(hasReason(cleared, 'html-021', 'ERROR_REMEDIATION')).toBe(true)
+  })
+
+  it('removes the reflection reason when its suggested unit is completed', () => {
+    const selected = recordRouteReflection(createInitialRouteRuntimeState(), 'html-020', ['html-021'], at)
+    const withError = recordPracticeErrorCheck(selected, 'E_HTML_INVALID_NESTING', 'detected', at)
+    expect(hasReason(withError, 'html-021', 'REFLECTION_FLAG')).toBe(true)
+    const completed = completeRouteNode(withError, 'html-021')
+    expect(hasReason(completed, 'html-021', 'REFLECTION_FLAG')).toBe(false)
+    expect(hasReason(completed, 'html-021', 'ERROR_REMEDIATION')).toBe(true)
+    expect(recordRouteReflection(completed, 'html-020', ['html-021'], later)).toBe(completed)
+    expect(createInitialRouteRuntimeState().latestReflection).toBeNull()
   })
 })

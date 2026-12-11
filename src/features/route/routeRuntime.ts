@@ -1,9 +1,16 @@
+import { isMvpNodeId } from '../../domain/mvpScope'
+import { getReflectionOptions, MAX_REFLECTION_SELECTIONS } from './reflectionOptions'
+import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../practice/cssDeclarationCheck'
 import type { QuizAttemptResult } from '../quiz/attempts'
+import { resolvePilotQuizByNodeId } from '../quiz/quizUiModel'
+import { SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../practice/submissionNesting'
 import {
   decideStartNode,
   getMvpRouteCatalog,
   type DiagnosisAnswers,
+  type ErrorHistoryEntry,
   type QuizResult,
+  type ReflectionEntry,
   type RouteGenerationInput,
   type RouteGenerationResult,
   type StartNodeDecision,
@@ -20,6 +27,9 @@ export interface RouteRuntimeState {
   diagnosis: StartNodeDecision | null
   progress: RouteProgressState
   quizResults: QuizResult[]
+  errorHistory: ErrorHistoryEntry[]
+  lastErrorCheckAt: Record<string, string>
+  latestReflection: ReflectionEntry | null
   processedQuizAttemptIds: string[]
   result: RouteGenerationResult
 }
@@ -34,14 +44,21 @@ function generate(
   diagnosis: StartNodeDecision | null,
   progress: RouteProgressState,
   quizResults: QuizResult[],
+  errorHistory: ErrorHistoryEntry[],
+  latestReflection: ReflectionEntry | null,
 ): RouteGenerationResult {
   const input: RouteGenerationInput = {
     catalog: getMvpRouteCatalog(),
     diagnosis,
     progress,
     quizResults,
-    errorHistory: [],
-    reflections: [],
+    errorHistory,
+    reflections: latestReflection ? [{
+      ...latestReflection,
+      struggledNodeIds: latestReflection.struggledNodeIds.filter(nodeId =>
+        !progress.completedNodeIds.includes(nodeId) && !progress.assumedNodeIds.includes(nodeId),
+      ),
+    }] : [],
     maxRecommendations: 3,
   }
 
@@ -59,8 +76,11 @@ export function createInitialRouteRuntimeState(): RouteRuntimeState {
     diagnosis: null,
     progress,
     quizResults: [],
+    errorHistory: [],
+    lastErrorCheckAt: {},
+    latestReflection: null,
     processedQuizAttemptIds: [],
-    result: generate(null, progress, []),
+    result: generate(null, progress, [], [], null),
   }
 }
 
@@ -88,7 +108,7 @@ export function applyDiagnosis(
     ...state,
     diagnosis,
     progress,
-    result: generate(diagnosis, progress, state.quizResults),
+    result: generate(diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
@@ -126,12 +146,12 @@ export function completeRouteNode(
   return {
     ...state,
     progress,
-    result: generate(state.diagnosis, progress, state.quizResults),
+    result: generate(state.diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
 export function toRouteQuizResult(attempt: QuizAttemptResult): QuizResult {
-  return {
+  const result: QuizResult = {
     quizId: attempt.quizId,
     nodeId: attempt.nodeId,
     passed: attempt.passed,
@@ -139,6 +159,25 @@ export function toRouteQuizResult(attempt: QuizAttemptResult): QuizResult {
     attempt: attempt.attemptNumber,
     takenAt: attempt.submittedAt,
   }
+  if (attempt.passed || attempt.incorrectQuestionIds.length === 0) return result
+
+  const quiz = resolvePilotQuizByNodeId(attempt.nodeId)
+  if (!quiz || quiz.quizId !== attempt.quizId || quiz.questionSetVersion !== attempt.questionSetVersion) {
+    return result
+  }
+
+  const incorrectIds = new Set(attempt.incorrectQuestionIds)
+  const incorrectPrerequisites = quiz.questions
+    .filter(question => incorrectIds.has(question.questionId))
+    .flatMap(question => question.relatedPrerequisiteNodeIds.map(nodeId => ({
+      nodeId,
+      questionId: question.questionId,
+    })))
+
+  if (incorrectPrerequisites.length > 0) {
+    result.auxiliaryReview = { questionSetVersion: quiz.questionSetVersion, incorrectPrerequisites }
+  }
+  return result
 }
 
 export function recordQuizAttempt(
@@ -159,6 +198,73 @@ export function recordQuizAttempt(
     ...state,
     quizResults,
     processedQuizAttemptIds: [...state.processedQuizAttemptIds, attempt.attemptId],
-    result: generate(state.diagnosis, state.progress, quizResults),
+    result: generate(state.diagnosis, state.progress, quizResults, state.errorHistory, state.latestReflection),
+  }
+}
+
+export function recordSubmissionNestingCheck(
+  state: RouteRuntimeState,
+  check: SubmissionNestingCheck,
+  checkedAt: string,
+): RouteRuntimeState {
+  return recordPracticeErrorCheck(state, SUBMISSION_NESTING_ERROR_ID, check, checkedAt)
+}
+
+export function recordPracticeErrorCheck(
+  state: RouteRuntimeState,
+  errorId: string,
+  check: SubmissionNestingCheck,
+  checkedAt: string,
+): RouteRuntimeState {
+  if (errorId !== SUBMISSION_NESTING_ERROR_ID && errorId !== CSS_MISSING_SEMICOLON_ERROR_ID) return state
+  const timestamp = Date.parse(checkedAt)
+  const latest = state.lastErrorCheckAt[errorId]
+  if (!Number.isFinite(timestamp) || (latest && timestamp < Date.parse(latest))) return state
+
+  const previous = state.errorHistory.find(entry => entry.errorId === errorId)
+  if (check === 'indeterminate' || (check === 'corrected' && (!previous || previous.resolved))) return state
+  if (check === 'detected' && previous && !previous.resolved) return state
+
+  const entry: ErrorHistoryEntry = check === 'corrected' && previous
+    ? { ...previous, resolved: true }
+    : {
+        errorId,
+        occurrenceCount: (previous?.occurrenceCount ?? 0) + 1,
+        lastOccurredAt: checkedAt,
+        resolved: false,
+      }
+  const errorHistory = [
+    ...state.errorHistory.filter(error => error.errorId !== entry.errorId),
+    entry,
+  ]
+  return {
+    ...state,
+    errorHistory,
+    lastErrorCheckAt: { ...state.lastErrorCheckAt, [errorId]: checkedAt },
+    result: generate(state.diagnosis, state.progress, state.quizResults, errorHistory, state.latestReflection),
+  }
+}
+
+export function recordRouteReflection(
+  state: RouteRuntimeState,
+  nodeId: string,
+  selection: readonly string[] | undefined,
+  submittedAt: string,
+): RouteRuntimeState {
+  if (selection === undefined || !isMvpNodeId(nodeId)) return state
+  const timestamp = Date.parse(submittedAt)
+  if (!Number.isFinite(timestamp)) return state
+  if (state.latestReflection && timestamp < Date.parse(state.latestReflection.submittedAt)) return state
+
+  const allowed = getReflectionOptions(nodeId, state.progress.completedNodeIds, state.progress.assumedNodeIds)
+  const struggledNodeIds = [...new Set(selection)]
+  if (struggledNodeIds.length > MAX_REFLECTION_SELECTIONS
+    || struggledNodeIds.some(selected => !allowed.some(option => option.nodeId === selected))) return state
+
+  const latestReflection = { nodeId, struggledNodeIds, submittedAt }
+  return {
+    ...state,
+    latestReflection,
+    result: generate(state.diagnosis, state.progress, state.quizResults, state.errorHistory, latestReflection),
   }
 }

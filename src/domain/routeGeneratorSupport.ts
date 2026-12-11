@@ -66,10 +66,11 @@ const reasonOrder: Record<RecommendationReasonCode, number> = {
   ERROR_REMEDIATION: 2,
   REVIEW: 3,
   QUIZ_FAILED: 4,
-  REFLECTION_FLAG: 5,
-  PREREQUISITE: 6,
-  DIAGNOSIS_START: 7,
-  NEXT_UNLOCKED: 8,
+  QUIZ_AUXILIARY_REVIEW: 5,
+  REFLECTION_FLAG: 6,
+  PREREQUISITE: 7,
+  DIAGNOSIS_START: 8,
+  NEXT_UNLOCKED: 9,
 };
 
 // ISO形式などの日時文字列を比較可能な数値へ変換する。不正な日時は最も古いものとして扱う。
@@ -205,7 +206,17 @@ function compareQuizResults(left: QuizResult, right: QuizResult): number {
   );
   if (attemptComparison !== 0) return attemptComparison;
   if (left.passed !== right.passed) return left.passed ? -1 : 1;
-  return compareNumbersDescending(left.score, right.score);
+  const scoreComparison = compareNumbersDescending(left.score, right.score);
+  if (scoreComparison !== 0) return scoreComparison;
+  return quizAttemptEvidenceKey(left).localeCompare(quizAttemptEvidenceKey(right));
+}
+
+function quizAttemptEvidenceKey(result: QuizResult): string {
+  const auxiliary = result.passed ? undefined : result.auxiliaryReview;
+  const mappings = new Set(auxiliary?.incorrectPrerequisites.map(({ nodeId, questionId }) =>
+    JSON.stringify([nodeId, questionId]),
+  ));
+  return JSON.stringify([result.takenAt, auxiliary?.questionSetVersion ?? "", [...mappings].sort()]);
 }
 
 // 確認テスト履歴を検証し、テストIDごとの最新状態へまとめる。
@@ -477,4 +488,48 @@ export function quizReason(result: QuizResult): RecommendationReason {
       }),
     },
   };
+}
+
+// Same quiz and target share one reason, retaining all contributing question IDs.
+export function auxiliaryQuizSignals(
+  result: QuizResult,
+  warnings: Set<RouteGenerationWarning>,
+): { nodeId: MvpNodeId; signal: CandidateSignal }[] {
+  const auxiliary = result.auxiliaryReview;
+  if (!auxiliary) return [];
+
+  const questionsByNode = new Map<MvpNodeId, Set<string>>();
+  for (const { nodeId, questionId } of auxiliary.incorrectPrerequisites) {
+    if (!isMvpNodeId(nodeId)) {
+      addUnknownWarning(warnings, nodeId);
+      continue;
+    }
+    if (nodeId === result.nodeId) continue;
+    const questions = questionsByNode.get(nodeId) ?? new Set<string>();
+    questions.add(questionId);
+    questionsByNode.set(nodeId, questions);
+  }
+
+  return [...questionsByNode].map(([nodeId, questions]) => ({
+    nodeId,
+    signal: {
+      priority: 4,
+      reason: {
+        reasonCode: "QUIZ_AUXILIARY_REVIEW",
+        evidence: {
+          kind: "quiz",
+          refId: result.quizId,
+          detail: JSON.stringify({
+            attempt: result.attempt,
+            takenAt: result.takenAt,
+            questionSetVersion: auxiliary.questionSetVersion,
+            questionIds: [...questions].sort(),
+          }),
+        },
+      },
+      timestamp: timestampValue(result.takenAt),
+      repetition: result.attempt,
+      eligible: true,
+    },
+  }));
 }

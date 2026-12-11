@@ -9,13 +9,17 @@ const steps = [
 
 export type LearningFlowStep = typeof steps[number]['id']
 
-export function LearningFlowProgress({ currentStep }: { currentStep: LearningFlowStep }) {
-  const currentIndex = steps.findIndex(step => step.id === currentStep)
+export function LearningFlowProgress({
+  currentStep,
+  includeReflection = true,
+}: { currentStep: LearningFlowStep; includeReflection?: boolean }) {
+  const visibleSteps = includeReflection ? steps : steps.filter(step => step.id !== 'reflection')
+  const currentIndex = visibleSteps.findIndex(step => step.id === currentStep)
 
   return (
     <nav aria-label="単元の学習段階" className="rounded-lg border bg-white p-3">
       <ol className="learning-flow-steps grid grid-cols-2 gap-2">
-        {steps.map((step, index) => {
+        {visibleSteps.map((step, index) => {
           const completed = index < currentIndex
           const current = index === currentIndex
 

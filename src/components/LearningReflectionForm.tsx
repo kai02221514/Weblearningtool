@@ -1,236 +1,181 @@
+import { MAX_REFLECTION_SELECTIONS } from '../features/route/reflectionOptions'
 import { useState } from 'react'
+import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
-import { Alert, AlertDescription } from './ui/alert'
 import { Textarea } from './ui/textarea'
-import {
-  MessageCircle,
-  Target,
-  CheckCircle,
-  Home,
-  ArrowRight
-} from 'lucide-react'
 import { LearningFlowProgress } from './LearningFlowProgress'
-
-interface ReflectionData {
-  nodeId: string
-  nodeName: string
-  date: string
-  struggledConcepts: string[]
-  reflection: string
-  quickTestResult: boolean
-  recommendations: string[]
-}
+import {
+  GOAL_ATTAINMENT,
+  hasReflection,
+  type GoalAttainment,
+  type ReflectionAnswers,
+} from '../features/learning/learningRecords'
 
 interface LearningReflectionFormProps {
-  onComplete: (reflectionData: ReflectionData) => void
+  onComplete: (answers: ReflectionAnswers, selection?: readonly string[]) => Promise<void> | void
   onDashboard: () => void
-  currentNodeId: string
+  persistentProgress?: boolean
+  showPersonalReflection?: boolean
   currentNodeName: string
+  learningObjective: string
+  savedReflection?: ReflectionAnswers
+  recommendationOptions?: readonly { nodeId: string; label: string }[]
 }
-
-const allConcepts = [
-  'HTMLタグの基本的な書き方',
-  '文書構造の概念（見出し、段落、リストなど）',
-  'HTMLドキュメントの基本構造',
-  'よく使用されるタグの用途と使い分け',
-  'CSSとHTMLの組み合わせ',
-  '実践課題でのコーディング',
-  'エラーの原因特定と修正'
-]
 
 export function LearningReflectionForm({
   onComplete,
   onDashboard,
-  currentNodeId,
+  persistentProgress = false,
+  showPersonalReflection = true,
   currentNodeName,
+  learningObjective,
+  savedReflection,
+  recommendationOptions,
 }: LearningReflectionFormProps) {
-  const [struggledConcepts, setStruggledConcepts] = useState<string[]>([])
-  const [reflection, setReflection] = useState('')
-  const [completedReflection, setCompletedReflection] = useState<ReflectionData | null>(null)
+  const [goalAttainment, setGoalAttainment] = useState<GoalAttainment | null>(savedReflection?.goalAttainment ?? null)
+  const [difficulty, setDifficulty] = useState(savedReflection?.difficulty ?? '')
+  const [nextAction, setNextAction] = useState(savedReflection?.nextAction ?? '')
+  const [recommendationSelection, setRecommendationSelection] = useState<string[] | undefined>()
+  const [isComplete, setIsComplete] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [completionError, setCompletionError] = useState('')
 
-  const handleSubmit = () => {
-    const recommendations = generateRecommendations(struggledConcepts)
-    
-    const reflectionData: ReflectionData = {
-      nodeId: currentNodeId,
-      nodeName: currentNodeName,
-      date: new Date().toLocaleDateString('ja-JP'),
-      struggledConcepts,
-      reflection,
-      quickTestResult: true,
-      recommendations
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setCompletionError('')
+    setIsSaving(true)
+    try {
+      const answers = { goalAttainment, difficulty: difficulty.trim(), nextAction: nextAction.trim() }
+      if (recommendationSelection === undefined) await onComplete(answers)
+      else await onComplete(answers, recommendationSelection)
+      setIsComplete(true)
+    } catch (error) {
+      setCompletionError(error instanceof Error ? error.message : '単元の完了を保存できませんでした。')
+    } finally {
+      setIsSaving(false)
     }
-
-    setCompletedReflection(reflectionData)
-  }
-
-  const generateRecommendations = (concepts: string[]): string[] => {
-    const recommendations: string[] = []
-    
-    if (concepts.length === 0) {
-      recommendations.push('このセッションでは、次の推薦単元へ進めます')
-    } else {
-      if (concepts.some(c => c.includes('HTMLタグ'))) {
-        recommendations.push('HTMLタグの練習として、基本的なタグを繰り返し書いてみましょう')
-      }
-      if (concepts.some(c => c.includes('文書構造'))) {
-        recommendations.push('既存のWebサイトのHTMLソースを見て、構造を分析してみましょう')
-      }
-      if (concepts.some(c => c.includes('実践課題'))) {
-        recommendations.push('実践課題を再度チャレンジして、コーディングに慣れましょう')
-      }
-      recommendations.push(`つまずいた概念「${concepts.join('、')}」の復習をおすすめします`)
-    }
-    
-    return recommendations
-  }
-
-  if (completedReflection !== null) {
-    return (
-      <div className="min-h-screen bg-gray-50 px-4 py-8">
-        <div className="mx-auto max-w-3xl space-y-6">
-          <LearningFlowProgress currentStep="reflection" />
-          <Card className="border-green-200 shadow-lg">
-            <CardHeader className="text-center">
-              <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
-                <CheckCircle className="h-9 w-9 text-green-700" />
-              </div>
-              <CardTitle>{currentNodeName} を完了しました</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-5 text-center">
-              <p className="text-muted-foreground">
-                教材・確認テスト・実践課題・振り返りの4段階が完了しました。
-                Dashboardで、このセッションの完了状態と更新後の推薦を確認できます。
-              </p>
-              <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-                振り返りと学習進捗はこのセッション内だけで保持され、再ログイン後には復元されません。
-              </p>
-              <Button size="lg" onClick={() => onComplete(completedReflection)}>
-                Dashboardで更新後の推薦を見る
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* ヘッダー */}
-      <div className="bg-white border-b">
-        <div className="max-w-4xl mx-auto px-4 py-6">
-          <div className="flex items-center gap-4">
-            <Button onClick={onDashboard} variant="outline" size="sm">
-              <Home className="w-4 h-4 mr-2" />
-              ダッシュボード
-            </Button>
-            <div>
-              <h1 className="text-2xl">学習の振り返り</h1>
-              <p className="text-muted-foreground">{currentNodeName} - 学習内容の整理</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        <div className="mb-6">
-          <LearningFlowProgress currentStep="reflection" />
-        </div>
+    <div className="min-h-screen bg-gray-50 px-4 py-8">
+      <div className="mx-auto max-w-3xl space-y-6">
+        {!isComplete && (
+          <Button onClick={onDashboard} variant="outline" disabled={isSaving}>
+            <Home className="mr-2 h-4 w-4" /> 学習一覧へ戻る
+          </Button>
+        )}
+        <LearningFlowProgress currentStep="reflection" />
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <MessageCircle className="w-5 h-5" />
-              単元の振り返り
+            <CardTitle>
+              {isComplete ? `${currentNodeName} を完了しました` : showPersonalReflection ? '学習の振り返り' : '単元の完了'}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-6">
-              <Alert>
-                <Target className="w-4 h-4" />
-                <AlertDescription>
-                  教材、確認テスト、実践課題を通して学んだことを振り返りましょう。
-                  入力内容は現在のセッション内だけで保持されます。
-                </AlertDescription>
-              </Alert>
-
-              <div className="grid md:grid-cols-2 gap-6">
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">つまずいた概念はありましたか？</CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      学習・テスト・実践を通して難しく感じた部分があれば選択してください
-                    </p>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      {allConcepts.map((concept, index) => (
-                        <label key={index} className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={struggledConcepts.includes(concept)}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setStruggledConcepts([...struggledConcepts, concept])
-                              } else {
-                                setStruggledConcepts(struggledConcepts.filter(c => c !== concept))
-                              }
-                            }}
-                            className="w-4 h-4"
-                          />
-                          <span className="text-sm">{concept}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base">学習の気づきや疑問を記録</CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      実践課題での体験も含めて、感じたことを自由に記録してください
-                    </p>
-                  </CardHeader>
-                  <CardContent>
-                    <Textarea
-                      placeholder="例：
-• HTMLタグの使い分けがまだ曖昧
-• 実践課題でエラーが多く出た
-• CSSとの組み合わせがどうなるか気になる
-• 実際のWebサイトでどう使われているか知りたい"
-                      value={reflection}
-                      onChange={(e) => setReflection(e.target.value)}
-                      className="min-h-[150px]"
-                    />
-                    <p className="text-xs text-muted-foreground mt-2">入力は任意です。サーバーへは保存されません。</p>
-                  </CardContent>
-                </Card>
-              </div>
-
-              <div className="bg-green-50 p-4 rounded-lg">
-                <h4 className="mb-3 flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-green-600" />
-                  学習サイクル完了！
-                </h4>
-                <p className="text-sm text-green-700 mb-3">
-                  「振り返りを確定する」と、この単元を現在のセッション内で完了にします。
+            {isComplete ? (
+              <div className="space-y-4">
+                <p role="status">
+                  {persistentProgress
+                    ? hasReflection({ goalAttainment, difficulty, nextAction })
+                      ? '単元の完了と、入力した振り返りを保存しました。学習一覧の「学習記録」から確認できます。'
+                      : '単元の完了を保存しました。'
+                    : '今回のセッションに単元の完了と、入力した振り返りを記録しました。'}
                 </p>
-              </div>
-
-              <div className="text-center space-y-4">
-                <p className="text-muted-foreground">
-                  振り返りを記録して、次の学習に進みましょう
-                </p>
-                <Button onClick={handleSubmit} size="lg">
-                  <CheckCircle className="w-4 h-4 mr-2" />
-                  振り返りを確定して単元を完了する
-                  <ArrowRight className="w-4 h-4 ml-2" />
+                <Button onClick={onDashboard}>
+                  学習一覧で次の推薦を見る <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
-            </div>
+            ) : (
+              <form className="space-y-5" onSubmit={submit}>
+                <p className="rounded-md bg-blue-50 p-3 text-sm">
+                  <strong>「{currentNodeName}」の目標</strong><br />
+                  {learningObjective}
+                </p>
+                {showPersonalReflection && <>
+                <p className="text-sm text-muted-foreground">
+                  {persistentProgress
+                    ? '入力は任意です。学習記録に保存されます。名前などの個人情報は書かないでください。'
+                    : '入力は任意です。学習記録は今回のセッション内で確認できます。'}
+                </p>
+                <fieldset className="space-y-2" disabled={isSaving}>
+                  <legend className="font-medium">目標をどのくらい達成できましたか？</legend>
+                  {Object.entries(GOAL_ATTAINMENT).map(([value, label]) => (
+                    <label key={value} className="flex min-h-8 items-center gap-2">
+                      <input type="radio" name="goal-attainment" value={value}
+                        checked={goalAttainment === value}
+                        onChange={() => setGoalAttainment(value as GoalAttainment)}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                  <label className="flex min-h-8 items-center gap-2">
+                    <input type="radio" name="goal-attainment" checked={goalAttainment === null}
+                      onChange={() => setGoalAttainment(null)}
+                    />
+                    回答しない
+                  </label>
+                </fieldset>
+                <div className="space-y-2">
+                  <label htmlFor="reflection-difficulty" className="font-medium">どこで、なぜつまずきましたか？</label>
+                  <Textarea id="reflection-difficulty" maxLength={500} value={difficulty} disabled={isSaving}
+                    onChange={event => setDifficulty(event.target.value)}
+                    placeholder="例：内側と外側のタグを見分けられず、閉じる順番が逆になった。"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="reflection-next-action" className="font-medium">次に試すこと・行動計画</label>
+                  <Textarea id="reflection-next-action" maxLength={500} value={nextAction} disabled={isSaving}
+                    onChange={event => setNextAction(event.target.value)}
+                    placeholder="例：次の課題で、閉じタグを書く前に字下げで入れ子を確認する。"
+                  />
+                </div>
+                </>}
+                {recommendationOptions && (
+                  <fieldset className="space-y-2" disabled={isSaving}>
+                    <legend className="font-medium">次に確認したい関連単元（任意・最大2件）</legend>
+                    <p className="text-sm text-muted-foreground">
+                      選択を確定すると推薦に反映します。この選択は今回の学習中だけ有効です。
+                    </p>
+                    {recommendationOptions.map(({ nodeId, label }) => {
+                      const selected = recommendationSelection?.includes(nodeId) ?? false
+                      return (
+                        <label key={nodeId} className="flex min-h-8 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            disabled={!selected && (recommendationSelection?.length ?? 0) >= MAX_REFLECTION_SELECTIONS}
+                            onChange={event => {
+                              const current = recommendationSelection ?? []
+                              const next = event.target.checked ? [...current, nodeId] : current.filter(id => id !== nodeId)
+                              setRecommendationSelection(next.length ? next : undefined)
+                            }}
+                          />
+                          {label}
+                        </label>
+                      )
+                    })}
+                    <label className="flex min-h-8 items-center gap-2">
+                      <input type="radio" name="route-reflection-action"
+                        checked={recommendationSelection === undefined}
+                        onChange={() => setRecommendationSelection(undefined)} />
+                      スキップ（前回の希望を維持）
+                    </label>
+                    <label className="flex min-h-8 items-center gap-2">
+                      <input type="radio" name="route-reflection-action"
+                        checked={recommendationSelection?.length === 0}
+                        onChange={() => setRecommendationSelection([])} />
+                      希望なし（前回の希望を解除）
+                    </label>
+                  </fieldset>
+                )}
+                {completionError && <p role="alert" className="text-sm text-red-800">{completionError}</p>}
+                <Button type="submit" disabled={isSaving}>
+                  <CheckCircle className="mr-2 h-4 w-4" />
+                  {isSaving ? '学習記録を保存しています…' : showPersonalReflection ? '振り返りを確定して単元を完了する' : '単元を完了する'}
+                </Button>
+              </form>
+            )}
           </CardContent>
         </Card>
       </div>

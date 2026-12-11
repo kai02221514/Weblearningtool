@@ -1,3 +1,9 @@
+import { useLayoutEffect, useMemo } from 'react'
+import type { RecommendationDisplay } from '../utils/experimentSurvey'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from './ui/alert-dialog'
 import { Button } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Progress } from './ui/progress'
@@ -16,6 +22,7 @@ import {
 } from 'lucide-react'
 import { getMvpLearningNodes } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
+import { getUnmetPrerequisites, isSubmissionNode, SUBMISSION_NODE_IDS } from '../features/route/submissionScope'
 import {
   formatRouteWarning,
   getPresentedRecommendations,
@@ -24,8 +31,13 @@ import {
 
 interface DashboardProps {
   onStartLearning: (module: string) => void
+  onRecommendationStart?: (nodeId: string) => void
+  onRecommendationDisplay?: (display: RecommendationDisplay) => void
+  onFinishLearning?: () => void
+  surveyBusy?: boolean
+  surveyError?: string
   onViewCompletion: () => void
-  onViewReflections: () => void
+  onViewReflections?: () => void
   onTakeSurvey: () => void
   onReturnToLogin: () => void
   userData: { displayName?: string } | null
@@ -41,18 +53,28 @@ interface DashboardProps {
   }
   routeResult: RouteGenerationResult
   notice: 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
+  submissionMode?: boolean
+  persistentProgress?: boolean
 }
 
 const learningNodesArray = getMvpLearningNodes()
 
 export function Dashboard({
   onStartLearning,
+  onRecommendationStart = onStartLearning,
+  onRecommendationDisplay,
+  onFinishLearning,
+  surveyBusy = false,
+  surveyError,
+  onViewReflections,
   onTakeSurvey,
   onReturnToLogin,
   userData,
   progress,
   routeResult,
   notice,
+  submissionMode = false,
+  persistentProgress = false,
 }: DashboardProps) {
   const overallProgress = (progress.completedNodeIds.length / progress.totalNodes) * 100
   const averageQuizScore = progress.quizScores.length > 0 
@@ -81,11 +103,7 @@ export function Dashboard({
     const node = learningNodesArray.find(n => n.id === nodeId)
     if (!node) return { met: true, unmetNodes: [] }
     
-    const prerequisites = node.prerequisites || []
-    const unmetNodes = prerequisites.filter(
-      prereq => !progress.completedNodeIds.includes(prereq)
-        && !progress.assumedNodeIds.includes(prereq)
-    )
+    const unmetNodes = getUnmetPrerequisites(nodeId, progress)
     
     return {
       met: unmetNodes.length === 0,
@@ -95,8 +113,35 @@ export function Dashboard({
     }
   }
 
-  const recommendations = getPresentedRecommendations(routeResult)
-  const recommendedNodeIds = new Set(recommendations.map(item => item.node.id))
+  const { completedNodeIds, assumedNodeIds } = progress
+  const recommendations = useMemo(() => getPresentedRecommendations(routeResult, submissionMode ? isSubmissionNode : undefined)
+    .map(recommendation => ({
+      ...recommendation,
+      missing: getUnmetPrerequisites(recommendation.node.id, { completedNodeIds, assumedNodeIds }),
+    })), [routeResult, submissionMode, completedNodeIds, assumedNodeIds])
+  useLayoutEffect(() => {
+    onRecommendationDisplay?.({
+      route_version: routeResult.specVersion,
+      catalog_version: routeResult.catalogVersion,
+      data_version: routeResult.dataVersion,
+      candidates: recommendations.map(({ node, reasons, missing }, index) => ({
+        node_id: node.id,
+        position: index + 1,
+        startable: missing.length === 0,
+        reasons: missing.length === 0 ? [...new Set(reasons.map(reason => reason.reasonCode))] : [],
+      })),
+    })
+  }, [onRecommendationDisplay, recommendations, routeResult])
+  const visibleNodes = submissionMode ? learningNodesArray.filter(node => isSubmissionNode(node.id)) : learningNodesArray
+  const submissionComplete = submissionMode && SUBMISSION_NODE_IDS.every(id => progress.completedNodeIds.includes(id))
+  const mvpComplete = !submissionMode && visibleNodes.every(node => progress.completedNodeIds.includes(node.id))
+  const completionMessage = submissionComplete ? '提出版のHTML基礎4単元をすべて完了しました。'
+    : mvpComplete ? 'MVPの12単元をすべて完了しました。' : null
+  const routeStatusMessage = routeResult.status === 'error'
+    ? getRouteStatusMessage(routeResult.status)
+    : completionMessage ?? (submissionMode && recommendations.length === 0
+        ? 'この範囲で新しい推薦はありません。習得を仮定した単元は一覧から受講できます。'
+        : getRouteStatusMessage(routeResult.status))
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -116,11 +161,34 @@ export function Dashboard({
               </div>
             </div>
             <div className="dashboard-header-actions flex flex-wrap gap-2">
-              <Button onClick={onTakeSurvey} variant="outline">
+              <Button onClick={onTakeSurvey} disabled={surveyBusy} variant="outline">
                 <Target className="w-4 h-4 mr-2" />
                 診断に回答・再回答
               </Button>
-              <Button onClick={onReturnToLogin} variant="ghost">
+              {!submissionMode && onViewReflections && (
+                <Button onClick={onViewReflections} variant="outline">
+                  <BookOpen className="w-4 h-4 mr-2" />
+                  学習記録
+                </Button>
+              )}
+              {onFinishLearning && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="outline" disabled={surveyBusy}>学習を終了する</Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>今回の学習を終了しますか？</AlertDialogTitle>
+                      <AlertDialogDescription>学習後アンケートに進みます。再ログイン後も同じアンケートから再開できます。</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>学習に戻る</AlertDialogCancel>
+                      <AlertDialogAction onClick={onFinishLearning}>終了してアンケートへ</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+              <Button onClick={onReturnToLogin} disabled={surveyBusy} variant="ghost">
                 <LogOut className="w-4 h-4 mr-2" />
                 ログイン画面へ戻る
               </Button>
@@ -130,6 +198,8 @@ export function Dashboard({
       </div>
 
       <div className="max-w-7xl mx-auto px-4 py-8">
+        {surveyError && <p role="alert" className="mb-4 text-sm text-red-800">{surveyError}</p>}
+        {surveyBusy && <p role="status" className="mb-4 text-sm">学習体験を保存しています…</p>}
         {notice && (
           <div
             className="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900"
@@ -138,7 +208,9 @@ export function Dashboard({
             data-testid="dashboard-notice"
           >
             {notice === 'diagnosis-saved' && '診断を保存し、回答から推薦ルートを作成しました。'}
-            {notice === 'diagnosis-restored' && '保存済み診断を読み込み、その回答から推薦ルートを再生成しました。学習進捗はこのセッションから始まります。'}
+            {notice === 'diagnosis-restored' && (persistentProgress
+              ? '保存済みの診断と完了状況を読み込み、続きの単元を表示しています。'
+              : '保存済み診断を読み込み、その回答から推薦ルートを再生成しました。学習進捗はこのセッションから始まります。')}
             {notice === 'unit-completed' && 'このセッションで単元を完了し、現在の進捗から推薦ルートを更新しました。'}
           </div>
         )}
@@ -160,7 +232,9 @@ export function Dashboard({
                   学習進捗
                 </CardTitle>
                 <CardDescription>
-                  ブラウザを閉じるまでの、このセッション内の進捗です
+                {persistentProgress
+                  ? '完了した単元は保存され、次回ログイン時に復元されます。'
+                  : 'ブラウザを閉じるまでの、このセッション内の進捗です'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -202,9 +276,9 @@ export function Dashboard({
                   <div className="flex flex-wrap items-center gap-2 mb-3">
                     <Lightbulb className="w-5 h-5 text-blue-600" />
                     <h3 className="font-semibold text-blue-900">現在のおすすめルート</h3>
-                    <Badge variant="outline" className="bg-white text-blue-700 border-blue-300">
-                      上位{routeResult.presentedCount}件
-                    </Badge>
+                    {recommendations.length > 0 && <Badge variant="outline" className="bg-white text-blue-700 border-blue-300">
+                      上位{recommendations.length}件
+                    </Badge>}
                   </div>
 
                   <p data-testid="route-status" className={`text-sm mb-3 ${
@@ -213,7 +287,7 @@ export function Dashboard({
                     routeResult.status === 'insufficient-input' ? 'text-amber-800' :
                     'text-muted-foreground'
                   }`}>
-                    {getRouteStatusMessage(routeResult.status)}
+                    {routeStatusMessage}
                   </p>
 
                   {routeResult.warnings.length > 0 && (
@@ -227,9 +301,14 @@ export function Dashboard({
                     </div>
                   )}
 
-                  {recommendations.length > 0 && (
+                    {recommendations.length > 0 && (
                     <div className="space-y-3" data-testid="route-recommendation-list">
-                      {recommendations.map((recommendation, index) => (
+                      {recommendations.map((recommendation, index) => {
+                        const prerequisite = {
+                          met: recommendation.missing.length === 0,
+                          unmetNodes: recommendation.missing.map(id => learningNodesArray.find(node => node.id === id)?.title ?? id),
+                        }
+                        return (
                         <div
                           key={recommendation.node.id}
                           data-testid={`route-recommendation-${recommendation.node.id}`}
@@ -237,69 +316,59 @@ export function Dashboard({
                             index === 0 ? 'border-blue-400 shadow-md' : 'border-gray-200'
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="dashboard-node-layout flex flex-col items-start justify-between gap-3">
                             <div className="flex-1">
                               <div className="flex flex-wrap items-center gap-2 mb-2">
-                                <Badge className="bg-blue-600 text-white">{recommendation.order}番目</Badge>
+                                <Badge className="bg-blue-600 text-white">{submissionMode ? index + 1 : recommendation.order}番目</Badge>
                                 <h4 className="font-medium">{recommendation.node.title}</h4>
                               </div>
                               <div className="space-y-2">
                                 {recommendation.reasons.map(reason => (
                                   <div key={`${reason.reasonCode}:${reason.evidenceKind}:${reason.evidenceRefId}`} className="text-sm">
-                                    <p>{reason.message}</p>
-                                    <details className="mt-1 text-xs text-muted-foreground">
-                                      <summary className="cursor-pointer">推薦根拠の詳細</summary>
-                                      <p className="mt-1">
-                                        {reason.reasonCode} / evidence: {reason.evidenceKind} / {reason.evidenceRefId}
-                                      </p>
-                                    </details>
+                                    {prerequisite.met && <p>{reason.message}</p>}
                                   </div>
                                 ))}
                               </div>
                             </div>
-                            <Button
-                              onClick={() => onStartLearning(recommendation.node.id)}
-                              size={index === 0 ? 'lg' : 'sm'}
-                              variant={index === 0 ? 'default' : 'outline'}
-                            >
-                              {index === 0 && <ArrowRight className="w-4 h-4 mr-1" />}
-                              {index === 0 ? 'この単元を始める' : '開始'}
-                            </Button>
+                            {prerequisite.met ? (
+                              <Button
+                                onClick={() => onRecommendationStart(recommendation.node.id)}
+                                disabled={surveyBusy}
+                                size={index === 0 ? 'lg' : 'sm'}
+                                variant={index === 0 ? 'default' : 'outline'}
+                              >
+                                {index === 0 && <ArrowRight className="w-4 h-4 mr-1" />}
+                                {index === 0 ? 'この単元を始める' : '開始'}
+                              </Button>
+                            ) : (
+                              <p className="text-sm text-muted-foreground" data-testid="route-prerequisite">
+                                先に学ぶ単元: {prerequisite.unmetNodes.join('、')}
+                              </p>
+                            )}
                           </div>
                         </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   )}
                 </div>
 
-                {/* 全学習モジュール一覧 */}
+                <h3 className="mb-3 text-lg font-medium">すべての単元</h3>
                 {(() => {
-                  // ノードをステータスで分類
-                  const availableNodes: Array<{ node: typeof learningNodesArray[number], status: string, prereqCheck: ReturnType<typeof checkPrerequisites> }> = []
-                  const lockedNodes: Array<{ node: typeof learningNodesArray[number], status: string, prereqCheck: ReturnType<typeof checkPrerequisites> }> = []
-                  
-                  learningNodesArray.forEach((node) => {
+                  const displayNodes = visibleNodes.map(node => {
                     const isCompleted = (progress.completedNodeIds || []).includes(node.id)
-                    const isRecommended = recommendedNodeIds.has(node.id)
                     const prereqCheck = checkPrerequisites(node.id)
-                    const status = isCompleted ? 'completed' : 
-                                  isRecommended ? 'current' : 
-                                  !prereqCheck.met ? 'locked' : 'available'
-                    
-                    if (status === 'available') {
-                      availableNodes.push({ node, status, prereqCheck })
-                    } else if (status === 'locked') {
-                      lockedNodes.push({ node, status, prereqCheck })
-                    }
+                    const status = !prereqCheck.met ? 'locked'
+                      : isCompleted ? 'completed'
+                                  : node.id === progress.inProgressNodeId ? 'current' : 'available'
+                    return { node, status, prereqCheck }
                   })
-                  
-                  // 利用可能な全てとロック中の3件を結合
-                  const displayNodes = [...availableNodes, ...lockedNodes.slice(0, 3)]
                   
                   return displayNodes.map(({ node, status, prereqCheck }) => (
                     <div
                       key={node.id}
-                      className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 transition-colors"
+                      data-testid={`learning-node-${node.id}`}
+                      className="dashboard-node-layout flex flex-col items-start justify-between gap-3 p-4 border rounded-lg"
                     >
                       <div className="flex items-center gap-4">
                         <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
@@ -314,6 +383,9 @@ export function Dashboard({
                         <div>
                           <h3 className="font-medium">{node.title}</h3>
                           <p className="text-sm text-muted-foreground">{node.summary}</p>
+                          {!prereqCheck.met && (
+                            <p className="text-xs text-muted-foreground">前提単元: {prereqCheck.unmetNodes.join('、')}</p>
+                          )}
                           <div className="flex items-center gap-2 mt-1">
                             <Badge variant="outline" className={getStatusColor(status)}>
                               {status === 'completed' ? '完了' : 
@@ -326,15 +398,15 @@ export function Dashboard({
                           </div>
                         </div>
                       </div>
-                      <Button
+                      {status !== 'locked' && <Button
                         onClick={() => onStartLearning(node.id)}
-                        disabled={status === 'locked'}
+                        disabled={surveyBusy}
                         variant={status === 'current' ? 'default' : 'outline'}
                       >
                         {status === 'completed' ? '復習する' :
                          status === 'current' ? '続ける' : 
-                         status === 'locked' ? 'ロック中' : '開始'}
-                      </Button>
+                         '開始'}
+                      </Button>}
                     </div>
                   ))
                 })()}

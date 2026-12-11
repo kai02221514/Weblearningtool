@@ -1,0 +1,92 @@
+import type { RecommendationReason } from '../domain/routeGeneration'
+import type { PracticeErrorId } from '../features/learning/learningRecords'
+import { requestExperimentProgress } from './experimentProgress'
+
+export type SurveyAnswer = number | 'unseen' | 'unanswered'
+export type SurveyAnswers = Record<string, SurveyAnswer>
+export interface ExperimentSurvey {
+  id: string
+  version: string
+  questions: { id: string; text: string; available: boolean }[]
+  scale: { value: number; label: string }[]
+  answers: Record<string, SurveyAnswer | 'not_applicable'> | null
+}
+
+export interface RecommendationDisplay {
+  route_version: string
+  catalog_version: string
+  data_version: string
+  candidates: {
+    node_id: string
+    position: number
+    startable: boolean
+    reasons: RecommendationReason['reasonCode'][]
+  }[]
+}
+
+export interface PracticeErrorDisplay {
+  id: string
+  error_code: PracticeErrorId
+  origin: 'seeded' | 'natural' | 'unknown'
+  explanation_shown: boolean
+  review_shown: boolean
+}
+
+type SurveyEvent =
+  | { kind: 'display'; id: string; data: RecommendationDisplay }
+  | { kind: 'start'; id: string; data: { node_id: string; entry: 'list' | 'recommendation' | 'support'; display_id?: string } }
+  | { kind: 'complete'; id: string; data: Record<string, never> }
+  | { kind: 'error'; id: string; data: Omit<PracticeErrorDisplay, 'id'> & { visit_id: string } }
+
+export async function logSurveyEvent(token: string, event: SurveyEvent): Promise<void> {
+  await requestExperimentProgress(token, 'log_experiment_survey_event', '学習体験を保存できませんでした。再試行してください。', {
+    p_kind: event.kind,
+    p_id: event.id,
+    p_data: event.data,
+  })
+}
+
+// Flush in UI order. Keep the original event and ID if its response is lost.
+export class SurveyEventQueue {
+  private events: SurveyEvent[] = []
+  private pending: Promise<void> | undefined
+
+  constructor(private readonly token: string) {}
+
+  enqueue(event: SurveyEvent): Promise<void> {
+    this.events.push(event)
+    return this.flush()
+  }
+
+  flush(): Promise<void> {
+    this.pending ??= this.drain()
+      .finally(() => { this.pending = undefined })
+      .then(() => this.events.length > 0 ? this.flush() : undefined)
+    return this.pending
+  }
+
+  private async drain(): Promise<void> {
+    while (this.events.length > 0) {
+      await logSurveyEvent(this.token, this.events[0])
+      this.events.shift()
+    }
+  }
+}
+
+export async function loadExperimentSurvey(token: string): Promise<ExperimentSurvey | null> {
+  const response = await requestExperimentProgress(token, 'get_experiment_survey', '保存済みのアンケートを読み込めませんでした。')
+  return response.json()
+}
+
+export async function finishExperimentLearning(token: string): Promise<ExperimentSurvey> {
+  const response = await requestExperimentProgress(token, 'finish_experiment_learning', '学習終了を保存できませんでした。再試行してください。')
+  return response.json()
+}
+
+export async function submitExperimentSurvey(token: string, surveyId: string, answers: SurveyAnswers): Promise<ExperimentSurvey> {
+  const response = await requestExperimentProgress(token, 'submit_experiment_survey', '回答を保存できませんでした。再試行してください。', {
+    p_id: surveyId,
+    p_answers: answers,
+  })
+  return response.json()
+}

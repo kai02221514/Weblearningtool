@@ -13,9 +13,10 @@ import {
 
 interface AuthProps {
   onSigninSuccess: (email: string, displayName: string, accessToken: string, userId: string) => Promise<void>
+  allowSignup?: boolean
 }
 
-export function Auth({ onSigninSuccess }: AuthProps) {
+export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
   const [isSignup, setIsSignup] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -174,7 +175,7 @@ export function Auth({ onSigninSuccess }: AuthProps) {
               </Button>
             </form>
 
-            <div className="mt-6 text-center">
+            {allowSignup && <div className="mt-6 text-center">
               <button
                 type="button"
                 onClick={() => {
@@ -188,7 +189,7 @@ export function Auth({ onSigninSuccess }: AuthProps) {
                   ? 'ログイン画面へ切り替える'
                   : '新規アカウントを作成する'}
               </button>
-            </div>
+            </div>}
           </CardContent>
         </Card>
       </div>

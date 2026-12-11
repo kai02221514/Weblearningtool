@@ -1,11 +1,7 @@
-import type { MvpNodeId } from '../../domain/mvpScope'
+import { MVP_NODE_IDS, type MvpNodeId } from '../../domain/mvpScope'
 import type { SrkClassification } from '../../data/errorMappings'
 
-export const PILOT_PRACTICE_NODE_IDS = [
-  'html-010',
-  'html-021',
-  'css-011',
-] as const satisfies readonly MvpNodeId[]
+export const PILOT_PRACTICE_NODE_IDS = MVP_NODE_IDS
 
 export type PilotPracticeNodeId = (typeof PILOT_PRACTICE_NODE_IDS)[number]
 export type PracticeCheckMode = 'limited-automatic' | 'display-only'

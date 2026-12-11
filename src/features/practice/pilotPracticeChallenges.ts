@@ -1,3 +1,5 @@
+import { isMvpNodeId, MVP_NODE_IDS } from '../../domain/mvpScope'
+import { mvpLessonDrafts } from '../material/mvpLessonDrafts'
 import type { PracticeChallengeDefinition, PilotPracticeNodeId } from './types'
 
 const html010InitialCode = `<!DOCTYPE html>
@@ -7,6 +9,14 @@ const html010InitialCode = `<!DOCTYPE html>
   </head>
   <body>
     <!-- p要素で自己紹介を書いてください -->
+  </body>
+</html>`
+
+const foundationPage = (body: string) => `<!DOCTYPE html>
+<html>
+  <head><title>HTML基礎</title></head>
+  <body>
+    ${body}
   </body>
 </html>`
 
@@ -36,7 +46,36 @@ const css011InitialCode = `<!DOCTYPE html>
   </body>
 </html>`
 
-export const pilotPracticeChallenges = {
+const existingChallenges = {
+  'html-000': {
+    practiceId: 'practice-profile-card',
+    nodeId: 'html-000',
+    title: 'ページの見出しを書こう',
+    description: 'ひな形のh1要素に見出しの文章を書き、どこに表示されるかを確かめます。',
+    learningObjective: 'HTMLでページの見出しと段落を表し、プレビューと対応付けられる。',
+    initialCode: foundationPage('<h1></h1>\n    <p>自己紹介を書きます。</p>'),
+    requirements: ['h1の中に空でない見出しを書く', 'プレビューで見出しと段落を確かめる'],
+    completionConditions: [
+      { id: 'heading-text', label: '本文のh1要素に見出しの文章がある', mode: 'limited-automatic' },
+      { id: 'heading-preview', label: 'プレビューで見出しと段落を確認できた', mode: 'display-only' },
+    ],
+    acceptedSolutionConditions: ['空白だけを除き、見出しの文章は自由'],
+    expectedErrors: [
+      {
+        label: '見出しの文章が空欄',
+        mappingStatus: 'unsupported',
+        srk: 'skill',
+        reviewNodeIds: ['html-000'],
+        detection: 'limited-automatic',
+        note: '課題内の条件として表示する。',
+      },
+    ],
+    hints: ['<h1>と</h1>の間だけを書き換えます。', '色や文字サイズを指定する必要はありません。'],
+    sourceReferences: {
+      materialSections: ['構造・見た目・動き', '書いた構造をプレビューで確かめる'],
+      quizQuestionIds: ['html-000-q1', 'html-000-q2', 'html-000-q3'],
+    },
+  },
   'html-010': {
     practiceId: 'practice-profile-card',
     nodeId: 'html-010',
@@ -89,6 +128,36 @@ export const pilotPracticeChallenges = {
     sourceReferences: {
       materialSections: ['§3.1', '§3.2', '§3.3', '§3.4', '§3.5'],
       quizQuestionIds: ['html-010-q1', 'html-010-q2', 'html-010-q3'],
+    },
+  },
+  'html-020': {
+    practiceId: 'practice-profile-card',
+    nodeId: 'html-020',
+    title: '段落を閉じて話題を区切ろう',
+    description: '最初の段落を閉じ、2つの段落の間に話題を区切るhr要素を置きます。',
+    learningObjective: '対になる開始・終了タグと、終了タグを持たないvoid要素を区別して使える。',
+    initialCode: foundationPage('<p>お知らせ\n    <!-- 最初の段落を閉じて区切りを追加 -->\n    <p>次の話題です。</p>'),
+    requirements: ['最初のpを</p>で閉じる', '2つの段落の間に<hr>を書く', '区切りの後に次の段落が表示されることを確認する'],
+    completionConditions: [
+      { id: 'paragraphs-closed', label: '本文に閉じられた空でない段落が2つある', mode: 'limited-automatic' },
+      { id: 'separator-between', label: '2つの段落の間に終了タグのないhr要素がある', mode: 'limited-automatic' },
+      { id: 'separator-preview', label: 'プレビューで2つの段落の間に区切りを確認できた', mode: 'display-only' },
+    ],
+    acceptedSolutionConditions: ['本文直下に2つの空でないp要素があり、その間にhr要素がある', '空白・改行・段落の文章の違いは許容する'],
+    expectedErrors: [
+      {
+        label: '段落を閉じていない、または区切りが段落間にない',
+        mappingStatus: 'unsupported',
+        srk: 'rule',
+        reviewNodeIds: ['html-020'],
+        detection: 'limited-automatic',
+        note: '2つの段落と区切りの構造を課題条件として判定する。',
+      },
+    ],
+    hints: ['段落は</p>で閉じます。', '区切りには<hr>だけを書き、</hr>は書きません。'],
+    sourceReferences: {
+      materialSections: ['開始タグ・内容・終了タグ', '内容と終了タグを持たない要素'],
+      quizQuestionIds: ['html-020-q1', 'html-020-q2', 'html-020-q3'],
     },
   },
   'html-021': {
@@ -162,6 +231,7 @@ export const pilotPracticeChallenges = {
       { id: 'p-rule', label: 'pセレクタの波括弧内に宣言がある', mode: 'limited-automatic' },
       { id: 'blue-color', label: 'color: blue; がある', mode: 'limited-automatic' },
       { id: 'font-size', label: 'font-size: 20px; がある', mode: 'limited-automatic' },
+      { id: 'same-p-rule', label: '色とサイズの両方を同じpルール内で指定する', mode: 'limited-automatic' },
       { id: 'preview-style', label: 'プレビューで段落が青色・20pxで表示される', mode: 'display-only' },
     ],
     acceptedSolutionConditions: [
@@ -199,17 +269,46 @@ export const pilotPracticeChallenges = {
       quizQuestionIds: ['css-011-q1', 'css-011-q2', 'css-011-q3'],
     },
   },
-} as const satisfies Record<PilotPracticeNodeId, PracticeChallengeDefinition>
+} as const satisfies Partial<Record<PilotPracticeNodeId, PracticeChallengeDefinition>>
+
+const expandedChallenges = mvpLessonDrafts.map(({ nodeId, lesson, practice }): PracticeChallengeDefinition => ({
+  practiceId: 'practice-profile-card',
+  nodeId,
+  title: practice.title,
+  description: practice.instruction,
+  learningObjective: lesson.conceptTitle,
+  initialCode: foundationPage(practice.body.replaceAll('\n', '\n    ')),
+  requirements: [practice.instruction],
+  completionConditions: [{ id: 'preview-result', label: practice.instruction, mode: 'display-only' }],
+  acceptedSolutionConditions: [practice.instruction],
+  expectedErrors: [{
+    label: '指定した表示・動作にならない',
+    srk: 'skill',
+    mappingStatus: 'unsupported',
+    detection: 'display-only',
+    note: '課題の手順とプレビューを照合する。',
+    reviewNodeIds: [nodeId],
+  }],
+  hints: [practice.hint],
+  sourceReferences: {
+    materialSections: [lesson.conceptTitle, lesson.applicationTitle],
+    quizQuestionIds: [1, 2, 3].map(index => `${nodeId}-q${index}`),
+  },
+}))
+
+const challengesByNodeId = new Map([
+  ...Object.values(existingChallenges),
+  ...expandedChallenges,
+].map(challenge => [challenge.nodeId, challenge]))
+
+export const pilotPracticeChallenges = Object.fromEntries(MVP_NODE_IDS.map(nodeId => {
+  const challenge = challengesByNodeId.get(nodeId)
+  if (!challenge) throw new Error(`Missing MVP practice challenge: ${nodeId}`)
+  return [nodeId, challenge]
+})) as Record<PilotPracticeNodeId, PracticeChallengeDefinition>
 
 export function getPilotPracticeChallenge(
   nodeId: string,
 ): PracticeChallengeDefinition | undefined {
-  switch (nodeId) {
-    case 'html-010':
-    case 'html-021':
-    case 'css-011':
-      return pilotPracticeChallenges[nodeId]
-    default:
-      return undefined
-  }
+  return isMvpNodeId(nodeId) ? pilotPracticeChallenges[nodeId] : undefined
 }

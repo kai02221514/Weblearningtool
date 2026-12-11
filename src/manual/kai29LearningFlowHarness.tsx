@@ -74,9 +74,12 @@ globalThis.fetch = async (input, init) => {
 }
 
 function Harness() {
+  const params = new URLSearchParams(window.location.search)
+
   return (
     <>
-      <aside className="kai29-harness-controls fixed bottom-3 right-3 z-50 flex flex-wrap gap-2 rounded-lg border bg-white/95 p-2 text-xs shadow-lg">
+      {params.get('debug') === '1' && (
+        <aside className="kai29-harness-controls fixed bottom-3 right-3 z-50 flex flex-wrap gap-2 rounded-lg border bg-white/95 p-2 text-xs shadow-lg">
         <span className="self-center font-medium">KAI-29 合成データ確認</span>
         <button
           type="button"
@@ -92,8 +95,9 @@ function Harness() {
         >
           保存済み診断を消去
         </button>
-      </aside>
-      <App />
+        </aside>
+      )}
+      <App submissionMode={params.get('submission') === '1'} />
     </>
   )
 }

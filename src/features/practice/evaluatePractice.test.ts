@@ -4,6 +4,25 @@ import { evaluatePracticeCode } from './evaluatePractice'
 import { pilotPracticeChallenges } from './pilotPracticeChallenges'
 
 describe('evaluatePracticeCode', () => {
+  it('requires actual heading text in the html-000 practice', () => {
+    const template = pilotPracticeChallenges['html-000'].initialCode
+    expect(evaluatePracticeCode('html-000', template).automaticChecksPassed).toBe(false)
+    expect(evaluatePracticeCode('html-000', template.replace('<h1></h1>', '<h1>自己紹介</h1>')).automaticChecksPassed).toBe(true)
+  })
+
+  it('accepts hr between two closed paragraphs and rejects an hr closing tag', () => {
+    const valid = '<html><body><p>最初</p><hr><p>次</p></body></html>'
+    const invalid = [
+      valid.replace('<hr>', '<hr></hr>'),
+      valid.replace('</p><hr>', '<hr>'),
+      valid.replace('<p>最初</p><hr>', '<hr><p>最初</p>'),
+    ]
+    expect(evaluatePracticeCode('html-020', valid).automaticChecksPassed).toBe(true)
+    for (const attempt of invalid) {
+      expect(evaluatePracticeCode('html-020', attempt).automaticChecksPassed).toBe(false)
+    }
+  })
+
   it('accepts an html-010 solution within the reviewed material range', () => {
     const result = evaluatePracticeCode('html-010', `<!DOCTYPE html>
 <html>
@@ -80,12 +99,25 @@ describe('evaluatePracticeCode', () => {
     expect(result.automaticChecksPassed).toBe(false)
   })
 
+  it.each([
+    ['color: blue; font-size: 19px;', true, false],
+    ['color: red; font-size: 20px;', false, true],
+  ])('reports individual CSS declarations for %s', (declarations, color, size) => {
+    const result = evaluatePracticeCode('css-011', `<style>p { ${declarations} }</style>`)
+    const conditions = Object.fromEntries(result.conditionResults.map(({ id, passed }) => [id, passed]))
+
+    expect(conditions).toMatchObject({ 'blue-color': color, 'font-size': size, 'same-p-rule': false })
+    expect(result.automaticChecksPassed).toBe(false)
+  })
+
   it('requires both css-011 declarations in the same p rule', () => {
     const result = evaluatePracticeCode(
       'css-011',
       '<style>p { color: blue; } p { font-size: 20px; }</style>',
     )
 
+    const conditions = Object.fromEntries(result.conditionResults.map(({ id, passed }) => [id, passed]))
+    expect(conditions).toMatchObject({ 'blue-color': true, 'font-size': true, 'same-p-rule': false })
     expect(result.automaticChecksPassed).toBe(false)
   })
 

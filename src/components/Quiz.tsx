@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback, type KeyboardEvent } from 'react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Progress } from './ui/progress'
@@ -17,7 +17,6 @@ import {
   QuizGradingInputError,
   type QuizQuestionGradingResult,
 } from '../features/quiz/grading'
-import { PILOT_QUIZ_NODE_IDS } from '../features/quiz/quizCatalog'
 import {
   createEmptyQuizAnswerState,
   buildQuizSubmission,
@@ -40,6 +39,7 @@ interface QuizProps {
   onReturnToLearning: () => void
   onAttemptFinalized: (attempt: QuizAttemptResult) => void
   attemptHistory: readonly QuizAttemptResult[]
+  includeReflection?: boolean
 }
 
 export function Quiz({
@@ -50,6 +50,7 @@ export function Quiz({
   onReturnToLearning,
   onAttemptFinalized,
   attemptHistory,
+  includeReflection,
 }: QuizProps) {
   const quiz = resolvePilotQuizByNodeId(nodeId)
   const [currentQuestion, setCurrentQuestion] = useState(0)
@@ -143,82 +144,68 @@ export function Quiz({
     }
   }, [currentQuestion])
 
-  useEffect(() => {
-    if (quiz === null || currentAttempt !== null) return
+  const handleQuestionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!quiz || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
 
     const question = quiz.questions[currentQuestion]
+    const target = event.target
+    const isCodeAnswer = target instanceof HTMLInputElement && target.id === 'quiz-code-answer'
+    const radioHasFocus = target instanceof Element && target.closest('[role="radio"]') !== null
+    const controls = 'button, a[href], input, textarea, select, [role="button"], [contenteditable]'
+    if (!isCodeAnswer && !radioHasFocus && target instanceof Element && target.closest(controls)) return
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement
-      const isTextInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
-
-      if (question.type === 'single-choice' && !isTextInput) {
-        const num = parseInt(event.key)
-        if (num >= 1 && num <= question.choices.length) {
-          handleAnswer(question.choices[num - 1].id)
-          event.preventDefault()
-          return
-        }
-
-        const currentAnswer = getQuizQuestionAnswer(answers, question)
-        const currentChoiceId = currentAnswer?.type === 'single-choice'
-          ? currentAnswer.choiceId
-          : null
-        const currentChoiceIndex = currentChoiceId === null
-          ? -1
-          : question.choices.findIndex(choice => choice.id === currentChoiceId)
-
-        if (event.key === 'ArrowUp') {
-          const previousIndex = currentChoiceIndex > 0
-            ? currentChoiceIndex - 1
-            : question.choices.length - 1
-          handleAnswer(question.choices[previousIndex].id)
-          event.preventDefault()
-          return
-        }
-
-        if (event.key === 'ArrowDown') {
-          const nextIndex = currentChoiceIndex >= 0 && currentChoiceIndex < question.choices.length - 1
-            ? currentChoiceIndex + 1
-            : 0
-          handleAnswer(question.choices[nextIndex].id)
-          event.preventDefault()
-          return
-        }
-      }
-
-      if (event.key === 'Enter' && (question.type !== 'code-completion' || isTextInput)) {
-        if (isQuizQuestionAnswered(answers, question)) {
-          nextQuestion()
-          event.preventDefault()
-        }
-        return
-      }
-
-      if (!isTextInput && event.key === 'ArrowLeft') {
-        prevQuestion()
+    if (question.type === 'single-choice') {
+      const choice = question.choices[Number(event.key) - 1]
+      if (/^[1-9]$/.test(event.key) && choice) {
+        handleAnswer(choice.id)
         event.preventDefault()
         return
       }
 
-      if (!isTextInput && event.key === 'ArrowRight') {
-        if (isQuizQuestionAnswered(answers, question) && currentQuestion < quiz.questions.length - 1) {
-          nextQuestion()
-          event.preventDefault()
-        }
+      // The radio group handles selection and focus when a radio has focus.
+      if (radioHasFocus && event.key !== 'Enter') return
+
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        const currentAnswer = getQuizQuestionAnswer(answers, question)
+        const currentIndex = currentAnswer?.type === 'single-choice'
+          ? question.choices.findIndex(choice => choice.id === currentAnswer.choiceId)
+          : -1
+        const lastIndex = question.choices.length - 1
+        const nextIndex = event.key === 'ArrowUp'
+          ? (currentIndex > 0 ? currentIndex - 1 : lastIndex)
+          : (currentIndex < lastIndex ? currentIndex + 1 : 0)
+        handleAnswer(question.choices[nextIndex].id)
+        event.preventDefault()
+        return
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [answers, currentAttempt, currentQuestion, handleAnswer, nextQuestion, prevQuestion, quiz])
+    if (event.key === 'Enter' && (question.type === 'single-choice' || isCodeAnswer)) {
+      if (isQuizQuestionAnswered(answers, question)) {
+        nextQuestion()
+        event.preventDefault()
+      }
+      return
+    }
+
+    if (isCodeAnswer) return
+    if (event.key === 'ArrowLeft') {
+      prevQuestion()
+      event.preventDefault()
+    } else if (event.key === 'ArrowRight' && currentQuestion < quiz.questions.length - 1 &&
+      isQuizQuestionAnswered(answers, question)) {
+      nextQuestion()
+      event.preventDefault()
+    }
+  }
 
   if (quiz === null) {
     return (
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="max-w-4xl mx-auto px-4">
           <div className="mb-6">
-            <LearningFlowProgress currentStep="quiz" />
+            <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
           </div>
           <Card className="shadow-lg border-amber-200">
             <CardHeader className="text-center">
@@ -229,8 +216,7 @@ export function Quiz({
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="text-center text-muted-foreground">
-                <p>対象ノード: {nodeId}</p>
-                <p>現在接続済みの確認テスト: {PILOT_QUIZ_NODE_IDS.join(', ')}</p>
+                学習一覧へ戻るか、教材を開き直してください。
               </div>
               <div className="flex gap-4 justify-center">
                 <Button variant="outline" onClick={onDashboard}>
@@ -249,6 +235,23 @@ export function Quiz({
     )
   }
 
+  if (currentAttempt === null && attemptState?.latestAttempt?.passed) {
+    const passedAttempt = attemptState.latestAttempt
+    const percentage = Math.round((passedAttempt.score / passedAttempt.maxScore) * 100)
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 p-6">
+        <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
+        <Card>
+          <CardHeader><CardTitle>この確認テストは合格済みです</CardTitle></CardHeader>
+          <CardContent className="flex flex-wrap gap-3">
+            <Button onClick={() => onComplete(percentage)}>合格済み：実践課題へ進む</Button>
+            <Button variant="outline" onClick={onDashboard}>ダッシュボード</Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   if (currentAttempt !== null) {
     const percentage = Math.round((currentAttempt.score / currentAttempt.maxScore) * 100)
 
@@ -256,7 +259,7 @@ export function Quiz({
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="max-w-4xl mx-auto px-4">
           <div className="mb-6">
-            <LearningFlowProgress currentStep="quiz" />
+            <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
           </div>
           <Card className="shadow-lg">
             <CardHeader className="text-center">
@@ -285,7 +288,7 @@ export function Quiz({
                     : `再挑戦が必要（${currentAttempt.passScore}/${currentAttempt.maxScore}未満）`}
                 </Badge>
                 <p className="text-sm text-muted-foreground mt-3">
-                  {currentAttempt.quizId} / {currentAttempt.questionSetVersion} / 試行{currentAttempt.attemptNumber}
+                  {currentAttempt.attemptNumber}回目の受験
                 </p>
               </div>
 
@@ -364,14 +367,14 @@ export function Quiz({
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-4xl mx-auto px-4">
         <div className="mb-6">
-          <LearningFlowProgress currentStep="quiz" />
+          <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
         </div>
         <div className="mb-6">
           <div className="quiz-header-layout flex mb-2">
             <div className="quiz-header-copy">
               <h1>確認テスト: {nodeName}</h1>
               <p className="text-sm text-muted-foreground">
-                {quiz.quizId} / {quiz.questionSetVersion}
+                {quiz.maxScore}問中{quiz.passScore}問以上の正解で合格です。
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={onDashboard}>
@@ -381,21 +384,28 @@ export function Quiz({
           </div>
           <div className="flex justify-between text-sm text-muted-foreground mb-2">
             <span>問題 {currentQuestion + 1} / {quiz.questions.length}</span>
-            <span>試行 {attemptState?.nextAttemptNumber ?? 1} / 進捗: {Math.round(progress)}%</span>
+            <span>{attemptState?.nextAttemptNumber ?? 1}回目の受験</span>
           </div>
           <Progress value={progress} />
         </div>
 
-        <Card className="shadow-lg">
+        <Card
+          className="shadow-lg"
+          role="region"
+          aria-labelledby={question.questionId}
+          tabIndex={0}
+          onKeyDown={handleQuestionKeyDown}
+        >
           <CardHeader>
             <CardTitle>問題 {currentQuestion + 1}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              <div className="text-lg whitespace-pre-wrap">{question.prompt}</div>
+              <div id={question.questionId} className="text-lg whitespace-pre-wrap">{question.prompt}</div>
 
               {question.type === 'single-choice' && (
                 <RadioGroup
+                  aria-labelledby={question.questionId}
                   value={currentAnswer?.type === 'single-choice' ? currentAnswer.choiceId : ''}
                   onValueChange={(value) => handleAnswer(value)}
                 >
@@ -403,13 +413,20 @@ export function Quiz({
                     const optionId = `${question.questionId}-${choice.id}`
 
                     return (
-                      <div
+                      <Label
                         key={choice.id}
+                        htmlFor={optionId}
                         className="flex items-center space-x-2 p-3 rounded border hover:bg-gray-50 cursor-pointer"
-                        onClick={() => document.getElementById(optionId)?.click()}
                       >
-                        <RadioGroupItem value={choice.id} id={optionId} />
-                        <Label htmlFor={optionId} className="flex-1 cursor-pointer">
+                        <RadioGroupItem
+                          value={choice.id}
+                          id={optionId}
+                          onKeyDown={(event) => {
+                            // Radix cancels Enter before it can bubble to the question card.
+                            if (event.key === 'Enter') handleQuestionKeyDown(event)
+                          }}
+                        />
+                        <span className="flex-1">
                           <span className="mr-2 text-muted-foreground">{index + 1}.</span>
                           {choice.presentation === 'code' ? (
                             <pre className="inline-block align-top whitespace-pre-wrap font-mono text-sm">
@@ -418,8 +435,8 @@ export function Quiz({
                           ) : (
                             choice.label
                           )}
-                        </Label>
-                      </div>
+                        </span>
+                      </Label>
                     )
                   })}
                 </RadioGroup>
@@ -427,8 +444,9 @@ export function Quiz({
 
               {question.type === 'code-completion' && (
                 <div className="space-y-2">
-                  <Label>答えを入力してください:</Label>
+                  <Label htmlFor="quiz-code-answer">答えを入力してください</Label>
                   <Input
+                    id="quiz-code-answer"
                     placeholder="回答を入力"
                     value={currentAnswer?.type === 'code-completion' ? currentAnswer.answer : ''}
                     onChange={(event) => handleAnswer(event.target.value)}

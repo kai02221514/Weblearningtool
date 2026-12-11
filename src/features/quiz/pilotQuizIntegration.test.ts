@@ -39,7 +39,7 @@ const D020_BOUNDARY_ANSWERS = {
 } as const
 
 describe('KAI-24 pilot quiz integration', () => {
-  it('resolves only the three pilot node quizzes and does not fall back for unsupported nodes', () => {
+  it('resolves only catalog quizzes and does not fall back for unsupported nodes', () => {
     expect(PILOT_QUIZ_CATALOG.map(quiz => quiz.nodeId)).toEqual([...PILOT_QUIZ_NODE_IDS])
 
     for (const quiz of PILOT_QUIZ_CATALOG) {
@@ -50,8 +50,8 @@ describe('KAI-24 pilot quiz integration', () => {
       expect(quiz.passScore).toBe(2)
     }
 
-    expect(resolvePilotQuizByNodeId('html-000')).toBeNull()
-    expect(resolvePilotQuizByNodeId('html-020')).toBeNull()
+    expect(resolvePilotQuizByNodeId('html-022')?.nodeId).toBe('html-022')
+    expect(resolvePilotQuizByNodeId('css-010')?.nodeId).toBe('css-010')
     expect(resolvePilotQuizByNodeId('unknown-node')).toBeNull()
   })
 
@@ -89,7 +89,8 @@ describe('KAI-24 pilot quiz integration', () => {
       const codeQuestion = quiz.questions.find(question => question.type === 'code-completion')
 
       if (codeQuestion === undefined) {
-        throw new Error(`${quiz.quizId} does not have a code-completion question.`)
+        expect(['html-010', 'html-021', 'css-011']).not.toContain(quiz.nodeId)
+        continue
       }
 
       const boundary = D020_BOUNDARY_ANSWERS[codeQuestion.questionId]

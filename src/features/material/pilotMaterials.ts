@@ -1,3 +1,5 @@
+import { MVP_NODE_IDS } from '../../domain/mvpScope'
+import { mvpLessonDrafts } from './mvpLessonDrafts'
 import type { LearningMaterialDefinition } from './types'
 
 const sharedMetadata = {
@@ -6,6 +8,68 @@ const sharedMetadata = {
     '本書は正本教材ではなく、本実験用教材として最終確定したものでもない。予備試行結果に応じて修正可能である。',
   sourceDocumentPath: 'docs/content/pilot-material-draft.md',
 } as const
+
+const submissionDraftMetadata = {
+  reviewStatus: '提出版草案・研究者内容レビュー待ち',
+  statusNote: 'D-032に沿った合成データでの動作確認用教材です。内容の研究者レビューはこれから行います。',
+  sourceDocumentPath: 'docs/content/pilot-material-draft.md',
+} as const
+
+const submissionReviewedMetadata = {
+  ...submissionDraftMetadata,
+  reviewStatus: '研究者内容レビュー済み',
+  statusNote: '研究者本人が提示された教材内容を確認し、現行内容を提出版に採用しました。',
+} as const
+
+const html000Material = {
+  ...submissionReviewedMetadata,
+  nodeId: 'html-000',
+  title: 'HTMLとは何か',
+  sourceSection: '提出版 html-000: HTMLとは何か',
+  sections: [
+    {
+      sectionId: 'html-000-roles',
+      title: '構造・見た目・動き',
+      blocks: [
+        { kind: 'paragraph', content: 'HTMLは文書の構造と意味を表し、CSSは見た目を整え、JavaScriptは操作に応じた動きなどを加えることができます。' },
+        { kind: 'paragraph', content: '文章をページの見出しにするのはHTML、色や文字サイズの指定はCSS、ボタンを押すと表示内容が切り替わる処理はJavaScriptの例です。' },
+      ],
+    },
+    {
+      sectionId: 'html-000-preview',
+      title: '書いた構造をプレビューで確かめる',
+      blocks: [
+        { kind: 'code', language: 'html', content: '<h1>はじめてのページ</h1>\n<p>自己紹介を書きます。</p>' },
+        { kind: 'paragraph', content: 'h1は見出し、pは段落を表します。見出しの文字を変更し、プレビューのどこが変わったかを確かめてください。' },
+      ],
+    },
+  ],
+} as const satisfies LearningMaterialDefinition
+
+const html020Material = {
+  ...submissionReviewedMetadata,
+  nodeId: 'html-020',
+  title: '要素とタグ',
+  sourceSection: '提出版 html-020: 要素とタグ',
+  sections: [
+    {
+      sectionId: 'html-020-parts',
+      title: '開始タグ・内容・終了タグ',
+      blocks: [
+        { kind: 'code', language: 'html', content: '<p>こんにちは</p>' },
+        { kind: 'paragraph', content: 'このp要素では、<p>が開始タグ、こんにちはが内容、</p>が終了タグです。終了タグにはタグ名の前に斜線が付きます。' },
+      ],
+    },
+    {
+      sectionId: 'html-020-void',
+      title: '内容と終了タグを持たない要素',
+      blocks: [
+        { kind: 'code', language: 'html', content: '<p>お知らせ</p>\n<hr>\n<p>次の話題です。</p>' },
+        { kind: 'paragraph', content: 'hrは話題の区切りを表すvoid要素です。内容を入れず、開始タグの<hr>だけを書きます。終了タグは書きません。' },
+      ],
+    },
+  ],
+} as const satisfies LearningMaterialDefinition
 
 const html010Material = {
   ...sharedMetadata,
@@ -400,15 +464,42 @@ const css011Material = {
   ],
 } as const satisfies LearningMaterialDefinition
 
-export const PILOT_MATERIAL_CATALOG: readonly LearningMaterialDefinition[] = [
+const expandedMaterials = mvpLessonDrafts.map(({ nodeId, title, lesson }): LearningMaterialDefinition => ({
+  ...submissionDraftMetadata,
+  nodeId,
+  title,
+  sourceSection: `MVP ${nodeId}: ${title}`,
+  sections: [
+    {
+      sectionId: `${nodeId}-concept`,
+      title: lesson.conceptTitle,
+      blocks: [
+        { kind: 'paragraph', content: lesson.concept },
+        { kind: 'code', language: lesson.exampleLanguage, content: lesson.example },
+      ],
+    },
+    {
+      sectionId: `${nodeId}-application`,
+      title: lesson.applicationTitle,
+      blocks: [{ kind: 'paragraph', content: lesson.application }],
+    },
+  ],
+}))
+
+const pilotMaterialByNodeId = new Map<string, LearningMaterialDefinition>([
+  html000Material,
   html010Material,
+  html020Material,
   html021Material,
   css011Material,
-]
+  ...expandedMaterials,
+].map(material => [material.nodeId, material]))
 
-const pilotMaterialByNodeId = new Map<string, LearningMaterialDefinition>(
-  PILOT_MATERIAL_CATALOG.map(material => [material.nodeId, material])
-)
+export const PILOT_MATERIAL_CATALOG: readonly LearningMaterialDefinition[] = MVP_NODE_IDS.map(nodeId => {
+  const material = pilotMaterialByNodeId.get(nodeId)
+  if (!material) throw new Error(`Missing MVP learning material: ${nodeId}`)
+  return material
+})
 
 export function getPilotLearningMaterials(): readonly LearningMaterialDefinition[] {
   return PILOT_MATERIAL_CATALOG

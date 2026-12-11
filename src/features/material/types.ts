@@ -1,10 +1,6 @@
-import type { MvpNodeId } from '../../domain/mvpScope'
+import { MVP_NODE_IDS } from '../../domain/mvpScope'
 
-export const PILOT_MATERIAL_NODE_IDS = [
-  'html-010',
-  'html-021',
-  'css-011',
-] as const satisfies readonly MvpNodeId[]
+export const PILOT_MATERIAL_NODE_IDS = MVP_NODE_IDS
 
 export type PilotMaterialNodeId = (typeof PILOT_MATERIAL_NODE_IDS)[number]
 
@@ -38,7 +34,7 @@ export interface LearningMaterialSection {
 export interface LearningMaterialDefinition {
   nodeId: PilotMaterialNodeId
   title: string
-  reviewStatus: '研究者レビュー済み・予備試行前'
+  reviewStatus: '研究者レビュー済み・予備試行前' | '提出版草案・研究者内容レビュー待ち' | '研究者内容レビュー済み'
   statusNote: string
   sourceDocumentPath: 'docs/content/pilot-material-draft.md'
   sourceSection: string

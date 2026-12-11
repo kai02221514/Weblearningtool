@@ -68,13 +68,9 @@ Dashboard上の手作業やad hoc SQLで、Git管理外のschema差分を作ら�
 
 ## ローカル設定
 
-`.env.example` をコピーして `.env.local` を作成する。
+`.env.local` が存在しない初回だけ、`.env.example` をコピーして作成する。既に `.env.local` がある場合はコピーせず、必要な項目だけを確認・更新する。値はコミットしない。
 
-```sh
-cp .env.example .env.local
-```
-
-`.env.local` に以下を設定する。値はコミットしない。
+以下は既存の非本番リモートに接続する場合の設定例。本人用の学習記録をローカル実DBで検証する場合は、[合成専用ローカルDBで通常アプリを起動する](#合成専用ローカルdbで通常アプリを起動する) を参照する。
 
 ```sh
 VITE_SUPABASE_URL=https://znfwkrhquegvlcmugkoe.supabase.co
@@ -83,6 +79,100 @@ VITE_SUPABASE_FUNCTION_NAME=make-server-f3d88633
 ```
 
 `VITE_SUPABASE_PUBLISHABLE_KEY` 以外の秘密情報をブラウザへ露出させない。
+
+### 合成専用ローカルDBで通常アプリを起動する
+
+別PCで再現する場合は、新規クローンで対象コミットを確認してください。ホストに Git、Node.js 24.x（npm同梱）、Supabase CLI 2.65.5、ローカルのDocker Engine、ブラウザが必要です。DBと付随サービスはDocker、Viteはホストで動きます。コマンド例はBash系のシェル向けです。
+
+1. クローンのルートで `git rev-parse HEAD`、`node --version`、`supabase --version`、`docker context ls`、`docker version` を確認し、`npm ci` を実行します。Dockerはローカルのコンテキストを選び、Serverの版まで取得できることを確認します。既存の `.env.local`、旧PCのDB、設定・キーのコピーは不要です。
+2. `SUPABASE_WORKDIR` と `SUPABASE_ENV` が未設定のシェルで、このクローンの `supabase/config.toml` の先頭（最初のセクションの前）に、下記のローカル設定を追加します。既存の `[functions.make-server-f3d88633]` と `verify_jwt = false` は維持します。`weblearningtool-a1-local` とポートは例です。`docker ps -a --filter name=weblearningtool-a1-local`、`docker volume ls --filter name=weblearningtool-a1-local` と `docker ps` のポート欄を照合し、同名のコンテナ・ボリュームがなく、各ポートが空いている組み合わせを選びます。ポートを変更した場合は後述のURLもそろえます。この設定変更はクローン内の合成確認に用いるものです。
+
+   ```toml
+   project_id = "weblearningtool-a1-local"
+
+   [api]
+   port = 55321
+
+   [db]
+   port = 55322
+   shadow_port = 55320
+
+   [db.seed]
+   enabled = false
+
+   [studio]
+   port = 55323
+
+   [inbucket]
+   port = 55324
+
+   [analytics]
+   port = 55327
+
+   [edge_runtime]
+   inspector_port = 18083
+   ```
+
+   DockerはViteとは別にポートを公開します。起動前に、LANから隔離した端末か、ホストのファイアウォールで公開ポートへの外部接続を遮断した端末であることを確認します。[Supabase CLIの設定](https://supabase.com/docs/guides/local-development/cli/config)
+3. 同じクローンで `supabase start > /dev/null` を実行します。新規のスタック起動時に追跡済みのマイグレーションが適用されます。コマンドが正常終了し、下記のヘルス応答が `{"status":"ok"}` であることを確認します。APIの状態を取得できるまでは登録・学習の確認に進みません。この手順でクラウドへのログインやリンク、既存DBのリセットを行う必要はありません。
+
+   ```sh
+   curl --fail --silent --show-error http://127.0.0.1:55321/functions/v1/make-server-f3d88633/health
+   ```
+
+4. `git check-ignore .env.local` でファイルが追跡対象外であることを確認します。`supabase status -o json` の出力から、隔離したスタックの `API_URL` と `PUBLISHABLE_KEY` だけを使います。下の例は設定したAPIポートとの一致を確認してから、`.env.local` を新規作成します。既にファイルが存在する場合はエラーになるので、対象クローンと接続先を確認してから手動で直してください。
+
+   ```sh
+   supabase status -o json | node --input-type=module -e '
+   import { readFileSync, writeFileSync } from "node:fs";
+   const { API_URL, PUBLISHABLE_KEY } = JSON.parse(readFileSync(0, "utf8"));
+   if (API_URL !== "http://127.0.0.1:55321" || !PUBLISHABLE_KEY) {
+     throw new Error("合成専用APIのURLと公開用キーを確認してください");
+   }
+   writeFileSync(".env.local", [
+     `VITE_SUPABASE_URL=${API_URL}`,
+     `VITE_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY}`,
+     "VITE_SUPABASE_FUNCTION_NAME=make-server-f3d88633",
+     "VITE_ENABLE_LOCAL_LEARNING_PROGRESS=1",
+     "",
+   ].join("\n"), { flag: "wx" });'
+   ```
+
+5. **合成アカウントの登録前**に、`.env.local` の `VITE_SUPABASE_URL` が手順2で設定した専用スタックのループバックURL（例 `http://127.0.0.1:55321`）と一致し、手順3のヘルス確認が同じホストとポートで成功していることを確認します。APIポートを変更した場合は、変更後の設定と照合します。`VITE_SUPABASE_*` と `VITE_ENABLE_LOCAL_LEARNING_PROGRESS` が未設定のシェルで `npm run dev -- --host 127.0.0.1 --no-open` を実行します。
+
+   表示URLの `/` を同じPCのブラウザで開き、開発者ツールの Network 欄を表示します。下の合成確認表に沿って、最初の合成アカウントを「アカウントを作成する」で登録した直後に、認証用の `POST …/signup` の Request URL を確認します。ホストとポートが確認済みのローカルURLに一致したらログインし、初回診断の「診断を保存して推薦を見る」を押した直後に、Functions の `PUT …/diagnosis` の Request URL も同様に確認します。どちらかが一致しなければ後続の操作を止め、接続設定を確認します。
+
+#### 通常アプリの合成確認
+
+| 操作 | 期待値 |
+| --- | --- |
+| 新規の合成アカウントAで登録・ログイン。診断を `no / none / unknown` で保存 | DG-RULE-1。初回の推薦順は `html-000` → `html-010` → `html-020`。開始単元は `html-000` |
+| 新規の合成アカウントBで登録・ログイン。診断を `yes / confident / structure_style` で保存 | DG-RULE-3。初回の推薦順は `html-010` → `html-020` → `html-021`。`html-000` は診断に基づく習得仮定であり、完了一覧や完了数に加わらない |
+| 各アカウントで開始単元から教材、確認テスト、実践、振り返りを進め、`html-020`「要素とタグ」まで完了。復元を照合できるよう、振り返りには架空の文を入力して保存する。その後ログアウトして同じアカウントで再ログイン | 保存された診断を再入力せずに学習一覧へ進める。実際に完了した単元と「学習記録」の本人用振り返りが復元される。入れ子 `html-021` とCSS基礎 `css-000` の前提が満たされる |
+| Viteを止め、当該クローンで `supabase stop --project-id weblearningtool-a1-local` を実行。名前を変えた場合はそのIDを指定してから、同じ設定で再起動・再ログイン | 専用Dockerボリュームに保存した診断・完了状況が再起動後も一致する |
+| [READMEの提出版デモ](../../README.md#提出版デモd-032)を別のVite実行で開く | 合成ログインとHTML基礎4単元の入口が開き、入れ子課題から復習理由を確認できる |
+
+対象コミット・OS・Node・Docker Server・CLI・ブラウザの版、ケースごとの実測と未実施を記録してください。既存の [検証コマンド](testing.md#実行コマンド) と、合成専用スタックでの `npm run test:diagnosis-api`、`npm run test:profile-api` を併用できます。本人用の進捗保存はVite開発モードかつローカル接続時に有効です。公開用ビルドにおける参加者の進捗復元は別途検証が必要です。
+
+通常アプリのローカル開発設定では、単元完了と、入力がある場合の振り返りを一つのトランザクションで保存する。振り返りは本人の単元ごとの最新一件で、目標達成度、つまずきと原因、次の行動計画を保持する。実践課題では「条件を確認」を押した時点の対応済みSRK分類IDだけを単元ごとに上書きする。再ログイン後は学習一覧の「学習記録」で両方を確認できる。
+
+本人の認証IDで行を分離し、DB制約でMVP単元・対応エラーID・文字数を制限する。コード、キー入力、クイズ回答、確認の全履歴は保存しない。アカウント削除時に紐づく行も削除される。推薦の再計算は既存の完了単元と診断を使い、振り返りの自由記述や保存済みのSRKチェックを追加の入力に使わない。合成デモと公開ビルドではこのDB保存を有効にしない。
+
+#### 後続評価B4の公開相当ビルドを合成データで確認する
+
+後続評価用の保存経路は `VITE_ENABLE_EXPERIMENT_PROGRESS=1` のビルドで使用する。合成確認では専用ローカルDBにマイグレーションを適用し、接続先と公開用キーを設定した上で `VITE_ENABLE_EXPERIMENT_PROGRESS=1 npm run build` を実行し、出力した `build/` だけをループバックに静的配信する。通常のビルドは設定値 `0` を使う。
+
+合成利用者の認証アカウントを作成し、検証用のデータベース管理者が `experiment_private.participants` に認証IDを登録する。同意済みケースでは合成用の同意版と同意時刻を設定し、未同意ケースでは両方を空にする。撤回済みケースでは同じ参加者行に撤回時刻を設定する。アプリからの参加登録や同意状態の更新経路は設けていない。実在参加者の登録と同意は、承認された実施手順に従う。
+
+対象ビルドの `/` からログインして診断と単元完了を保存し、新しいブラウザーセッションで照合する。診断3項目と完了単元IDが復元され、同じ単元の完了を再送しても件数が増えないことを確認する。未同意・撤回済みの読み書き、別人の参照や変更を拒否することも確認する。アンケート・研究ログ・振り返りの自由記述はB4のこの保存経路に含めない。
+
+#### 学習後アンケートを合成データで確認する
+
+B4に加えて `VITE_ENABLE_EXPERIMENT_SURVEY=1` を指定して静的成果物をビルドする。未設定時はB4の進捗保存だけを使う。B5では、学習一覧の推薦カードに出した最大3件と表示した理由コード、単元の開始入口と完了、既存の限定エラー2種の出来事と説明・復習案内の表示を記録する。コード・設問の自由入力・クイズ回答の送信は設けない。
+
+「学習を終了する」を確定した時点で、同じ参加者の表示・履修・エラーから票を1件作る。学習中のログアウトは中断として扱う。再ログイン時は、終了後なら同じ票と保存済み回答を復元する。最初に保存した一括回答を保持し、再送で票や回答を追加しない。保存に失敗したときは同じ画面で再試行できる。サーバーへ届く前にブラウザーを閉じた場合、未送信の操作や回答は復元されない。
+
+設問文・順番・適用条件・数値選択肢の定義は `experiment_private.survey_versions` にある。定義を差し替えるときは新しいマイグレーションで旧版を非アクティブにし、別の `version` の定義を有効化する。既発行票が参照する版の定義は編集しない。設問には一意の `id`、`text`、適用条件の `target` を指定する。実装済みの条件は `recommendation`、`reason`、`completed_recommendation`、`explanation`、`review`。新しい種類の体験を尋ねる場合は、その記録と対象判定も追加する。
 
 ## Supabase CLI
 

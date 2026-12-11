@@ -19,12 +19,35 @@
 
 ## Running the Code
 
+別PCの新規クローンから、Docker上の合成専用DBで通常アプリ `/` を起動する場合は、[合成専用ローカルDBで通常アプリを起動する](docs/operations/supabase-setup.md#合成専用ローカルdbで通常アプリを起動する)を参照してください。
+
+CIと同じ Node.js 24.x を使います。`node --version` で確認してから、依存関係とローカル設定ファイルを準備します。
+
 ```bash
-npm i
-npm run dev
+npm ci
 ```
 
+`.env.local` がない初回だけ、`.env.example` をコピーして作成します。既存の `.env.local` はコピーで上書きしません。
+
+[Supabaseのローカル設定](docs/operations/supabase-setup.md#ローカル設定)に従い、`.env.local` に接続先URLと公開用キーを設定してから `npm run dev` を実行します。表示されたURLの `/` が通常アプリの入口です。合成データを使う場合は、下記の提出版デモを参照してください。
+
 ## Verification
+
+### 提出版デモ（D-032）
+
+CIと同じ Node.js 24.x を使用する（`node --version` で確認）。依存関係を `npm ci` で準備し、デモ専用のダミー値で開発サーバーを起動する。
+
+```sh
+VITE_SUPABASE_URL=https://synthetic.invalid VITE_SUPABASE_PUBLISHABLE_KEY=synthetic-only npm run dev -- --host 127.0.0.1 --no-open
+```
+
+表示されたローカルURLの `/manual/kai-29/?submission=1` を開き、例示用アドレス `synthetic@example.invalid` と任意の入力用パスワードでログインする。この入口は合成応答をメモリ内で返す。ログイン→診断→教材→各3問の確認テスト→実践課題の順に、HTML基礎4単元を進められる。入れ子構造の実践課題では、ひな形のまま条件を確認してから「推薦を確認する」を押すと、復習理由を確認できる。
+
+再現用の自動検証は `npm run verify`。合成比較に絞る場合は `npm test -- src/features/route/submissionEvaluation.test.ts`。ケースと主張の範囲は [評価計画](docs/research/05-evaluation-plan.md) を参照する。
+
+MVP 12単元を通しで確認する場合は、同じ合成デモをクエリなしの `/manual/kai-29/` で開く。各単元の教材・確認テスト・実践課題・振り返りを経て、学習一覧で前提の解除・完了・復習を確認できる。追加7単元の実践課題は画面上の条件を見て自己確認する。
+
+診断保存の失敗や診断の初期化を検証するときだけ `/manual/kai-29/?debug=1` を使う。
 
 現在の検証入口は次の通りです。
 
