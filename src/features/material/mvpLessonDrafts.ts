@@ -10,20 +10,14 @@ interface CurriculumQuestion {
 interface MvpLessonDraft {
   nodeId: MvpNodeId
   title: string
-  lesson: {
-    conceptTitle: string
-    concept: string
-    exampleLanguage: 'html' | 'css'
-    example: string
-    applicationTitle: string
-    application: string
-  }
   questions: readonly [CurriculumQuestion, CurriculumQuestion, CurriculumQuestion]
   practice: {
     title: string
     body: string
     instruction: string
     hint: string
+    learningObjective: string
+    materialSections: readonly string[]
   }
 }
 
@@ -31,14 +25,6 @@ export const mvpLessonDrafts = [
   {
     nodeId: 'html-022',
     title: "属性",
-    lesson: {
-      conceptTitle: "属性名と属性値",
-      concept: "属性は開始タグに書き、要素に追加の情報を与えます。下の例では href が属性名、#contact が属性値です。href の値は引用符で囲みます。",
-      exampleLanguage: 'html',
-      example: "<a href=\"#contact\">連絡先へ移動</a>\n<h2 id=\"contact\">連絡先</h2>",
-      applicationTitle: "同じページ内へのリンク",
-      application: "href を #contact にすると、リンクは id が contact の要素を指します。id は同じ文書内で重複させません。",
-    },
     questions: [
       {
         prompt: "属性を書く位置はどこですか。",
@@ -60,6 +46,8 @@ export const mvpLessonDrafts = [
       },
     ],
     practice: {
+      learningObjective: "属性名と属性値",
+      materialSections: ["属性名と属性値", "同じページ内へのリンク"],
       title: "ページ内リンクをつなごう",
       body: "<a href=\"#intro\">連絡先へ移動</a>\n<div style=\"min-height: 18rem\">案内</div>\n<h2 id=\"contact\">連絡先</h2>",
       instruction: "リンクの href を #contact に変更し、クリックすると連絡先の見出しへ移動することを確かめる。",
@@ -69,14 +57,6 @@ export const mvpLessonDrafts = [
   {
     nodeId: 'html-031',
     title: "見出し階層",
-    lesson: {
-      conceptTitle: "見出しは情報の階層を表す",
-      concept: "h1 は文書全体の主題、h2 はその下の章、h3 は章の中の節に使えます。h4 から h6 も、さらに深い階層を表します。",
-      exampleLanguage: 'html',
-      example: "<h1>学習ガイド</h1>\n<h2>HTML</h2>\n<h3>タグの基本</h3>\n<h2>CSS</h2>",
-      applicationTitle: "見た目を変えるとき",
-      application: "見出しレベルは文書内の位置に合わせて選びます。文字の大きさだけを変えたい場合は CSS を使います。",
-    },
     questions: [
       {
         prompt: "文書全体の主題を示す見出しはどれですか。",
@@ -98,6 +78,8 @@ export const mvpLessonDrafts = [
       },
     ],
     practice: {
+      learningObjective: "見出しは情報の階層を表す",
+      materialSections: ["見出しは情報の階層を表す", "見た目を変えるとき"],
       title: "見出しを章と節に分けよう",
       body: "<h1>学習ガイド</h1>\n<h2>HTML</h2>\n<h2>タグの基本</h2>\n<h2>CSS</h2>",
       instruction: "「タグの基本」を HTML の節を表す h3 に変更し、章と節の表示を確認する。",
@@ -107,14 +89,6 @@ export const mvpLessonDrafts = [
   {
     nodeId: 'html-040',
     title: "リスト",
-    lesson: {
-      conceptTitle: "順序付きと順序なしのリスト",
-      concept: "順序に意味がある手順には ol、順序を要求しない項目の集まりには ul を使います。どちらも、各項目を li で囲みます。",
-      exampleLanguage: 'html',
-      example: "<ol>\n  <li>教材を読む</li>\n  <li>練習問題を解く</li>\n</ol>",
-      applicationTitle: "項目をリストの中に入れる",
-      application: "この例では ol の直下に li を2つ置きます。項目を追加するときも、新しい li を同じ階層に置きます。",
-    },
     questions: [
       {
         prompt: "作業手順のように順序が重要なリストはどれですか。",
@@ -136,6 +110,8 @@ export const mvpLessonDrafts = [
       },
     ],
     practice: {
+      learningObjective: "順序付きと順序なしのリスト",
+      materialSections: ["順序付きと順序なしのリスト", "項目をリストの中に入れる"],
       title: "手順を番号付きリストにしよう",
       body: "<ul>\n  <li>教材を読む</li>\n  <p>練習問題を解く</p>\n</ul>",
       instruction: "外枠を ol にし、2つの項目を li で囲んで、番号付きで表示されることを確認する。",
@@ -145,14 +121,6 @@ export const mvpLessonDrafts = [
   {
     nodeId: 'css-000',
     title: "CSSとは何か",
-    lesson: {
-      conceptTitle: "HTMLの構造とCSSによる見た目",
-      concept: "HTMLの p 要素が段落を表し、CSSの color は文字色を指定します。スタイルを変えても、段落であることは変わりません。",
-      exampleLanguage: 'html',
-      example: "<style>\n  p { color: blue; }\n</style>\n<p>お知らせ</p>",
-      applicationTitle: "同じHTMLに別の見た目を付ける",
-      application: "blue を green に置き換えると色が変わります。段落のタグと文章を保ったまま、CSSだけを変更できます。",
-    },
     questions: [
       {
         prompt: "段落の文字色を指定するのはどれですか。",
@@ -174,6 +142,8 @@ export const mvpLessonDrafts = [
       },
     ],
     practice: {
+      learningObjective: "HTMLの構造とCSSによる見た目",
+      materialSections: ["HTMLの構造とCSSによる見た目", "同じHTMLに別の見た目を付ける"],
       title: "同じ段落の色を変えよう",
       body: "<style>\n  p { color: blue; }\n</style>\n<p>お知らせ</p>",
       instruction: "p 要素と文章を保ち、CSSだけを編集して文字色が緑になることを確認する。",
@@ -183,14 +153,6 @@ export const mvpLessonDrafts = [
   {
     nodeId: 'css-010',
     title: "CSSの適用方法",
-    lesson: {
-      conceptTitle: "外部・内部・インラインの違い",
-      concept: "外部CSSは別のファイルに書き、link 要素で読み込みます。内部CSSは同じ文書内の style 要素に書き、インラインCSSは対象要素の style 属性に書きます。",
-      exampleLanguage: 'html',
-      example: "<head>\n  <link rel=\"stylesheet\" href=\"styles.css\">\n  <style>p { color: green; }</style>\n</head>\n<body>\n  <p style=\"color: blue;\">案内</p>\n</body>",
-      applicationTitle: "ファイルの場所を確かめる",
-      application: "例の href はHTMLファイルと同じ場所にある styles.css を指します。styles フォルダ内であれば styles/styles.css と書きます。",
-    },
     questions: [
       {
         prompt: "別のCSSファイルを読み込む要素はどれですか。",
@@ -212,6 +174,8 @@ export const mvpLessonDrafts = [
       },
     ],
     practice: {
+      learningObjective: "外部・内部・インラインの違い",
+      materialSections: ["外部・内部・インラインの違い", "ファイルの場所を確かめる"],
       title: "インラインの色を内部CSSに移そう",
       body: "<p style=\"color: blue;\">案内</p>\n<p>日程</p>",
       instruction: "style 属性を外し、head 内の style 要素にルールを書いて、2つの段落が青くなることを確認する。",
@@ -221,14 +185,6 @@ export const mvpLessonDrafts = [
   {
     nodeId: 'css-020',
     title: "基本セレクタ",
-    lesson: {
-      conceptTitle: "要素・class・idで対象を選ぶ",
-      concept: "p は p 要素、.notice は class 属性に notice を持つ要素、#summary は id が summary の要素を選びます。",
-      exampleLanguage: 'html',
-      example: "<style>\n  p { color: black; }\n  .notice { font-weight: bold; }\n  #summary { border: 1px solid; }\n</style>\n<p class=\"notice\">重要なお知らせ</p>\n<p id=\"summary\">概要</p>",
-      applicationTitle: "意図した要素に届くか確かめる",
-      application: "同じ class を複数の要素に使えます。ページ内でひとつの対象を示す id は重複させません。属性の値とセレクタの名前が一致するかを確かめます。",
-    },
     questions: [
       {
         prompt: "class=\"notice\" を選ぶセレクタはどれですか。",
@@ -250,6 +206,8 @@ export const mvpLessonDrafts = [
       },
     ],
     practice: {
+      learningObjective: "要素・class・idで対象を選ぶ",
+      materialSections: ["要素・class・idで対象を選ぶ", "意図した要素に届くか確かめる"],
       title: "対象の段落だけを太字にしよう",
       body: "<style>\n  #notice { font-weight: bold; }\n</style>\n<p class=\"notice\">重要なお知らせ</p>\n<p>通常のお知らせ</p>",
       instruction: "セレクタを直し、「重要なお知らせ」だけが太字になることを確認する。",
@@ -259,14 +217,6 @@ export const mvpLessonDrafts = [
   {
     nodeId: 'css-060',
     title: "ボックスモデル",
-    lesson: {
-      conceptTitle: "内容・内側の余白・枠・外側の余白",
-      concept: "内側から content、padding、border、margin の順です。padding は内容と枠の間、margin は枠の外側の余白です。",
-      exampleLanguage: 'css',
-      example: ".card {\n  padding: 16px;\n  border: 2px solid navy;\n  margin: 24px;\n}",
-      applicationTitle: "余白の位置を見比べる",
-      application: "背景と枠のある箱で padding を変えると、文字と枠の距離が変わります。margin を変えると、枠と周囲の要素の間隔が変わります。",
-    },
     questions: [
       {
         prompt: "文字などの内容と枠の間の余白はどれですか。",
@@ -288,6 +238,8 @@ export const mvpLessonDrafts = [
       },
     ],
     practice: {
+      learningObjective: "内容・内側の余白・枠・外側の余白",
+      materialSections: ["内容・内側の余白・枠・外側の余白", "余白の位置を見比べる"],
       title: "枠の内側と外側の余白を調整しよう",
       body: "<style>\n  .card {\n    background: #eef;\n    border: 2px solid navy;\n    padding: 0;\n    margin: 0;\n  }\n</style>\n<div class=\"card\">学習予定</div>\n<p>次の段落</p>",
       instruction: "padding と margin に別々の値を設定し、文字と枠の間隔と、枠と次の段落の間隔を確認する。",

@@ -31,12 +31,18 @@ export interface LearningMaterialSection {
   blocks: readonly LearningMaterialBlock[]
 }
 
+export const MATERIAL_REVIEW_STATUSES = [
+  '研究者レビュー済み・予備試行前',
+  '提出版草案・研究者内容レビュー待ち',
+  '研究者内容レビュー済み',
+] as const
+
 export interface LearningMaterialDefinition {
   nodeId: PilotMaterialNodeId
   title: string
-  reviewStatus: '研究者レビュー済み・予備試行前' | '提出版草案・研究者内容レビュー待ち' | '研究者内容レビュー済み'
+  reviewStatus: (typeof MATERIAL_REVIEW_STATUSES)[number]
   statusNote: string
-  sourceDocumentPath: 'docs/content/pilot-material-draft.md'
+  sourceDocumentPath: string
   sourceSection: string
   sections: readonly LearningMaterialSection[]
 }
