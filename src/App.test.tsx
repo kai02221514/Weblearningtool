@@ -164,7 +164,7 @@ function expectSurveyAnswersRetained() {
 function expectExperiencedRoute() {
   const recommendation = screen.getByTestId('route-recommendation-html-010')
   expect(within(recommendation).getByText('HTML基本骨格(doctype / html / head / body)')).not.toBeNull()
-  expect(recommendation.textContent).toContain('診断の開始ノード規則に基づく候補です')
+  expect(recommendation.textContent).toContain('初回診断の回答に合わせて、最初に学ぶ単元として選びました')
   expect(recommendation.textContent).not.toContain('DG-RULE-3')
 }
 

@@ -52,7 +52,7 @@ describe('Dashboard route rendering', () => {
     expect(html).toContain('オリエンテーション:HTMLとは何か')
     expect(html).toContain('HTML基本骨格(doctype / html / head / body)')
     expect(html).toContain('要素とタグ:開始/終了タグ、空要素')
-    expect(html).toContain('診断の開始ノード規則に基づく候補です。')
+    expect(html).toContain('初回診断の回答に合わせて、最初に学ぶ単元として選びました。')
     expect(html).toContain('先に学ぶ単元:')
     expect(html).not.toContain('DIAGNOSIS_START / evidence:')
     expect(html).not.toContain('今週の目標')

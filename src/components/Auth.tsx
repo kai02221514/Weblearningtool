@@ -93,7 +93,9 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
             <CardDescription>
               {isSignup 
                 ? 'プログラミング学習を始めましょう' 
-                : 'アカウントにログインしてください'}
+                : allowSignup
+                  ? 'アカウントにログインしてください'
+                  : '研究担当者から案内されたアカウントでログインしてください。'}
             </CardDescription>
           </CardHeader>
           
@@ -119,6 +121,7 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
                     <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="display-name"
+                      autoComplete="nickname"
                       type="text"
                       placeholder="学習者ニックネーム"
                       value={displayName}
@@ -137,6 +140,7 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
                   <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="email"
+                    autoComplete={isSignup ? 'email' : 'username'}
                     type="email"
                     placeholder="example@email.com"
                     value={email}
@@ -153,6 +157,7 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
                   <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
+                    autoComplete={isSignup ? 'new-password' : 'current-password'}
                     type="password"
                     placeholder={isSignup ? '6文字以上' : 'パスワード'}
                     value={password}
@@ -178,12 +183,13 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
             {allowSignup && <div className="mt-6 text-center">
               <button
                 type="button"
+                disabled={isLoading}
                 onClick={() => {
                   setIsSignup(!isSignup)
                   setError('')
                   setNotice('')
                 }}
-                className="text-sm text-primary hover:underline"
+                className="text-sm text-primary enabled:hover:underline disabled:opacity-50"
               >
                 {isSignup 
                   ? 'ログイン画面へ切り替える'

@@ -40,6 +40,7 @@ interface DashboardProps {
   onViewReflections?: () => void
   onTakeSurvey: () => void
   onReturnToLogin: () => void
+  onReturnWithoutSaving?: () => void
   userData: { displayName?: string } | null
   progress: {
     completedNodeIds: string[]
@@ -69,6 +70,7 @@ export function Dashboard({
   onViewReflections,
   onTakeSurvey,
   onReturnToLogin,
+  onReturnWithoutSaving,
   userData,
   progress,
   routeResult,
@@ -179,7 +181,7 @@ export function Dashboard({
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>今回の学習を終了しますか？</AlertDialogTitle>
-                      <AlertDialogDescription>学習後アンケートに進みます。再ログイン後も同じアンケートから再開できます。</AlertDialogDescription>
+                      <AlertDialogDescription>学習を終了し、今回の学習体験についてまとめて回答します。再ログインすると、アンケートの画面から再開できます。</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>学習に戻る</AlertDialogCancel>
@@ -190,7 +192,7 @@ export function Dashboard({
               )}
               <Button onClick={onReturnToLogin} disabled={surveyBusy} variant="ghost">
                 <LogOut className="w-4 h-4 mr-2" />
-                ログイン画面へ戻る
+                {onReturnWithoutSaving ? '保存を再試行してログイン画面へ戻る' : 'ログイン画面へ戻る'}
               </Button>
             </div>
           </div>
@@ -199,6 +201,14 @@ export function Dashboard({
 
       <div className="max-w-7xl mx-auto px-4 py-8">
         {surveyError && <p role="alert" className="mb-4 text-sm text-red-800">{surveyError}</p>}
+        {onReturnWithoutSaving && (
+          <div className="mb-4 space-y-2">
+            <p className="text-sm">未送信の学習記録があります。保存を再試行できます。</p>
+            <Button onClick={onReturnWithoutSaving} variant="outline">
+              未送信の記録を保存せずログイン画面へ戻る
+            </Button>
+          </div>
+        )}
         {surveyBusy && <p role="status" className="mb-4 text-sm">学習体験を保存しています…</p>}
         {notice && (
           <div
@@ -264,7 +274,7 @@ export function Dashboard({
                   次に学ぶ単元
                 </CardTitle>
                 <CardDescription>
-                  診断とこのセッションの状態から生成した推薦です
+                  診断の回答と今の学習状況をもとに、次の単元を案内します。
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">

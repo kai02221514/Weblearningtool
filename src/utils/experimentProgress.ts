@@ -2,6 +2,14 @@ import { validateDiagnosisAnswers, type DiagnosisAnswers } from '../../supabase/
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, validateSupabaseConfig } from '../config/supabase'
 import { isMvpNodeId, type MvpNodeId } from '../domain/mvpScope'
 
+export class ExperimentAccessError extends Error {
+  constructor(status: 401 | 403) {
+    super(status === 401
+      ? 'ログインの有効期限が切れました。ログインし直してください。'
+      : 'このアカウントでは研究用の学習を開始・再開できません。案内されたアカウントか確認し、利用できない場合は研究担当者にお問い合わせください。')
+  }
+}
+
 export async function requestExperimentProgress(
   accessToken: string,
   operation: 'get_experiment_progress' | 'save_experiment_diagnosis' | 'complete_experiment_unit'
@@ -18,9 +26,10 @@ export async function requestExperimentProgress(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
   }).catch(() => { throw new Error(message) })
   if (response.status === 401 || response.status === 403) {
-    throw new Error('このアカウントでは研究用の学習を開始・再開できません。')
+    throw new ExperimentAccessError(response.status)
   }
   if (operation === 'log_experiment_survey_event' && response.status === 409) {
     const data = await response.json().catch(() => null)

@@ -27,7 +27,7 @@ import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } fr
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis } from './utils/auth'
-import { completeExperimentUnit, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
+import { completeExperimentUnit, ExperimentAccessError, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
 import {
   finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
   type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay,
@@ -88,12 +88,13 @@ export default function App({
   const [userData, setUserData] = useState<UserData | null>(null)
   const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
   const [quizAttemptHistory, setQuizAttemptHistory] = useState<readonly QuizAttemptResult[]>([])
-  const [diagnosisError, setDiagnosisError] = useState('')
+  const [diagnosisError, setDiagnosisError] = useState<{ message: string; canRetry: boolean } | null>(null)
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
   const [surveyError, setSurveyError] = useState('')
   const [surveyBusy, setSurveyBusy] = useState(false)
+  const [logoutSaveFailed, setLogoutSaveFailed] = useState(false)
   const surveyTransition = useRef(false)
   const surveyEvents = useRef<SurveyEventQueue | null>(null)
   const recommendationDisplayId = useRef<string | null>(null)
@@ -118,7 +119,7 @@ export default function App({
     : getUnmetPrerequisites(nodeId, routeState.progress).length === 0
 
   const resolveDiagnosis = async (accessToken: string) => {
-    setDiagnosisError('')
+    setDiagnosisError(null)
     setPhase('diagnosis-loading')
 
     try {
@@ -157,7 +158,10 @@ export default function App({
       setPhase('survey')
     } catch (error: unknown) {
       if (activeSession.current !== accessToken) return
-      setDiagnosisError(error instanceof Error ? error.message : '診断状態の取得に失敗しました')
+      setDiagnosisError({
+        message: error instanceof Error ? error.message : '診断状態の取得に失敗しました',
+        canRetry: !(error instanceof ExperimentAccessError),
+      })
       setPhase('diagnosis-error')
     }
   }
@@ -218,17 +222,22 @@ export default function App({
       .catch(error => reportSurveyLogError(error, session))
   }, [reportSurveyLogError])
 
-  const withSurveyEvents = async (operation: (session: string) => Promise<void>) => {
+  const withSurveyEvents = async (
+    operation: (session: string) => Promise<void>,
+    onFailure?: () => void,
+  ) => {
     const session = activeSession.current
     if (!session || surveyTransition.current) return
     surveyTransition.current = true
     setSurveyBusy(true)
     setSurveyError('')
+    setLogoutSaveFailed(false)
     try {
       await surveyEvents.current?.flush()
       if (activeSession.current === session) await operation(session)
     } catch (error) {
       reportSurveyLogError(error, session)
+      if (activeSession.current === session) onFailure?.()
     } finally {
       surveyTransition.current = false
       setSurveyBusy(false)
@@ -377,11 +386,12 @@ export default function App({
     surveyVisitId.current = null
     setEvaluationSurvey(null)
     setSurveyError('')
+    setLogoutSaveFailed(false)
     setUserData(null)
     setRouteState(createInitialRouteRuntimeState())
     setQuizAttemptHistory([])
     practiceDrafts.current = {}
-    setDiagnosisError('')
+    setDiagnosisError(null)
     setDashboardNotice(null)
     setSavedDiagnosisAnswers(null)
     setProgress(createInitialProgress())
@@ -428,16 +438,18 @@ export default function App({
         <div className="min-h-screen flex items-center justify-center p-4">
           <div className="max-w-md w-full space-y-4">
             <Alert variant="destructive" role="alert" aria-live="assertive">
-              <AlertDescription>{diagnosisError}</AlertDescription>
+              <AlertDescription>{diagnosisError?.message}</AlertDescription>
             </Alert>
-            <Button
-              className="w-full"
-              onClick={() => {
-                if (userData?.accessToken) void resolveDiagnosis(userData.accessToken)
-              }}
-            >
-              もう一度確認する
-            </Button>
+            {diagnosisError?.canRetry && (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  if (userData?.accessToken) void resolveDiagnosis(userData.accessToken)
+                }}
+              >
+                もう一度確認する
+              </Button>
+            )}
             <Button className="w-full" variant="outline" onClick={handleReturnToLogin}>
               ログイン画面へ戻る
             </Button>
@@ -454,6 +466,7 @@ export default function App({
           saveAnswers={experimentMode ? saveExperimentDiagnosis : undefined}
           initialAnswers={savedDiagnosisAnswers ?? undefined}
           onCancel={savedDiagnosisAnswers ? handleDashboard : undefined}
+          onReturnToLogin={experimentMode && !savedDiagnosisAnswers ? handleReturnToLogin : undefined}
         />
       )
       
@@ -478,8 +491,9 @@ export default function App({
           onViewReflections={experimentMode ? undefined : handleViewReflections}
           onTakeSurvey={handleTakeSurvey}
           onReturnToLogin={evaluateExperience ? () => {
-            void surveyEvents.current?.flush().catch(() => undefined).finally(handleReturnToLogin)
+            void withSurveyEvents(async () => handleReturnToLogin(), () => setLogoutSaveFailed(true))
           } : handleReturnToLogin}
+          onReturnWithoutSaving={logoutSaveFailed ? handleReturnToLogin : undefined}
           userData={userData}
           progress={{
             ...progress,
