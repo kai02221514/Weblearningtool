@@ -187,9 +187,18 @@ DB管理者が研究者本人用の専用認証アカウントを1件だけ作�
 
 #### 参加者用環境を受付停止状態で配置する
 
-Supabase Authの「Allow new users to sign up」をオフにする。Edge Functionの `POST /signup` は管理APIを使う前に同じAuth設定を確認し、停止中は403、設定を確認できないときは503を返す。Functionの `APP_ALLOWED_ORIGIN` には、確認を許可したHTTPSの配信元1件を指定する。未設定の通常環境では従来のCORS設定を使う。
+Supabase Authの「Allow new users to sign up」をオフにする。参加者用のビルドで `VITE_ENABLE_EXPERIMENT_SIGNUP` は未設定または `0` とする。Edge Functionの `POST /signup` は同じAuth設定を確認し、停止中は403、設定を確認できないときは503を返す。Functionの `APP_ALLOWED_ORIGIN` には、確認を許可したHTTPSの配信元1件を指定する。未設定の通常環境では従来のCORS設定を使う。
 
 閉鎖リリースでは、参加者・同意・研究者アカウントを空のままにする。配信先の認証を有効にし、本番ドメイン割り当てを行う前に管理者だけが開ける配信URLとSupabaseの接続先を照合する。ヘルス確認と登録・研究APIの拒否を確認し、研究データが増えていないことを件数で確認する。アカウント登録・研究データ収集の開始は別途判断する。
+
+#### 開始判断後に参加者本人のアカウント作成を有効にする
+
+[D-037の開始条件](../research/09-decision-log.md#d-037)と[D-031 RJ-05の認証保護](../research/09-decision-log.md#d-031)を確認し、研究者が受付の開始を判断した参加者用環境に適用する。[D-043](../research/09-decision-log.md#d-043)に沿った設定は以下のとおり。
+
+1. Supabase Authで「Allow new users to sign up」とメール確認を有効にする。Site URLと許可するリダイレクトURLを参加者用のHTTPS配信先に設定し、参加者に確認メールを配送できる設定を用意する。[Supabaseのメールとパスワード認証](https://supabase.com/docs/guides/auth/passwords) · [リダイレクトURL](https://supabase.com/docs/guides/auth/redirect-urls)
+2. `VITE_ENABLE_EXPERIMENT_PROGRESS=1` に加えて `VITE_ENABLE_EXPERIMENT_SIGNUP=1` を指定し、参加者用ビルドを作成する。アンケートを使う場合は `VITE_ENABLE_EXPERIMENT_SURVEY=1` も指定する。本人がメールアドレス、ユーザー名（表示名）、パスワードで登録し、確認メールのリンクを開いてからログインする。
+3. 研究者が承認済みの手順で本人と認証IDを照合し、研究参加登録と版付き同意を確認する。診断、進捗、研究ログ、アンケートの読み書きは登録・同意済みの本人だけに許可する。
+4. 隔離した合成環境で、確認メールの到着、確認前後のログイン、研究参加登録・同意前の拒否、登録・同意後の診断保存、受付停止時の登録拒否を照合する。
 
 ## Supabase CLI
 
