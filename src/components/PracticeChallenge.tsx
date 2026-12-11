@@ -360,8 +360,9 @@ function SupportedPracticeChallenge({
   }, [code, cssSeparatorStatus, currentChallengeNodeId, onErrorCheck])
 
   const [reviewSave, setReviewSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const pendingReviewSave = useRef<symbol | null>(null)
   const runCode = useCallback(() => {
-    if (reviewSave === 'saving') return
+    if (pendingReviewSave.current !== null) return
     // 目視課題のひな形は未完成なので、空欄・空白の変更だけでは確認に進めない。
     const withoutWhitespace = (value: string) => value.replace(/\s/g, '')
     if (requiresPreviewConfirmation && (
@@ -383,13 +384,20 @@ function SupportedPracticeChallenge({
 
     setEvaluation(result)
     if (onRecordReview) {
+      const attempt = Symbol()
+      pendingReviewSave.current = attempt
       setReviewSave('saving')
       const reviewErrorIds = cssSeparatorStatus === 'detected' && !detectedErrorIds.includes(CSS_MISSING_SEMICOLON_ERROR_ID)
         ? [...detectedErrorIds, CSS_MISSING_SEMICOLON_ERROR_ID]
         : detectedErrorIds
+      const finishReviewSave = (status: 'saved' | 'failed') => {
+        if (pendingReviewSave.current !== attempt) return
+        pendingReviewSave.current = null
+        setReviewSave(status)
+      }
       void onRecordReview(reviewErrorIds).then(
-        () => setReviewSave('saved'),
-        () => setReviewSave('failed'),
+        () => finishReviewSave('saved'),
+        () => finishReviewSave('failed'),
       )
     }
 
@@ -406,7 +414,7 @@ function SupportedPracticeChallenge({
         message: `未達成: ${failedConditions.map(condition => condition.label).join('、')}`
       })
     }
-  }, [challenge.nodeId, code, cssSeparatorStatus, detectedErrorIds, onErrorCheck, onRecordReview, requiresPreviewConfirmation, reviewSave, startingCode])
+  }, [challenge.nodeId, code, cssSeparatorStatus, detectedErrorIds, onErrorCheck, onRecordReview, requiresPreviewConfirmation, startingCode])
 
   // キーボードショートカット: Ctrl/Cmd+Enter でコード実行
   useEffect(() => {
@@ -423,6 +431,9 @@ function SupportedPracticeChallenge({
   }, [runCode])
 
   const updateCode = (nextCode: string) => {
+    // 保存応答は、そのとき確認したコードの状態にだけ反映する。
+    pendingReviewSave.current = null
+    setReviewSave('idle')
     setCode(nextCode)
     onDraftChange?.(nextCode)
     setFeedback(null)
