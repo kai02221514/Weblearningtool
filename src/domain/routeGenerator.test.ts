@@ -345,6 +345,7 @@ describe('KAI-36 auxiliary error review', () => {
       expect(result.route.map(item => item.nodeId)).toEqual(
         cause === 'auxiliary only' ? ['css-020', 'html-022'] : ['html-022', 'css-020']
       )
+      expect(result.effectiveAssumedNodeIds).toEqual(cause === 'auxiliary only' ? ['html-022'] : [])
       const reasons = result.route.find(item => item.nodeId === 'html-022')?.reasons
       expect(reasons).toContainEqual({
         reasonCode: 'REVIEW',

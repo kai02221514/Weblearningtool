@@ -33,8 +33,12 @@ function inputs(answers: typeof novice | typeof experienced, completedNodeIds: s
 
 // 固定順はカタログ順の最初の未完了単元。前提を同じ学習状態で確認する。
 function firstFixedNode(input: RouteGenerationInput): string | null {
-  return catalog.nodes.find(node => !input.progress.completedNodeIds.includes(node.nodeId)
-    && getUnmetPrerequisites(node.nodeId, input.progress).length === 0)?.nodeId ?? null
+  const progress = {
+    completedNodeIds: input.progress.completedNodeIds,
+    effectiveAssumedNodeIds: routeGenerator(input).effectiveAssumedNodeIds,
+  }
+  return catalog.nodes.find(node => !progress.completedNodeIds.includes(node.nodeId)
+    && getUnmetPrerequisites(node.nodeId, progress).length === 0)?.nodeId ?? null
 }
 
 describe('D-032 synthetic comparison with the fixed route', () => {

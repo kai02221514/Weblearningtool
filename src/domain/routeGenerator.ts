@@ -45,6 +45,7 @@ function createErrorResult(
     dataVersion: input.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_ERROR_DATA_VERSION : ROUTE_DATA_VERSION,
     status: "error",
     nextNodeId: null,
+    effectiveAssumedNodeIds: [],
     route: [],
     presentedCount: 0,
     warnings: warningList(warnings),
@@ -455,6 +456,9 @@ export function routeGenerator(
     status,
     // 完了時は次ノードなし。それ以外はルート先頭を次の学習候補とする。
     nextNodeId: status === "completed" ? null : (route[0]?.nodeId ?? null),
+    effectiveAssumedNodeIds: catalog.nodeIds.filter((nodeId) =>
+      effectiveAssumedNodeIds.has(nodeId),
+    ),
     route,
     presentedCount: Math.min(input.maxRecommendations, route.length),
     // Setに集めた警告を、入力順に依存しない決定的な順序へ整えて返す。

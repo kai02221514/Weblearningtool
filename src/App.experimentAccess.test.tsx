@@ -50,7 +50,7 @@ function stubExperimentResponses(...responses: (Response | Promise<Response>)[])
   return request
 }
 
-function progressResponse(completedNodeIds: string[] = []) {
+function progressResponse(completedNodeIds: string[] = [], surveyStageTracking = false) {
   return Response.json({
     diagnosis: {
       programming_experience: 'no',
@@ -58,6 +58,7 @@ function progressResponse(completedNodeIds: string[] = []) {
       knowledge_concept: 'unknown',
     },
     completed_node_ids: completedNodeIds,
+    ...(surveyStageTracking ? { survey_stage_tracking: true } : {}),
   })
 }
 
@@ -154,6 +155,10 @@ describe('experiment participant access and logout', () => {
     const user = await signIn()
 
     expect((await screen.findByRole('alert')).textContent).toContain('学習体験を保存できませんでした')
+    const locked = within(screen.getByTestId('route-recommendation-html-010'))
+    expect(locked.getByTestId('primary-recommendation-reason').textContent).toContain('HTMLとは何か」で学ぶ内容')
+    expect(locked.getByText('前提単元の完了待ち')).toBeTruthy()
+    expect(locked.queryByRole('button')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'ログイン画面へ戻る' }))
     const retry = await screen.findByRole('button', { name: '保存を再試行してログイン画面へ戻る' })
     expect(screen.getByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
@@ -170,7 +175,10 @@ describe('experiment participant access and logout', () => {
     expect(JSON.parse(String(eventRequests[0][1]?.body))).toMatchObject({
       p_kind: 'display',
       p_id: expect.any(String),
-      p_data: { candidates: expect.arrayContaining([expect.objectContaining({ node_id: 'html-000' })]) },
+      p_data: { candidates: expect.arrayContaining([
+        expect.objectContaining({ node_id: 'html-000', startable: true, reasons: ['DIAGNOSIS_START'] }),
+        expect.objectContaining({ node_id: 'html-010', startable: false, reasons: [] }),
+      ]) },
     })
     for (const [, init] of eventRequests.slice(1)) {
       expect(init?.body).toEqual(eventRequests[0][1]?.body)
@@ -182,6 +190,30 @@ function pendingResponse() {
   let resolve!: (response: Response) => void
   const promise = new Promise<Response>(complete => { resolve = complete })
   return { promise, resolve }
+}
+
+async function passHtml020Quiz(user: ReturnType<typeof userEvent.setup>) {
+  const quiz = resolvePilotQuizByNodeId('html-020')
+  if (!quiz) throw new Error('Missing quiz for html-020')
+  for (const [index, question] of quiz.questions.entries()) {
+    if (question.type === 'single-choice') {
+      const choiceIndex = question.choices.findIndex(choice => choice.id === question.correctChoiceId)
+      await user.click(screen.getAllByRole('radio')[choiceIndex])
+    } else {
+      fireEvent.change(screen.getByPlaceholderText('回答を入力'), { target: { value: question.correctAnswer } })
+    }
+    await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
+  }
+  await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
+}
+
+async function finishHtml020Practice(user: ReturnType<typeof userEvent.setup>) {
+  fireEvent.change(screen.getByPlaceholderText('HTMLコードをここに入力...'), {
+    target: { value: '<!DOCTYPE html><html><head><title>確認</title></head><body><p>お知らせ</p><hr><p>次の話題です。</p></body></html>' },
+  })
+  await user.click(screen.getByRole('button', { name: '条件を確認' }))
+  await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
+  await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
 }
 
 it('opens the next recommendation after one click while its display is saving and links each revisit to its own display', async () => {
@@ -200,25 +232,8 @@ it('opens the next recommendation after one click while its display is saving an
   await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
   await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
 
-  const quiz = resolvePilotQuizByNodeId('html-020')
-  if (!quiz) throw new Error('Missing quiz for html-020')
-  for (const [index, question] of quiz.questions.entries()) {
-    if (question.type === 'single-choice') {
-      const choiceIndex = question.choices.findIndex(choice => choice.id === question.correctChoiceId)
-      await user.click(screen.getAllByRole('radio')[choiceIndex])
-    } else {
-      fireEvent.change(screen.getByPlaceholderText('回答を入力'), { target: { value: question.correctAnswer } })
-    }
-    await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
-  }
-
-  await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
-  fireEvent.change(screen.getByPlaceholderText('HTMLコードをここに入力...'), {
-    target: { value: '<!DOCTYPE html><html><head><title>確認</title></head><body><p>お知らせ</p><hr><p>次の話題です。</p></body></html>' },
-  })
-  await user.click(screen.getByRole('button', { name: '条件を確認' }))
-  await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
-  await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
+  await passHtml020Quiz(user)
+  await finishHtml020Practice(user)
   await user.click(screen.getByRole('checkbox', { name: '開始タグと終了タグの見分け方' }))
   await user.type(screen.getByLabelText(/学習メモ/), '閉じタグを練習した。')
   await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
@@ -248,7 +263,7 @@ it('opens the next recommendation after one click while its display is saving an
 
   await user.click(screen.getByRole('button', { name: 'ダッシュボード' }))
   const revisitCard = screen.getByTestId('route-recommendation-html-021')
-  await user.click(within(revisitCard).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(within(revisitCard).getByRole('button', { name: 'この単元を開く' }))
   expect(await screen.findByRole('heading', { name: '4. html-021: 入れ子構造' })).not.toBeNull()
 
   await waitFor(() => expect(events()).toHaveLength(7))
@@ -259,4 +274,55 @@ it('opens the next recommendation after one click while its display is saving an
     p_data: { node_id: 'html-021', entry: 'recommendation', display_id: events()[5].p_id },
   })
   expect(events()[6].p_id).not.toBe(events()[4].p_id)
+})
+
+it('sends only reached stages for the active research visit, deduplicates resumption and flushes before issuing the survey', async () => {
+  localStorage.clear()
+  const quizResponse = pendingResponse()
+  const reflectionResponse = pendingResponse()
+  const saved = () => new Response(null, { status: 204 })
+  const request = stubExperimentResponses(
+    Response.json(null), progressResponse(['html-000', 'html-010'], true),
+    saved(), saved(), quizResponse.promise, saved(), saved(), reflectionResponse.promise, saved(),
+    Response.json({ id: 'synthetic-issued-survey', version: 'follow-up/2', questions: [], scale: [], answers: null }),
+  )
+  const events = () => request.mock.calls
+    .filter(([url]) => String(url).endsWith('/log_experiment_survey_event'))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  const stages = () => events().filter(event => event.p_kind === 'stage')
+  const issued = () => request.mock.calls.some(([url]) => String(url).endsWith('/finish_experiment_learning'))
+  const user = await signIn()
+
+  const card = await screen.findByTestId('route-recommendation-html-020')
+  await user.click(within(card).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
+  expect(stages()).toEqual([])
+  await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+  await screen.findByRole('heading', { name: '問題 1' })
+  expect(stages().map(event => event.p_data)).toEqual([{ stage: 'quiz' }])
+  const visitId = events().find(event => event.p_kind === 'start')?.p_id
+  expect(visitId).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'ダッシュボード' }))
+  await user.click(screen.getByRole('button', { name: '続きから再開' }))
+  expect(screen.getByRole('heading', { name: '問題 1' })).toBeTruthy()
+  await act(async () => { quizResponse.resolve(saved()) })
+  expect(stages()).toHaveLength(1)
+
+  await passHtml020Quiz(user)
+  await finishHtml020Practice(user)
+  expect(stages()).toEqual([
+    { p_kind: 'stage', p_id: visitId, p_data: { stage: 'quiz' } },
+    { p_kind: 'stage', p_id: visitId, p_data: { stage: 'practice' } },
+    { p_kind: 'stage', p_id: visitId, p_data: { stage: 'reflection' } },
+  ])
+  await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
+  await user.click(screen.getByRole('button', { name: '学習を終了する' }))
+  await user.click(screen.getByRole('button', { name: '終了してアンケートへ' }))
+  expect(issued()).toBe(false)
+  await act(async () => { reflectionResponse.resolve(saved()) })
+  expect(await screen.findByRole('heading', { name: '学習後アンケート' })).toBeTruthy()
+  expect(issued()).toBe(true)
+  expect(stages()).toHaveLength(3)
+  expect(events().some(event => event.p_kind === 'complete')).toBe(false)
 })

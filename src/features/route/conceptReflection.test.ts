@@ -96,6 +96,7 @@ describe('concept reflection recommendations', () => {
     const recently = recordConceptReflection(initial, 'css-000', ['structure-vs-style'], first)
     expect(recently.result.nextNodeId).toBe('html-000')
     expect(recently.progress.assumedNodeIds).toEqual(['html-000'])
+    expect(recently.result.effectiveAssumedNodeIds).toEqual(['html-000'])
     expect(reasonsFor(recently, 'html-000').some(reason => reason.reasonCode === 'REVIEW')).toBe(true)
     expect(recordConceptReflection(recently, 'js-830', ['form-data'], second)).toBe(recently)
     expect(recordConceptReflection(recently, 'css-000', ['unrecognized'], second)).toBe(recently)

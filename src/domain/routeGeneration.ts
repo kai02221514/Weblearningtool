@@ -191,6 +191,8 @@ export interface RouteGenerationResult {
   dataVersion: string;
   status: RouteGenerationStatus;
   nextNodeId: LearningNodeId | null;
+  // 前提判定に利用できる習得仮定。診断時の仮定から、学習中の観測で反証されたものを除く。
+  effectiveAssumedNodeIds: readonly LearningNodeId[];
   // 推薦する全ノードを順番・理由とともに保持する。
   route: {
     nodeId: LearningNodeId;
