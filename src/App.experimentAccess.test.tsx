@@ -154,6 +154,10 @@ describe('experiment participant access and logout', () => {
     const user = await signIn()
 
     expect((await screen.findByRole('alert')).textContent).toContain('学習体験を保存できませんでした')
+    const locked = within(screen.getByTestId('route-recommendation-html-010'))
+    expect(locked.getByTestId('primary-recommendation-reason').textContent).toContain('HTMLとは何か」で学ぶ内容')
+    expect(locked.getByText('前提単元の完了待ち')).toBeTruthy()
+    expect(locked.queryByRole('button')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'ログイン画面へ戻る' }))
     const retry = await screen.findByRole('button', { name: '保存を再試行してログイン画面へ戻る' })
     expect(screen.getByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
@@ -170,7 +174,10 @@ describe('experiment participant access and logout', () => {
     expect(JSON.parse(String(eventRequests[0][1]?.body))).toMatchObject({
       p_kind: 'display',
       p_id: expect.any(String),
-      p_data: { candidates: expect.arrayContaining([expect.objectContaining({ node_id: 'html-000' })]) },
+      p_data: { candidates: expect.arrayContaining([
+        expect.objectContaining({ node_id: 'html-000', startable: true, reasons: ['DIAGNOSIS_START'] }),
+        expect.objectContaining({ node_id: 'html-010', startable: false, reasons: [] }),
+      ]) },
     })
     for (const [, init] of eventRequests.slice(1)) {
       expect(init?.body).toEqual(eventRequests[0][1]?.body)
@@ -248,7 +255,7 @@ it('opens the next recommendation after one click while its display is saving an
 
   await user.click(screen.getByRole('button', { name: 'ダッシュボード' }))
   const revisitCard = screen.getByTestId('route-recommendation-html-021')
-  await user.click(within(revisitCard).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(within(revisitCard).getByRole('button', { name: 'この単元を開く' }))
   expect(await screen.findByRole('heading', { name: '4. html-021: 入れ子構造' })).not.toBeNull()
 
   await waitFor(() => expect(events()).toHaveLength(7))

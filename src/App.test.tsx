@@ -177,7 +177,8 @@ function expectSurveyAnswersRetained() {
 function expectExperiencedRoute() {
   const recommendation = screen.getByTestId('route-recommendation-html-010')
   expect(within(recommendation).getByText('HTML基本骨格(doctype / html / head / body)')).not.toBeNull()
-  expect(recommendation.textContent).toContain('初回診断の回答に合わせて、最初に学ぶ単元として選びました')
+  expect(within(recommendation).getByTestId('primary-recommendation-reason').textContent)
+    .toContain('経験とHTML・CSSの理解についての回答')
   expect(recommendation.textContent).not.toContain('DG-RULE-3')
 }
 
@@ -367,10 +368,10 @@ describe('authenticated diagnosis flow', () => {
         if (submissionMode) {
           expect(screen.queryByTestId('route-recommendation-html-040')).toBeNull()
         } else {
-          expect(review.textContent).toContain('次に学ぶ単元: リスト基礎')
+          expect(review.textContent).toContain('候補の「リスト基礎')
         }
 
-        await user.click(within(review).getByRole('button', { name: 'この単元を始める' }))
+        await user.click(within(review).getByRole('button', { name: 'この単元を開く' }))
         await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
         await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
         await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))

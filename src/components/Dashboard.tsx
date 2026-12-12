@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from 'react'
+import { useLayoutEffect, useMemo, type ReactNode } from 'react'
 import type { RecommendationDisplay } from '../utils/experimentSurvey'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -17,6 +17,7 @@ import {
   AlertCircle,
   ArrowRight,
   Lightbulb,
+  Lock,
 } from 'lucide-react'
 import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
@@ -26,6 +27,7 @@ import {
   getPresentedRecommendations,
   getRouteStatusMessage,
 } from '../features/route/routePresentation'
+import './recommendation-cards.css'
 
 interface DashboardProps {
   onStartLearning: (module: string) => void
@@ -56,6 +58,7 @@ interface DashboardProps {
   submissionMode?: boolean
   persistentProgress?: boolean
   nodes?: readonly LearningNode[]
+  resumePanel?: ReactNode
 }
 
 const defaultNodes = getMvpLearningNodes()
@@ -80,6 +83,7 @@ export function Dashboard({
   submissionMode = false,
   persistentProgress = false,
   nodes: learningNodesArray = defaultNodes,
+  resumePanel,
 }: DashboardProps) {
   const overallProgress = (progress.completedNodeIds.length / progress.totalNodes) * 100
   const getStatusColor = (status: string) => {
@@ -99,12 +103,19 @@ export function Dashboard({
     }
   }
 
+  const { completedNodeIds } = progress
+  const { effectiveAssumedNodeIds } = routeResult
+  const prerequisiteProgress = useMemo(
+    () => ({ completedNodeIds, effectiveAssumedNodeIds }),
+    [completedNodeIds, effectiveAssumedNodeIds],
+  )
+
   // 前提条件のチェック
   const checkPrerequisites = (nodeId: string) => {
     const node = learningNodesArray.find(n => n.id === nodeId)
     if (!node) return { met: true, unmetNodes: [] }
     
-    const unmetNodes = getUnmetPrerequisites(nodeId, progress)
+    const unmetNodes = getUnmetPrerequisites(nodeId, prerequisiteProgress)
     
     return {
       met: unmetNodes.length === 0,
@@ -114,12 +125,11 @@ export function Dashboard({
     }
   }
 
-  const { completedNodeIds, assumedNodeIds } = progress
   const recommendations = useMemo(() => getPresentedRecommendations(routeResult, submissionMode ? isSubmissionNode : undefined)
     .map(recommendation => ({
       ...recommendation,
-      missing: getUnmetPrerequisites(recommendation.node.id, { completedNodeIds, assumedNodeIds }),
-    })), [routeResult, submissionMode, completedNodeIds, assumedNodeIds])
+      missing: getUnmetPrerequisites(recommendation.node.id, prerequisiteProgress),
+    })), [routeResult, submissionMode, prerequisiteProgress])
   useLayoutEffect(() => {
     onRecommendationDisplay?.({
       route_version: routeResult.specVersion,
@@ -241,14 +251,17 @@ export function Dashboard({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {resumePanel}
+
               {/* routeGeneratorが返した生成順を保つ上位3件 */}
-              <div
-                className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-green-50 border-2 border-blue-200 rounded-lg"
+              <section
+                className="recommendation-panel"
+                aria-labelledby="recommendation-heading"
                 data-testid="route-recommendation-panel"
               >
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                   <Lightbulb className="w-5 h-5 text-blue-600" />
-                  <h3 className="font-semibold text-blue-900">現在のおすすめルート</h3>
+                  <h3 id="recommendation-heading" className="font-semibold text-blue-900">現在のおすすめルート</h3>
                   {recommendations.length > 0 && <Badge variant="outline" className="bg-white text-blue-700 border-blue-300">
                     上位{recommendations.length}件
                   </Badge>}
@@ -274,59 +287,87 @@ export function Dashboard({
                   </div>
                 )}
 
-                  {recommendations.length > 0 && (
-                  <div className="space-y-3" data-testid="route-recommendation-list">
+                {recommendations.length > 0 && (
+                  <ol className="recommendation-list" role="list" data-testid="route-recommendation-list">
                     {recommendations.map((recommendation, index) => {
-                      const prerequisite = {
-                        met: recommendation.missing.length === 0,
-                        unmetNodes: recommendation.missing.map(id => learningNodesArray.find(node => node.id === id)?.title ?? id),
-                      }
-                      const isStarting = startingRecommendationNodeId === recommendation.node.id
+                      const { node, reasons, missing } = recommendation
+                      const mainReason = reasons.find(reason => reason.reasonCode !== 'REVIEW') ?? reasons[0]
+                      const supportingReasons = reasons.filter(reason => reason !== mainReason)
+                      const supportingLabels = [...new Set(supportingReasons.map(reason => reason.label))]
+                      const isStarting = startingRecommendationNodeId === node.id
+                      const isReview = completedNodeIds.includes(node.id) || reasons.some(reason => reason.reasonCode === 'REVIEW')
+                      const action = progress.inProgressNodeId === node.id ? 'この単元を開く'
+                        : isReview ? 'この単元を復習する' : 'この単元を始める'
                       return (
-                      <div
-                        key={recommendation.node.id}
-                        data-testid={`route-recommendation-${recommendation.node.id}`}
-                        className={`p-3 bg-white rounded-lg border-2 ${
-                          index === 0 ? 'border-blue-400 shadow-md' : 'border-gray-200'
-                        }`}
-                      >
-                        <div className="dashboard-node-layout flex flex-col items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2 mb-2">
-                              <Badge className="bg-blue-600 text-white">{submissionMode ? index + 1 : recommendation.order}番目</Badge>
-                              <h4 className="font-medium">{recommendation.node.title}</h4>
-                            </div>
-                            <div className="space-y-2">
-                              {recommendation.reasons.map(reason => (
-                                <div key={`${reason.reasonCode}:${reason.evidenceKind}:${reason.evidenceRefId}`} className="text-sm">
-                                  {prerequisite.met && <p>{reason.message}</p>}
-                                </div>
-                              ))}
-                            </div>
+                        <li
+                          key={node.id}
+                          data-testid={`route-recommendation-${node.id}`}
+                          className="recommendation-card"
+                        >
+                          <div className="recommendation-card-heading">
+                            <span className="recommendation-rank">{submissionMode ? index + 1 : recommendation.order}番目</span>
+                            <h4>{node.title}</h4>
                           </div>
-                          {prerequisite.met ? (
-                            <Button
-                              onClick={() => onRecommendationStart(recommendation.node.id)}
-                              disabled={surveyBusy}
-                              aria-busy={isStarting}
-                              size={index === 0 ? 'lg' : 'sm'}
-                              variant={index === 0 ? 'default' : 'outline'}
-                            >
-                              {index === 0 && <ArrowRight className="w-4 h-4 mr-1" />}
-                              {isStarting ? '単元を開いています…' : 'この単元を始める'}
-                            </Button>
-                          ) : (
-                            <p className="text-sm text-muted-foreground" data-testid="route-prerequisite">
-                              先に学ぶ単元: {prerequisite.unmetNodes.join('、')}
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                          <div className="recommendation-card-layout">
+                            <div className="recommendation-reasons">
+                              <p className="recommendation-label">おすすめの理由</p>
+                              <p className="recommendation-main-reason" data-testid="primary-recommendation-reason">
+                                {mainReason.message}
+                              </p>
+                              {supportingReasons.length > 0 && (
+                                <details className="recommendation-details">
+                                  <summary>
+                                    ほかの理由（{supportingReasons.length}件）
+                                    {supportingLabels.map(label => (
+                                      <span key={label} className="recommendation-reason-label">{label}</span>
+                                    ))}
+                                  </summary>
+                                  <ul>
+                                    {supportingReasons.map((reason, reasonIndex) => (
+                                      <li key={`${reason.reasonCode}:${reason.evidenceRefId}:${reasonIndex}`}>{reason.message}</li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              )}
+                            </div>
+                            {missing.length === 0 ? (
+                              <div className="recommendation-availability">
+                                <p className="recommendation-label">
+                                  <CheckCircle aria-hidden="true" />
+                                  今すぐ学べます
+                                </p>
+                                <Button
+                                  className="recommendation-action"
+                                  onClick={() => onRecommendationStart(node.id)}
+                                  disabled={surveyBusy}
+                                  aria-busy={isStarting}
+                                  variant={index === 0 ? 'default' : 'outline'}
+                                >
+                                  {isStarting ? '単元を開いています…' : action}
+                                  <ArrowRight aria-hidden="true" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <div className="recommendation-availability recommendation-availability-waiting" data-testid="route-prerequisite">
+                                <p className="recommendation-label">
+                                  <Lock aria-hidden="true" />
+                                  前提単元の完了待ち
+                                </p>
+                                <p>先に学ぶ単元</p>
+                                <ul>
+                                  {missing.map(id => (
+                                    <li key={id}>{learningNodesArray.find(lesson => lesson.id === id)?.title ?? id}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        </li>
                       )
                     })}
-                  </div>
+                  </ol>
                 )}
-              </div>
+              </section>
 
               <h3 className="mb-3 text-lg font-medium">すべての単元</h3>
               {(() => {
