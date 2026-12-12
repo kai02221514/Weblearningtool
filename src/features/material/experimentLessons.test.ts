@@ -25,17 +25,17 @@ function loadExample(example: LearningMaterialExample) {
 
 afterEach(() => document.body.replaceChildren())
 
-it('keeps the 44 lessons and 19 numbered examples in order with one exercise per unit', () => {
-  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v6')
+it('keeps 44 sections and 19 numbered examples with exercises starting in the second unit', () => {
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v7')
   const units = EXPERIMENT_NODES.map(node => resolveLearningMaterial(node.id)!)
-  expect(units.map(unit => unit.sections.length)).toEqual([6, 5, 5, 5, 7, 6, 5, 5])
+  expect(units.map(unit => unit.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
   const sections = units.flatMap(unit => unit.sections)
   expect(new Set(sections.map(section => section.sectionId)).size).toBe(44)
   const titles = sections.map(section => section.title.split('　').slice(1).join('　'))
   expect(new Set(titles).size).toBe(44)
   expect(titles).not.toContain('今回学ぶこと')
   expect(sections.filter(section => section.troubleshooting)).toHaveLength(11)
-  expect(sections.filter(section => section.answer)).toHaveLength(8)
+  expect(sections.filter(section => section.answer)).toHaveLength(7)
   const examples = units.flatMap(unit => examplesFor(unit.nodeId))
   expect(examples).toHaveLength(19)
   examples.forEach((example, index) => {
@@ -47,7 +47,7 @@ it.each(EXPERIMENT_NODES)('publishes concept-led material with valid preview exa
   const material = resolveLearningMaterial(node.id)!
   expect(material.title).toBe(node.title)
   expect(material.sections[0].blocks[0].kind).toBe('paragraph')
-  expect(material.sections.at(-1)?.answer?.length).toBeGreaterThan(0)
+  if (node.id !== 'html-800') expect(material.sections.at(-1)?.answer?.length).toBeGreaterThan(0)
   expect(material.references?.length).toBeGreaterThan(0)
   const examples = examplesFor(node.id)
   expect(examples.length).toBeGreaterThan(0)
@@ -63,13 +63,47 @@ it.each(EXPERIMENT_NODES)('publishes concept-led material with valid preview exa
   }
 })
 
-it('introduces the relationship between web pages, browsers and HTML before code', () => {
+it('compares the three languages before introducing headings, paragraphs or editing', () => {
   const lesson = resolveLearningMaterial('html-800')!
-  const intro = lesson.sections[0].blocks.flatMap(block => block.kind === 'paragraph' ? [block.content] : []).join(' ')
-  expect(intro).toMatch(/ブラウザー/)
-  expect(intro).toMatch(/HTML/)
+  expect(JSON.stringify(lesson.sections)).not.toMatch(/見出し|段落|<h1>|<p>|実践課題/)
+  const blocks = lesson.sections.flatMap(section => section.blocks)
+  expect(blocks.some(block => block.kind === 'code')).toBe(false)
+  const roles = blocks.find(block => block.kind === 'table')
+  expect(roles?.rows.map(row => row[1])).toEqual(['**HTML**', '**CSS**', '**JavaScript**'])
+  expect(lesson.sections.some(section => section.answer)).toBe(false)
   expect(lesson.sections[1].blocks.some(block => block.kind === 'list'
     && block.items.some(item => item.includes('Webサーバー')))).toBe(true)
+})
+
+it('demonstrates that editing alone leaves the list intact and clicking appends literal text', () => {
+  const doc = loadExample(examplesFor('html-800')[0])
+  const field = doc.querySelector('input')!
+  const add = doc.querySelector('button')!
+  const tasks = () => [...doc.querySelectorAll('li')].map(item => item.textContent)
+  expect(field.value).toBe('本を返す')
+  expect(tasks()).toEqual(['水をやる'])
+  add.click()
+  expect(field.value).toBe('')
+  field.value = '<b>読む</b>'
+  field.dispatchEvent(new Event('input'))
+  expect(tasks()).toEqual(['水をやる', '本を返す'])
+  add.click()
+  field.value = '　 '
+  add.click()
+  expect(tasks()).toEqual(['水をやる', '本を返す', '<b>読む</b>'])
+})
+
+it('explains both tags before showing the whole HTML document in the first writing unit', () => {
+  const lesson = resolveLearningMaterial('html-810')!
+  const first = JSON.stringify(lesson.sections[0].blocks)
+  for (const term of ['見出し', '段落', '開始タグ', '終了タグ', '<h1>', '</h1>', '<p>', '</p>']) {
+    expect(first).toContain(term)
+  }
+  const example = examplesFor('html-810').find(item => item.title.startsWith('見本03'))!
+  const doc = new DOMParser().parseFromString(example.html, 'text/html')
+  expect(doc.querySelector('head > title')?.textContent).toBe('用事メモ｜練習')
+  expect(doc.querySelector('body > h1')?.textContent).toBe('今日のやること')
+  expect(doc.querySelector('body > h1 + p')?.textContent).toBe('予定を一つずつ確かめます。')
 })
 
 it('copies the current input only when the preview button is clicked', () => {

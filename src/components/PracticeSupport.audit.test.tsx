@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import appHtml from '../../index.html?raw'
-import { EXPERIMENT_NODE_IDS, experimentLearningNodes, type ExperimentNodeId } from '../domain/experimentCurriculum'
+import { EXPERIMENT_INTRO_ID, EXPERIMENT_NODE_IDS, experimentLearningNodes } from '../domain/experimentCurriculum'
 import { getMvpLearningNodes, MVP_NODE_IDS, type MvpNodeId } from '../domain/mvpScope'
 import { getExperimentPracticeChallenge } from '../features/practice/experimentPracticeChallenges'
 import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeChallenges'
@@ -34,9 +34,10 @@ const legacySolutions: Record<MvpNodeId, (source: string) => string> = {
   'css-060': source => source.replace('padding: 0', 'padding: 16px').replace('margin: 0', 'margin: 24px'),
 }
 
-const experimentSolutions: Record<ExperimentNodeId, (source: string) => string> = {
-  'html-800': source => source.replace('<h1></h1>', '<h1>やること</h1>'),
+const practiceIds = EXPERIMENT_NODE_IDS.filter(id => id !== EXPERIMENT_INTRO_ID)
+const experimentSolutions: Record<typeof practiceIds[number], (source: string) => string> = {
   'html-810': source => source.replace('<!-- titleを書く -->', '<title>やること</title>')
+    .replace('<!-- h1を書く -->', '<h1>今日のやること</h1>')
     .replace('<!-- pを書く -->', '<p>今日の案内</p>'),
   'html-840': source => source.replace('<!-- liを1つ追加する -->', '<li>課題を試す</li>'),
   'html-880': source => source.replace('id="task-text"', 'id="task-text" name="task"'),
@@ -181,7 +182,7 @@ describe('practice support in the standard curriculum', () => {
 })
 
 describe('practice support in the experimental curriculum', () => {
-  it.each(EXPERIMENT_NODE_IDS)('%s displays all support and completes its worked example', nodeId => {
+  it.each(practiceIds)('%s displays all support and completes its worked example', nodeId => {
     const challenge = getExperimentPracticeChallenge(nodeId)!
     const onComplete = vi.fn()
     const onStartLearning = vi.fn()
@@ -355,7 +356,7 @@ describe('worked JavaScript solutions in the experimental curriculum', () => {
   })
 })
 
-it.each(EXPERIMENT_NODE_IDS)('checks markup structure outside the task rules for %s', nodeId => {
+it.each(practiceIds)('checks markup structure outside the task rules for %s', nodeId => {
   const challenge = getExperimentPracticeChallenge(nodeId)!
   const onErrorDisplay = vi.fn()
   const onComplete = vi.fn()
@@ -397,13 +398,13 @@ it.each(EXPERIMENT_NODE_IDS)('checks markup structure outside the task rules for
 })
 
 it('offers only startable related units when common CSS and JavaScript issues appear in an HTML task', () => {
-  const challenge = getExperimentPracticeChallenge('html-800')!
+  const challenge = getExperimentPracticeChallenge('html-810')!
   const onStartLearning = vi.fn()
   const cssUnit = experimentLearningNodes.find(node => node.id === 'css-811')!
   const jsUnit = experimentLearningNodes.find(node => node.id === 'js-810')!
   render(<ExperimentPractice
     challenge={challenge}
-    draftCode={experimentSolutions['html-800'](challenge.initialCode) + '\n'
+    draftCode={experimentSolutions['html-810'](challenge.initialCode) + '\n'
       + '<style>p { color: }</style>\n<script>document.getElementById("absent")</script>\n<script>const broken =</script>'}
     onComplete={vi.fn()}
     onDashboard={vi.fn()}

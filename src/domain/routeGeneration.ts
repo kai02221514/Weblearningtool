@@ -1,3 +1,10 @@
+import {
+  EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES,
+  KNOWLEDGE_CONCEPT_VALUES,
+  type KnowledgeConcept,
+  type ProgrammingExperience,
+  type RuleConfidence,
+} from "../../supabase/functions/_shared/diagnosis";
 // 学習ノード定義からカタログの版番号を取得する。
 import learningNodesData from "../data/learningNodes";
 // MVP対象のノード一覧と、そのIDだけを許可する型を利用する。
@@ -7,13 +14,7 @@ import { getMvpLearningNodes, type LearningNodeId } from "./mvpScope";
 export const ROUTE_SPEC_VERSION = "route-spec/1.2" as const;
 
 // 診断で受け付ける回答値を、質問ごとの文字列の候補として定義する。
-export type ProgrammingExperience = "yes" | "no";
-export type RuleConfidence = "none" | "low" | "partial" | "confident";
-export type KnowledgeConcept =
-  | "visual_only"
-  | "unknown"
-  | "somewhat"
-  | "structure_style";
+export type { KnowledgeConcept, ProgrammingExperience, RuleConfidence };
 
 // 診断画面などから渡される回答。未回答や外部入力も検査できるよう、string・null・undefinedを許容する。
 export interface DiagnosisAnswers {
@@ -221,19 +222,16 @@ function isRuleConfidence(value: unknown): value is RuleConfidence {
   );
 }
 
-// HTMLとCSSの役割に関する理解について、定義済みの4択だけを有効とする。
-function isKnowledgeConcept(value: unknown): value is KnowledgeConcept {
-  return (
-    value === "visual_only" ||
-    value === "unknown" ||
-    value === "somewhat" ||
-    value === "structure_style"
-  );
+// 初回診断の第3問は教材ごとに意味が異なる。旧回答を別の設問の正答に読み替えない。
+function isKnowledgeConcept(value: unknown, experiment: boolean): value is KnowledgeConcept {
+  const allowed: readonly string[] = experiment ? EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES : KNOWLEDGE_CONCEPT_VALUES;
+  return typeof value === "string" && allowed.includes(value);
 }
 
 // 回答のうち有効な値だけを集め、判定で参照した情報として返せる形へ変換する。
 function collectValidAnswers(
   diagnosis: DiagnosisAnswers,
+  experiment: boolean,
 ): StartNodeDecision["usedAnswers"] {
   const usedAnswers: StartNodeDecision["usedAnswers"] = [];
 
@@ -250,7 +248,7 @@ function collectValidAnswers(
       value: diagnosis.rule_confidence,
     });
   }
-  if (isKnowledgeConcept(diagnosis.knowledge_concept)) {
+  if (isKnowledgeConcept(diagnosis.knowledge_concept, experiment)) {
     usedAnswers.push({
       questionId: "knowledge_concept",
       value: diagnosis.knowledge_concept,
@@ -260,14 +258,17 @@ function collectValidAnswers(
   return usedAnswers;
 }
 
-// 診断回答を決定表へ当てはめ、html-000またはhtml-010のどちらから始めるか決める。
+// 各教材の診断表に従い、第1単元または第2単元から開始する。
 export function decideStartNode(
   diagnosis: DiagnosisAnswers | null,
+  experiment = false,
 ): StartNodeDecision {
-  // DG-RULE-4: 診断そのものがない場合は、安全側としてhtml-000から開始して警告を返す。
+  const first = experiment ? "html-800" : "html-000";
+  const second = experiment ? "html-810" : "html-010";
+  // DG-RULE-4: 診断そのものがない場合は、安全側として第1単元から開始して警告を返す。
   if (diagnosis === null) {
     return {
-      startNodeId: "html-000",
+      startNodeId: first,
       assumedNodeIds: [],
       matchedRuleId: "DG-RULE-4",
       usedAnswers: [],
@@ -278,7 +279,7 @@ export function decideStartNode(
   // DG-RULE-1: 未経験という回答だけで初学者と判断できるため、残りの回答は要求しない。
   if (diagnosis.programming_experience === "no") {
     return {
-      startNodeId: "html-000",
+      startNodeId: first,
       assumedNodeIds: [],
       matchedRuleId: "DG-RULE-1",
       usedAnswers: [
@@ -300,18 +301,19 @@ export function decideStartNode(
   if (
     isProgrammingExperience(programmingExperience) &&
     isRuleConfidence(ruleConfidence) &&
-    isKnowledgeConcept(knowledgeConcept)
+    isKnowledgeConcept(knowledgeConcept, experiment)
   ) {
-    const usedAnswers = collectValidAnswers(diagnosis);
+    const usedAnswers = collectValidAnswers(diagnosis, experiment);
     // DG-RULE-2: 経験があっても、自信が低いか概念理解が弱い場合は基礎から開始する。
     if (
       ruleConfidence === "none" ||
       ruleConfidence === "low" ||
-      knowledgeConcept === "visual_only" ||
-      knowledgeConcept === "unknown"
+      (experiment
+        ? knowledgeConcept !== "roles_correct"
+        : knowledgeConcept !== "somewhat" && knowledgeConcept !== "structure_style")
     ) {
       return {
-        startNodeId: "html-000",
+        startNodeId: first,
         assumedNodeIds: [],
         matchedRuleId: "DG-RULE-2",
         usedAnswers,
@@ -319,23 +321,23 @@ export function decideStartNode(
       };
     }
 
-    // DG-RULE-3: 経験があり、ルールと概念も一定以上理解していればhtml-010から開始する。
-    // 飛ばすhtml-000は完了済みではなく、診断による習得仮定として記録する。
+    // DG-RULE-3: 経験があり、ルールと概念も一定以上理解していれば第2単元から開始する。
+    // 飛ばす第1単元は完了済みではなく、診断による習得仮定として記録する。
     return {
-      startNodeId: "html-010",
-      assumedNodeIds: ["html-000"],
+      startNodeId: second,
+      assumedNodeIds: [first],
       matchedRuleId: "DG-RULE-3",
       usedAnswers,
       warnings: [],
     };
   }
 
-  // DG-RULE-4: 回答が不足または不正な場合もhtml-000へ戻し、有効だった回答だけを記録する。
+  // DG-RULE-4: 回答が不足または不正な場合も第1単元へ戻し、有効だった回答だけを記録する。
   return {
-    startNodeId: "html-000",
+    startNodeId: first,
     assumedNodeIds: [],
     matchedRuleId: "DG-RULE-4",
-    usedAnswers: collectValidAnswers(diagnosis),
+    usedAnswers: collectValidAnswers(diagnosis, experiment),
     warnings: ["DIAGNOSIS_INCOMPLETE"],
   };
 }

@@ -5,8 +5,8 @@ import { resolveQuizByNodeId } from './quizUiModel'
 
 // Answers from the lesson audit, independent of choice IDs and display order.
 const answers: Record<ExperimentNodeId, [string, string, string]> = {
-  'html-800': ['<p> と </p> の間', 'CSS', '押したときに用事を一覧に加える'],
-  'html-810': ['body の中', '用事メモ', '<p><strong>本</strong>を返す</p>'],
+  'html-800': ['「消す」と書いたボタンを置く', 'CSS', '押すと一覧に入力した用事が増える'],
+  'html-810': ['一行目が見出し、二行目が段落', '用事メモ', '<p><strong>本</strong>を返す</p>'],
   'html-840': ['ul', '</li> と </ul> の間', '<ol> と </ol>'],
   'html-880': ['memo-text', 'day', 'type="submit" のボタンだけ'],
   'css-811': ['.memo', 'セミコロン（;）', '「追加」ボタンだけ'],
@@ -15,9 +15,20 @@ const answers: Record<ExperimentNodeId, [string, string, string]> = {
   'js-830': ['data.get("plan")', '本␣を返す', 'item.textContent = text;'],
 }
 
+it('versions the two revised introductory quizzes independently of the six unchanged units', () => {
+  expect(EXPERIMENT_NODE_IDS.map(id => resolveQuizByNodeId(id)?.questionSetVersion)).toEqual([
+    'quiz-html-800/v1.2', 'quiz-html-810/v1.2', 'quiz-html-840/v1.1', 'quiz-html-880/v1.1',
+    'quiz-css-811/v1.1', 'quiz-js-810/v1.1', 'quiz-js-820/v1.1', 'quiz-js-830/v1.1',
+  ])
+})
+
+it('lets the learner answer the introductory quiz without recognizing HTML tags', () => {
+  const questions = resolveQuizByNodeId('html-800')!.questions
+  expect(JSON.stringify(questions)).not.toMatch(/<\/?[a-z]|見出し|段落|タグ/)
+})
+
 it.each(EXPERIMENT_NODE_IDS)('%s grades only the lesson answer and keeps the two-of-three threshold', nodeId => {
   const quiz = resolveQuizByNodeId(nodeId)!
-  expect(quiz.questionSetVersion).toBe(`quiz-${nodeId}/v1.1`)
   expect(quiz.questions).toHaveLength(3)
 
   const selections = quiz.questions.map((question, index) => {

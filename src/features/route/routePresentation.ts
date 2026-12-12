@@ -75,6 +75,10 @@ export function formatRecommendationReason(reason: RecommendationReason, nodeId?
     }
   }
   if (reason.reasonCode === 'DIAGNOSIS_START' && Object.hasOwn(diagnosisReasons, reason.evidence.refId)) {
+    if (nodeId === 'html-810') {
+      return 'プログラミング経験と規則の理解があり、三つの言語の役割も正しく選べたため、導入を省いてHTMLの書き方から始めます。'
+    }
+    if (nodeId === 'html-800') return 'まず、同じページでHTML・CSS・JavaScriptが何を担当するかを見てみましょう。'
     return diagnosisReasons[reason.evidence.refId as StartNodeRuleId]
   }
   if (reason.reasonCode === 'ERROR_REMEDIATION') {

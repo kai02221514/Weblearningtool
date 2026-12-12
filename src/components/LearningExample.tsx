@@ -37,7 +37,7 @@ export function LearningExample({ example }: { example: LearningMaterialExample 
       <div className="material-example-grid">
         {example.javascript ? (
           <details className="material-details">
-            <summary>HTMLとJavaScriptのコードを読む</summary>
+            <summary>{example.css ? 'HTML・CSS・JavaScript' : 'HTMLとJavaScript'}のコードを読む</summary>
             {code}
           </details>
         ) : code}

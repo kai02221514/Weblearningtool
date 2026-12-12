@@ -91,8 +91,16 @@ const legacyConcepts = {
 
 export const METACOGNITION_CONCEPTS = {
   ...legacyConcepts,
-  'html-800': legacyConcepts['html-000'],
-  'html-810': legacyConcepts['html-010'],
+  'html-800': [
+    { id: 'html-structure', label: 'HTMLで入力欄やボタン、一覧などの構造を表す' },
+    { id: 'css-appearance', label: 'CSSでボタンの色や余白を決める' },
+    { id: 'js-interaction', label: 'JavaScriptでボタンを押したときに用事を一覧に加える' },
+  ],
+  'html-810': [
+    legacyConcepts['html-010'][0],
+    legacyConcepts['html-010'][1],
+    { id: 'head-body', label: 'headに題名のtitle、bodyに見出しのh1と段落のpを書く' },
+  ],
   'html-840': legacyConcepts['html-040'],
   'css-811': legacyConcepts['css-011'],
   'html-880': [

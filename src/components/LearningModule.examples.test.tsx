@@ -7,6 +7,22 @@ import { LearningModule } from './LearningModule'
 
 afterEach(cleanup)
 
+it('shows the interactive introduction with all three sources folded away', () => {
+  render(<LearningModule currentNodeId="html-800" currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
+  const summary = screen.getByText('HTML・CSS・JavaScriptのコードを読む')
+  const sources = summary.closest('details')!
+  expect(sources.open).toBe(false)
+  expect([...sources.querySelectorAll('pre')].map(block => block.getAttribute('aria-label')))
+    .toEqual(['HTML のコード', 'CSS のコード', 'JavaScript のコード'])
+  const frame = screen.getByTitle(/見本01.*のプレビュー/)
+  expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
+  expect(frame.closest('details')).toBeNull()
+  const doc = new DOMParser().parseFromString(frame.getAttribute('srcdoc')!, 'text/html')
+  expect(doc.querySelector('button')?.textContent).toBe('追加')
+  expect(doc.querySelector('style')?.textContent).toContain('background-color')
+  expect(doc.querySelector('script')?.textContent).toContain('addEventListener')
+})
+
 it('opens experiment material in readable text view with in-page links and a real CSS preview', () => {
   render(<LearningModule currentNodeId="css-811" currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
   expect(screen.getByRole('tab', { name: 'テキスト形式' }).getAttribute('aria-selected')).toBe('true')
@@ -55,7 +71,7 @@ it('leaves Enter to the answer disclosure on the last slide instead of opening t
   const onComplete = vi.fn()
   render(<LearningModule currentNodeId="html-810" currentNodeName="" onComplete={onComplete} onDashboard={vi.fn()} />)
   await user.click(screen.getByRole('tab', { name: 'スライド形式' }))
-  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: '次へ' }))
+  for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: '次へ' }))
   const summary = screen.getByText('答えと理由を読む')
   const answer = summary.closest('details')!
   expect(answer.open).toBe(false)
