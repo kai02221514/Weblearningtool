@@ -9,6 +9,8 @@ interface LearningShortcutInput {
 
 const interactiveTargetSelector = [
   'button',
+  'summary',
+  'pre[tabindex]',
   'a',
   'input',
   'textarea',

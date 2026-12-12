@@ -39,7 +39,7 @@
 
 ## 設定と版
 
-`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v1` は、教材 `experiment-lessons/v5`、確認テスト `quiz-<単元ID>/v1.0`、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.2`。研究用の推薦表示にはカタログと推薦データの版を記録し、履修には実際に開いた教材と問題集合の版を記録する。
+`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v1` は、教材 `experiment-lessons/v6`、確認テスト `quiz-<単元ID>/v1.0`、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.2`。研究用の推薦表示にはカタログと推薦データの版を記録し、履修には実際に開いた教材と問題集合の版を記録する。
 
 `experiment-lessons/v2` では、HTML文書・リストの案内を実践と照合し、CSSのフォーカスとJavaScriptのイベントを試せるHTMLを補った。DOM参照、ボタン・Enter、安全な文字表示を試す手順をひな形とそろえた。単元ID、確認テスト、エラー対応の版は従来どおり。旧本文 `experiment-lessons/v1` はコミット `788759d4` の同じパスで参照できる。
 
@@ -66,3 +66,9 @@ DOM参照、イベントの種類、フォームの既定処理、文字列表�
 ## 文章の流れを整える改訂
 
 `experiment-lessons/v5` では、8単元の説明と見本の案内を、前の文や画面で観察したことから次の仕組みを理解できる段落に整えた。学習する概念、見本コード、確認テスト、実践課題を引き継ぐ。v4の本文・見本はコミット `3e68df61` で参照できる。 [文章の調査と推敲](material-prose-review.md)
+
+## やることリストを題材にした改稿第2稿（D-053）
+
+`experiment-lessons/v6` は、8単元44節の目次・本文と単元末の練習を改めた。見本01〜15のコードは維持し、16〜19は入力を段落に写す、操作ごとの変化を比べる、フォームの値を取り出す、用事を一件ずつ加える順にした。テキスト形式では単元ごとの早見表から説明へ戻れる。練習の答えとJavaScriptの長い見本コードは必要なときに開いて読める。
+
+単元と節のID、前提関係、確認テスト24問、実践8課題、推薦の対応表は維持する。実践では現在のプレビューで実行エラーを検出した場合、修正して再度動作を確認するまで完了できない。一般診断の内容を研究ログや推薦理由に追加しない。旧版の教材はコミット `fc7b0720` を参照できる。過去の履修に記録した版は書き換えない。

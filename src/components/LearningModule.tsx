@@ -24,6 +24,7 @@ import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { LearningExample } from './LearningExample'
+import { MaterialText } from './MaterialText'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import './learning-material.css'
 
@@ -45,12 +46,12 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
   if (block.kind === 'example') return <LearningExample example={block} />
 
   if (block.kind === 'paragraph') {
-    return <p className="leading-7 text-muted-foreground">{block.content}</p>
+    return <p className="leading-7 text-muted-foreground"><MaterialText>{block.content}</MaterialText></p>
   }
 
   if (block.kind === 'code') {
     return (
-      <pre className="material-block-code overflow-x-auto rounded-lg bg-slate-950 p-4 text-sm text-slate-50">
+      <pre tabIndex={0} aria-label={block.language + ' の抜粋'} className="material-block-code overflow-x-auto rounded-lg bg-slate-950 p-4 text-sm text-slate-50">
         <code>{block.content}</code>
       </pre>
     )
@@ -64,7 +65,7 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
           ? 'list-decimal space-y-2 pl-6 text-muted-foreground'
           : 'list-disc space-y-2 pl-6 text-muted-foreground'}
       >
-        {block.items.map(item => <li key={item}>{item}</li>)}
+        {block.items.map(item => <li key={item}><MaterialText>{item}</MaterialText></li>)}
       </List>
     )
   }
@@ -76,7 +77,7 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
           <tr>
             {block.headers.map(header => (
               <th key={header} className="border bg-slate-50 px-3 py-2 font-medium">
-                {header}
+                <MaterialText>{header}</MaterialText>
               </th>
             ))}
           </tr>
@@ -86,7 +87,7 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
             <tr key={`${rowIndex}-${row.join('-')}`}>
               {row.map((cell, cellIndex) => (
                 <td key={`${cellIndex}-${cell}`} className="border px-3 py-2 align-top">
-                  {cell}
+                  <MaterialText>{cell}</MaterialText>
                 </td>
               ))}
             </tr>
@@ -104,6 +105,14 @@ function MaterialSection({ section, anchor }: { section: LearningMaterialSection
       {section.blocks.map((block, index) => (
         <MaterialBlock key={`${section.sectionId}-${index}`} block={block} />
       ))}
+      {section.answer && (
+        <details className="material-details">
+          <summary>答えと理由を読む</summary>
+          <div className="material-section">
+            {section.answer.map((block, index) => <MaterialBlock key={index} block={block} />)}
+          </div>
+        </details>
+      )}
     </section>
   )
 }
@@ -180,6 +189,9 @@ export function LearningModule({
   }
 
   const currentSection = material.sections[slideIndex]
+  const hints = material.sections.flatMap(section => section.troubleshooting
+    ? [{ sectionId: section.sectionId, title: section.title, ...section.troubleshooting }]
+    : [])
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -229,7 +241,8 @@ export function LearningModule({
               </TabsList>
               {experimentLesson && (
                 <p className="material-example-guide">
-                  見本を読むときは、コードと「表示・動作」の枠を見比べてみましょう。入力欄やボタンがある見本では、操作したときの変化も試せます。自分でコードを書き換える練習は実践課題で行います。
+                  コードと「表示・動作」の枠を見比べてみましょう。見本の入力欄やボタンは操作できます。コードの編集は実践課題で行います。
+                  {activeTab === 'slides' && 'スライドを移ると見本は初期状態に戻ります。前の見本を試しながら読むにはテキスト形式を使ってください。'}
                 </p>
               )}
 
@@ -290,6 +303,19 @@ export function LearningModule({
                           <li key={section.sectionId}><a href={`#material-${section.sectionId}`}>{section.title}</a></li>
                         ))}
                       </ul>
+                      {hints.length > 0 && (
+                        <details className="material-details">
+                          <summary>つまずいたときの早見表</summary>
+                          <dl>
+                            {hints.map(({ sectionId, title, symptom, hint }) => (
+                              <div key={sectionId}>
+                                <dt>{symptom}</dt>
+                                <dd><MaterialText>{hint}</MaterialText> <a href={`#material-${sectionId}`}>{title}</a></dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </details>
+                      )}
                     </nav>
                   )}
                   {material.sections.map(section => (

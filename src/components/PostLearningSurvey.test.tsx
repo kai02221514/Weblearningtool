@@ -69,7 +69,7 @@ it('groups available questions in definition order and submits each authored opt
     .toEqual(['推薦', '教材の難しさ', '利用の継続'])
   expect(screen.queryByText('JavaScriptの教材の難しさ')).toBeNull()
   const difficulty = within(screen.getByRole('group', { name: 'HTMLの教材の難しさはどうでしたか？' }))
-  expect(difficulty.getByText(/HTML文書の基本骨格/)).toBeTruthy()
+  expect(difficulty.getByText(/HTML文書の題名と本文を書き分ける/)).toBeTruthy()
   expect(difficulty.queryByRole('radio', { name: 'あてはまる' })).toBeNull()
   await user.click(difficulty.getByRole('radio', { name: 'やややさしかった' }))
   expect(screen.queryByRole('radio', { name: '見ていない・体験していない' })).toBeNull()

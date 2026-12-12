@@ -40,6 +40,48 @@
   line-height: 1.75;
 }
 
+.material-inline-code {
+  background: #eef3f8;
+  border-radius: .25rem;
+  padding: .06em .22em;
+  color: #143b60;
+  font-size: .94em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.material-details {
+  min-width: 0;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.material-details summary {
+  color: #1e4a72;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.material-details[open] summary,
+.material-details dt {
+  margin-bottom: .5rem;
+}
+
+.material-text-nav .material-details,
+.material-details dt {
+  margin-top: .75rem;
+}
+
+.material-details dt {
+  font-weight: 600;
+}
+
+.material-section > .material-details {
+  border-left: 3px solid #5080ac;
+  padding: .75rem 1rem;
+  background: #f6f8fb;
+}
+
 .material-block-code,
 .material-block-table {
   min-inline-size: 0;

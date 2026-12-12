@@ -39,6 +39,8 @@ export interface LearningMaterialSection {
   sectionId: string
   title: string
   blocks: readonly LearningMaterialBlock[]
+  answer?: readonly LearningMaterialBlock[]
+  troubleshooting?: { symptom: string; hint: string }
 }
 
 export const MATERIAL_REVIEW_STATUSES = [
