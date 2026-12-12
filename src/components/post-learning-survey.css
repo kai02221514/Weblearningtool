@@ -140,12 +140,20 @@
   outline-offset: 2px;
 }
 
+.post-survey-progress,
 .post-survey-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
+.post-survey-progress {
+  color: #234a78;
+  font-weight: 600;
+}
+
+.post-survey-progress button,
 .post-survey-actions button {
   min-height: 2.75rem;
   max-width: 100%;

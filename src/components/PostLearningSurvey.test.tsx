@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -68,21 +68,63 @@ it('groups available questions in definition order and submits each authored opt
   expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
     .toEqual(['推薦', '教材の難しさ', '利用の継続'])
   expect(screen.queryByText('JavaScriptの教材の難しさ')).toBeNull()
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: '回答を保存する' })
+  expect(submit.disabled).toBe(true)
+  expect(screen.getByRole('status').textContent).toBe('未回答が3問あります。')
+  fireEvent.submit(submit.form!)
+  expect(onSubmit).not.toHaveBeenCalled()
   const difficulty = within(screen.getByRole('group', { name: 'HTMLの教材の難しさはどうでしたか？' }))
   expect(difficulty.getByText(/HTMLで題名・見出し・段落を書く/)).toBeTruthy()
   expect(difficulty.queryByRole('radio', { name: 'あてはまる' })).toBeNull()
-  await user.click(difficulty.getByRole('radio', { name: 'やややさしかった' }))
+  await user.click(difficulty.getByRole('radio', { name: 'やや難しかった' }))
   expect(screen.queryByRole('radio', { name: '見ていない・体験していない' })).toBeNull()
   expect(screen.queryByRole('radio', { name: '回答しない' })).toBeNull()
   const recommendationQuestion = within(screen.getByRole('group', { name: recommendation.text }))
   const selection = recommendationQuestion.getByRole<HTMLInputElement>('radio', { name: 'あてはまる' })
   await user.click(selection)
   expect(selection.checked).toBe(true)
+  expect(submit.disabled).toBe(true)
+  expect(screen.getByRole('status').textContent).toBe('未回答が1問あります。')
+  await user.click(screen.getByRole('button', { name: '最初の未回答へ' }))
+  const last = within(screen.getByRole('group', { name: 'また利用したいですか？' }))
+  expect(document.activeElement).toBe(last.getByRole('radio', { name: 'あてはまらない' }))
+  await user.click(last.getByRole('radio', { name: 'あてはまる' }))
+  expect(submit.disabled).toBe(false)
   await user.click(recommendationQuestion.getByRole('button', { name: '選択を取り消す' }))
   expect(selection.checked).toBe(false)
   expect(document.activeElement).toBe(recommendationQuestion.getByRole('radio', { name: 'あてはまらない' }))
-  await user.click(screen.getByRole('button', { name: '回答を保存する' }))
-  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ html_difficulty: 2 })
+  expect(submit.disabled).toBe(true)
+  fireEvent.submit(submit.form!)
+  expect(onSubmit).not.toHaveBeenCalled()
+  await user.click(selection)
+  await user.click(submit)
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ next_clarity: 2, html_difficulty: 4, follow: 2 })
+})
+
+it('does not create an empty submission when no question applies', async () => {
+  const onSubmit = vi.fn()
+  render(<SurveyWithDraft
+    survey={{ ...legacySurvey, questions: [{ ...recommendation, available: false }] }}
+    onSubmit={onSubmit}
+  />)
+  expect(screen.getByText(/提出は不要です/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '回答を保存する' })).toBeNull()
+  fireEvent.submit(screen.getByRole<HTMLButtonElement>('button', { name: 'ログイン画面へ戻る' }).form!)
+  expect(onSubmit).not.toHaveBeenCalled()
+})
+
+it('checks the displayed scale even for restored drafts and focuses the receipt after saving', () => {
+  const onSubmit = vi.fn()
+  const props = { onDraftChange: vi.fn(), onSubmit, onLogout: vi.fn() }
+  const { rerender } = render(<PostLearningSurvey {...props} survey={legacySurvey} draftAnswers={{ next_clarity: 3 }} />)
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: '回答を保存する' })
+  expect(submit.disabled).toBe(true)
+  rerender(<PostLearningSurvey {...props} survey={legacySurvey} draftAnswers={{ next_clarity: 'unanswered' }} />)
+  expect(submit.disabled).toBe(true)
+  document.documentElement.scrollTop = 1500
+  rerender(<PostLearningSurvey {...props} survey={{ ...legacySurvey, answers: { next_clarity: 1 } }} draftAnswers={{}} />)
+  expect(document.activeElement).toBe(screen.getByRole('status'))
+  expect(document.documentElement.scrollTop).toBe(0)
 })
 
 it('restores a saved v1 survey with its original scale and read-only answers', () => {
