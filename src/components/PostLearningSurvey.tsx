@@ -1,5 +1,5 @@
 import { EXPERIMENT_PRACTICE_ERRORS } from '../features/practice/experimentErrorChecks'
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { getLearningNodes } from '../domain/mvpScope'
 import type { PracticeErrorId } from '../features/learning/learningRecords'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
@@ -11,6 +11,8 @@ import './post-learning-survey.css'
 
 interface Props {
   survey: ExperimentSurvey
+  draftAnswers: SurveyAnswers
+  onDraftChange: Dispatch<SetStateAction<SurveyAnswers>>
   onSubmit: (answers: SurveyAnswers) => Promise<void>
   onLogout: () => void
   onDashboard?: () => void
@@ -22,10 +24,6 @@ const errorLabels: Partial<Record<PracticeErrorId, string>> = {
 }
 
 const nodeTitles = new Map(getLearningNodes().map(node => [node.id, node.title]))
-const optionalOptions = [
-  { value: 'unseen', label: '見ていない・体験していない' },
-  { value: 'unanswered', label: '回答しない' },
-] as const
 
 function groupAvailableQuestions(questions: readonly SurveyQuestion[]) {
   const groups: { title?: string; questions: SurveyQuestion[] }[] = []
@@ -38,44 +36,52 @@ function groupAvailableQuestions(questions: readonly SurveyQuestion[]) {
   return groups
 }
 
-function SurveyQuestionField({ question, scale, answer, disabled, onChange }: {
+function SurveyQuestionField({ question, scale, answer, saving, saved, onChange }: {
   question: SurveyQuestion
   scale: ExperimentSurvey['scale']
   answer?: SurveyAnswer | 'not_applicable'
-  disabled: boolean
-  onChange: (value: SurveyAnswer) => void
+  saving: boolean
+  saved: boolean
+  onChange: (value?: number) => void
 }) {
   const contextId = useId()
+  const field = useRef<HTMLFieldSetElement>(null)
   const unit = question.reference_node_id ? nodeTitles.get(question.reference_node_id) : undefined
   const groupScale = question.scale ?? scale
-  const renderOption = (option: { value: SurveyAnswer; label: string }) => (
-    <label key={option.value} className="post-survey-option">
-      <input
-        type="radio"
-        name={question.id}
-        checked={answer === option.value}
-        onChange={() => onChange(option.value)}
-      />
-      <span>{option.label}</span>
-    </label>
-  )
 
   return (
-    <fieldset className="post-survey-question" disabled={disabled} aria-describedby={unit ? contextId : undefined}>
+    <fieldset ref={field} className="post-survey-question" disabled={saving || saved} aria-describedby={unit ? contextId : undefined}>
       <legend>{question.text}</legend>
       {unit && <p id={contextId} className="post-survey-reference"><strong>振り返る単元</strong> {unit}</p>}
       <div className="post-survey-scale">
-        {groupScale.map(renderOption)}
+        {groupScale.map(option => (
+          <label key={option.value} className="post-survey-option">
+            <input
+              type="radio"
+              name={question.id}
+              checked={answer === option.value}
+              onChange={() => onChange(option.value)}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
       </div>
-      <div className="post-survey-alternatives">
-        {optionalOptions.map(renderOption)}
-      </div>
+      {saved && (answer === 'unseen' || answer === 'unanswered' || answer === undefined) && (
+        <p className="post-survey-answer-state">{answer === 'unseen' ? '未体験' : '未回答'}</p>
+      )}
+      {!saved && typeof answer === 'number' && (
+        <Button type="button" className="post-survey-clear" variant="outline" onClick={() => {
+          onChange()
+          field.current?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
+        }}>
+          選択を取り消す
+        </Button>
+      )}
     </fieldset>
   )
 }
 
-export function PostLearningSurvey({ survey, onSubmit, onLogout, onDashboard }: Props) {
-  const [answers, setAnswers] = useState<SurveyAnswers>({})
+export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, onSubmit, onLogout, onDashboard }: Props) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
@@ -86,12 +92,12 @@ export function PostLearningSurvey({ survey, onSubmit, onLogout, onDashboard }: 
   const hasReferenceContext = survey.recommendation_node_id !== undefined || survey.error_code !== undefined
 
   const submit = async () => {
-    if (submitting.current) return
+    if (submitting.current || survey.answers !== null) return
     submitting.current = true
     setSaving(true)
     setError('')
     try {
-      await onSubmit(answers)
+      await onSubmit(draftAnswers)
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : '回答を保存できませんでした。')
     } finally {
@@ -107,7 +113,7 @@ export function PostLearningSurvey({ survey, onSubmit, onLogout, onDashboard }: 
           <h1>学習後アンケート</h1>
           {survey.answers
             ? <p className="post-survey-saved" role="status">回答を保存しました。</p>
-            : groups.length > 0 && <p>今回の学習を振り返り、当てはまる選択肢を選んでください。答えにくい設問は飛ばせます。</p>}
+            : groups.length > 0 && <p>今回の学習を振り返り、当てはまる選択肢を選んでください。答えにくい設問は空欄のまま保存できます。</p>}
           {!survey.answers && groups.length > 0 && !hasReferenceContext && (
             <p className="text-sm text-muted-foreground">
               推薦カードから最後に始めた単元について回答してください。カードから始めていない場合は、最後に表示された開始可能なおすすめのうち、最上位の単元を振り返ってください。
@@ -144,9 +150,15 @@ export function PostLearningSurvey({ survey, onSubmit, onLogout, onDashboard }: 
                       key={question.id}
                       question={question}
                       scale={survey.scale}
-                      answer={(survey.answers ?? answers)[question.id]}
-                      disabled={saving || survey.answers !== null}
-                      onChange={value => setAnswers(previous => ({ ...previous, [question.id]: value }))}
+                      answer={(survey.answers ?? draftAnswers)[question.id]}
+                      saving={saving}
+                      saved={survey.answers !== null}
+                      onChange={value => onDraftChange(previous => {
+                        const next = { ...previous }
+                        if (value === undefined) delete next[question.id]
+                        else next[question.id] = value
+                        return next
+                      })}
                     />
                   ))}
                 </section>

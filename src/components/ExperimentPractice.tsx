@@ -109,6 +109,19 @@ export function ExperimentPractice({
   const canConfirmPreview = !navigationPending && edited && showPreview && autoConditionPassed && detected.length === 0
   const checked = canConfirmPreview && canCompletePractice(evaluation, confirmed)
 
+  let completionHint = 'コードを編集して「条件を確認」を押し、「プレビューを実行」で動作を確かめます。'
+  if (evaluation) {
+    if (!edited) {
+      completionHint = 'ひな形を課題の指示に沿って編集してください。'
+    } else if (!autoConditionPassed || detected.length > 0) {
+      completionHint = '未達成の条件とコードのチェックを見直し、修正したらもう一度「条件を確認」を押してください。'
+    } else if (!showPreview) {
+      completionHint = '「プレビューを実行」を押してください。動作を確かめたあと、確認できた項目にチェックを入れます。'
+    } else {
+      completionHint = 'プレビューで動作を確かめ、確認できた項目にチェックを入れます。'
+    }
+  }
+
   function reviewLink(nodeId: string) {
     const node = experimentLearningNodes.find(item => item.id === nodeId)
     if (!node) return null
@@ -227,9 +240,7 @@ export function ExperimentPractice({
           <CardHeader><h2>完了条件</h2></CardHeader>
           <CardContent className="space-y-3">
             <p role="status" className="text-sm text-muted-foreground">
-              {evaluation && !edited
-                ? 'ひな形を課題の指示に沿って編集してください。'
-                : evaluation?.note ?? 'コードを編集して条件を確認し、プレビューで確認できた項目にチェックを入れます。'}
+              {completionHint}
             </p>
             <ul className="space-y-2">
               {challenge.completionConditions.map(condition => {

@@ -191,15 +191,17 @@ export function Dashboard({
               {onFinishLearning && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button variant="outline" disabled={surveyBusy}>学習を終了する</Button>
+                    <Button variant="outline" disabled={surveyBusy}>学習を終えてアンケートへ</Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>今回の学習を終了しますか？</AlertDialogTitle>
-                      <AlertDialogDescription>学習を終了し、今回の学習体験についてまとめて回答します。再ログインすると、アンケートの画面から再開できます。</AlertDialogDescription>
+                      <AlertDialogTitle>今回の学習を終了してアンケートへ進みますか？</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        終了すると、今回の学習体験について回答する項目が確定します。中断して後で学習を続ける場合は、この画面を閉じて「ログイン画面へ戻る」を選んでください。
+                      </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>学習に戻る</AlertDialogCancel>
+                      <AlertDialogCancel>学習を続ける</AlertDialogCancel>
                       <AlertDialogAction onClick={onFinishLearning}>終了してアンケートへ</AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
@@ -420,7 +422,7 @@ export function Dashboard({
                       variant={status === 'current' ? 'default' : 'outline'}
                     >
                       {status === 'completed' ? '復習する' :
-                       status === 'current' ? '続ける' :
+                       status === 'current' ? '教材から開く' :
                        '開始'}
                     </Button>}
                   </div>

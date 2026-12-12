@@ -53,7 +53,13 @@ export interface PracticeErrorDisplay {
 
 type SurveyEvent =
   | { kind: 'display'; id: string; data: RecommendationDisplay }
-  | { kind: 'start'; id: string; data: { node_id: string; entry: 'list' | 'recommendation' | 'support'; display_id?: string } }
+  | { kind: 'start'; id: string; data: {
+    node_id: string
+    entry: 'list' | 'recommendation' | 'support'
+    display_id?: string
+    material_version?: string
+    question_set_version?: string
+  } }
   | { kind: 'stage'; id: string; data: { stage: SurveyLearningStage } }
   | { kind: 'complete'; id: string; data: Record<string, never> }
   | { kind: 'error'; id: string; data: Omit<PracticeErrorDisplay, 'id'> & { visit_id: string } }
