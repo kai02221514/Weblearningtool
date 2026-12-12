@@ -1,5 +1,5 @@
 import { getReflectionOptions } from './features/route/reflectionOptions'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
 import { LearningModule } from './components/LearningModule'
@@ -9,6 +9,7 @@ import { ExperimentPractice } from './components/ExperimentPractice'
 import { EXPERIMENT_CURRICULUM, EXPERIMENT_INTRO_ID, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
 import { getExperimentPracticeChallenge } from './features/practice/experimentPracticeChallenges'
 import { Dashboard } from './components/Dashboard'
+import { BreakTimerProvider } from './components/BreakTimer'
 import { LearningResumePanel } from './components/LearningResumePanel'
 import { PostLearningSurvey } from './components/PostLearningSurvey'
 import { LearningReflections } from './components/LearningReflections'
@@ -673,6 +674,7 @@ export default function App({
   }
 
   // レンダリング
+  let page: ReactNode
   switch (phase) {
     case 'auth': {
       const participantSignup = experimentMode && experimentSignupEnabled && !submissionMode
@@ -718,7 +720,7 @@ export default function App({
       )
       
     case 'survey':
-      return (
+      page = (
         <SignupSurvey
           experimentCurriculum={experimentCurriculum}
           needsNewDiagnosis={needsNewDiagnosis}
@@ -731,9 +733,10 @@ export default function App({
           onReturnToLogin={experimentMode && !savedDiagnosisAnswers ? handleReturnToLogin : undefined}
         />
       )
+      break
       
     case 'dashboard':
-      return (
+      page = (
         <Dashboard
           onStartLearning={handleStartLearning}
           resumePanel={resumeNode && resumeCheckpoint && (
@@ -777,9 +780,10 @@ export default function App({
           persistentProgress={persistProgress}
         />
       )
+      break
       
     case 'learning':
-      return (
+      page = (
         <LearningModule
           key={progress.currentNodeId}
           onComplete={handleLearningComplete}
@@ -789,9 +793,10 @@ export default function App({
           includeReflection={!submissionMode}
         />
       )
+      break
       
     case 'quiz':
-      return (
+      page = (
         <Quiz
           nodeId={progress.currentNodeId}
           nodeName={progress.currentNodeName}
@@ -803,10 +808,11 @@ export default function App({
           onReturnToLearning={handleReturnToLearning}
         />
       )
+      break
       
     case 'practice': {
       const experimentChallenge = experimentCurriculum ? getExperimentPracticeChallenge(progress.currentNodeId) : undefined
-      if (experimentChallenge) return (
+      page = experimentChallenge ? (
         <ExperimentPractice
           key={progress.currentNodeId}
           challenge={experimentChallenge}
@@ -821,8 +827,7 @@ export default function App({
           onErrorCheck={handleErrorCheck}
           onErrorDisplay={evaluateExperience ? recordErrorDisplay : undefined}
         />
-      )
-      return (
+      ) : (
         <PracticeChallenge
           key={progress.currentNodeId}
           nodeId={progress.currentNodeId}
@@ -841,10 +846,11 @@ export default function App({
           persistReview={persistLocalRecords}
         />
       )
+      break
     }
       
     case 'reflection':
-      return (
+      page = (
         <LearningReflectionForm
           key={progress.currentNodeId}
           onComplete={confirmCurrentUnit}
@@ -870,10 +876,11 @@ export default function App({
           savedReflection={progress.reflections.find(record => record.nodeId === progress.currentNodeId)}
         />
       )
+      break
       
     case 'post-learning-survey':
       if (!evaluationSurvey) return null
-      return (
+      page = (
         <PostLearningSurvey
           key={evaluationSurvey.id}
           survey={evaluationSurvey}
@@ -900,9 +907,10 @@ export default function App({
           }}
         />
       )
+      break
 
     case 'reflections':
-      return (
+      page = (
         <LearningReflections
           nodes={learningNodes}
           onDashboard={handleDashboard}
@@ -913,8 +921,12 @@ export default function App({
           canStartLearning={canStartLearning}
         />
       )
+      break
       
     default:
       return <div>エラー: 不明なフェーズです</div>
   }
+
+  if (submissionMode || !userData) return page
+  return <BreakTimerProvider key={userData.userId}>{page}</BreakTimerProvider>
 }

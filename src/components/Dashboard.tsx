@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Progress } from './ui/progress'
 import { Badge } from './ui/badge'
 import { Avatar, AvatarFallback } from './ui/avatar'
+import { BreakTimer } from './BreakTimer'
 import { 
   BookOpen, 
   CheckCircle, 
@@ -241,6 +242,7 @@ export function Dashboard({
             {notice === 'unit-completed' && 'このセッションで単元を完了し、現在の進捗から推薦ルートを更新しました。'}
           </div>
         )}
+        {!submissionMode && <BreakTimer />}
         <div className="flex flex-col gap-6">
           {/* 学習モジュール */}
           <Card>
