@@ -21,12 +21,9 @@ export interface SigninData {
   password: string
 }
 
-interface SignupResponse {
-  success: boolean
-  userId: string
-  email?: string
-  displayName: string
-}
+type SignupResponse =
+  | { success: true; emailConfirmationRequired: true }
+  | { success: boolean; emailConfirmationRequired?: false; userId: string; email?: string; displayName: string }
 
 interface SigninResponse {
   success: boolean

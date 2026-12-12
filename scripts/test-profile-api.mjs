@@ -1,13 +1,26 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
 
-const local = JSON.parse(execFileSync('supabase', ['status', '-o', 'json'], {
+const workdir = process.env.PROFILE_API_TEST_SUPABASE_WORKDIR
+const statusArgs = ['status', '-o', 'json', ...(workdir ? ['--workdir', workdir] : [])]
+const local = JSON.parse(execFileSync('supabase', statusArgs, {
   encoding: 'utf8',
 }))
 
 const password = `Synthetic-${randomUUID()}!`
 const functionBase = `${local.FUNCTIONS_URL}/make-server-f3d88633`
+
+function loopbackUrl(value) {
+  const url = new URL(value)
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), 'Use a loopback test stack')
+  return url
+}
+
+for (const endpoint of [local.API_URL, local.FUNCTIONS_URL, local.REST_URL]) {
+  loopbackUrl(endpoint)
+}
 
 async function jsonRequest(url, init = {}) {
   const response = await fetch(url, init)
@@ -74,6 +87,135 @@ async function deleteAuthUser(id) {
   assert.ok([200, 204].includes(response.status), `Auth cleanup failed: ${JSON.stringify(body)}`)
 }
 
+async function confirmSignupEmail(email) {
+  const mailbox = loopbackUrl(local.MAILPIT_URL ?? local.INBUCKET_URL)
+  const messageUrl = new URL('/view/latest.html', mailbox)
+  messageUrl.searchParams.set('query', `to:${email}`)
+
+  let mail
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    mail = await fetch(messageUrl)
+    if (mail.ok) break
+    assert.equal(mail.status, 404, 'Mailpit must return a message or an empty mailbox')
+    await delay(250)
+  }
+  assert.equal(mail.status, 200, 'Signup must deliver a confirmation message')
+  const message = await mail.text()
+  const verifyLink = [...message.matchAll(/href="([^"]+)"/gi)]
+    .map(([, href]) => href.replaceAll('&amp;', '&'))
+    .find(href => href.includes('/auth/v1/verify?'))
+  assert.ok(verifyLink, 'Signup email must contain a confirmation link')
+  const confirmationUrl = loopbackUrl(verifyLink)
+  assert.equal(confirmationUrl.port, new URL(local.API_URL).port)
+  assert.equal(confirmationUrl.pathname, '/auth/v1/verify')
+  assert.equal(confirmationUrl.searchParams.get('type'), 'signup')
+
+  const response = await fetch(confirmationUrl, { redirect: 'manual' })
+  assert.ok([302, 303].includes(response.status), 'Auth verification must redirect after confirmation')
+}
+
+function setSyntheticParticipation(userId, consented) {
+  const db = loopbackUrl(local.DB_URL)
+  execFileSync('psql', ['--no-psqlrc', '--quiet', '--set=ON_ERROR_STOP=1',
+    `--set=user_id=${userId}`, `--set=consented=${consented}`], {
+    env: {
+      ...process.env,
+      PGHOST: db.hostname,
+      PGPORT: db.port,
+      PGDATABASE: db.pathname.slice(1),
+      PGUSER: decodeURIComponent(db.username),
+      PGPASSWORD: decodeURIComponent(db.password),
+    },
+    input: `
+      insert into experiment_private.participants (user_id, consent_version, consented_at)
+      values (:'user_id'::uuid,
+        case when :'consented'::boolean then 'synthetic-profile-test/1' end,
+        case when :'consented'::boolean then statement_timestamp() end)
+      on conflict (user_id) do update
+        set consent_version = excluded.consent_version, consented_at = excluded.consented_at;
+    `,
+  })
+}
+
+async function experimentCall(token, rpc, payload = {}) {
+  return jsonRequest(`${local.REST_URL}/rpc/${rpc}`, {
+    method: 'POST',
+    headers: publicHeaders(token),
+    body: JSON.stringify(payload),
+  })
+}
+
+async function testEmailConfirmation() {
+  const email = `kai32-confirm-${randomUUID()}@example.invalid`
+  const displayName = '確認後の合成利用者😀'
+  const confirmationRequired = { success: true, emailConfirmationRequired: true }
+  const diagnosis = { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'unknown' }
+  const diagnosisInput = Object.fromEntries(Object.entries(diagnosis).map(([field, value]) => [`p_${field}`, value]))
+
+  try {
+    const registration = await signup(email, `  ${displayName}  `)
+    assert.equal(registration.response.status, 200, 'Signup with email verification must succeed')
+    assert.deepEqual(registration.body, confirmationRequired, 'Pending registration must not return account details')
+
+    const unconfirmed = await signin(email)
+    assert.equal(unconfirmed.response.status, 401, 'Unconfirmed email must not sign in')
+    assert.match(unconfirmed.body.error, /メールアドレスが未確認/)
+    assert.equal(unconfirmed.body.accessToken, undefined)
+
+    await confirmSignupEmail(email)
+    const confirmed = await signin(email)
+    assert.equal(confirmed.response.status, 200, 'Confirmed email must sign in')
+    assert.equal(confirmed.body.displayName, displayName)
+    const { accessToken, userId } = confirmed.body
+    assert.ok(accessToken, 'Confirmed sign-in must return an access token')
+
+    const duplicate = await signup(email, '重複で上書きしない')
+    // GoTrue's duplicate response also depends on the phone confirmation setting.
+    if (duplicate.response.status === 200) {
+      assert.deepEqual(duplicate.body, confirmationRequired)
+    } else {
+      assert.equal(duplicate.response.status, 400)
+      assert.deepEqual(duplicate.body, { error: 'すでに登録済みの場合はログインしてください' })
+    }
+    const sameAccount = (await listAuthUsers()).filter(user => user.email === email)
+    assert.deepEqual(sameAccount.map(user => user.id), [userId], 'Duplicate signup must keep a single account')
+    assert.equal(sameAccount[0].user_metadata?.display_name, undefined, 'Display name must stay out of Auth metadata')
+
+    const profile = await jsonRequest(`${functionBase}/display-name`, { headers: publicHeaders(accessToken) })
+    assert.equal(profile.response.status, 200)
+    assert.equal(profile.body.profile.displayName, displayName, 'Duplicate signup must retain the original profile')
+
+    async function assertProgressDenied() {
+      const read = await experimentCall(accessToken, 'get_experiment_progress')
+      const write = await experimentCall(accessToken, 'save_experiment_diagnosis', diagnosisInput)
+      assert.equal(read.response.status, 403)
+      assert.equal(write.response.status, 403)
+    }
+
+    await assertProgressDenied()
+    setSyntheticParticipation(userId, false)
+    await assertProgressDenied()
+    setSyntheticParticipation(userId, true)
+
+    const initialProgress = await experimentCall(accessToken, 'get_experiment_progress')
+    assert.equal(initialProgress.response.status, 200)
+    assert.deepEqual(initialProgress.body, { diagnosis: null, completed_node_ids: [] })
+    const save = await experimentCall(accessToken, 'save_experiment_diagnosis', diagnosisInput)
+    assert.ok([200, 204].includes(save.response.status))
+    const completion = await experimentCall(accessToken, 'complete_experiment_unit', { p_node_id: 'html-000' })
+    assert.ok([200, 204].includes(completion.response.status))
+
+    const relogin = await signin(email)
+    assert.equal(relogin.response.status, 200)
+    const restoration = await experimentCall(relogin.body.accessToken, 'get_experiment_progress')
+    assert.equal(restoration.response.status, 200)
+    assert.deepEqual(restoration.body, { diagnosis, completed_node_ids: ['html-000'] })
+  } finally {
+    const synthetic = (await listAuthUsers()).find(user => user.email === email)
+    if (synthetic) await deleteAuthUser(synthetic.id)
+  }
+}
+
 if (process.argv.includes('--expect-signup-disabled')) {
   const email = `kai32-closed-${randomUUID()}@example.invalid`
   const direct = await jsonRequest(`${local.API_URL}/auth/v1/signup`, {
@@ -87,6 +229,12 @@ if (process.argv.includes('--expect-signup-disabled')) {
   assert.equal(edge.response.status, 403, 'Edge signup must follow the Auth setting')
   await assertAuthEmailAbsent(email, 'closed signup must not leave an Auth user')
   console.log('Profile API closed signup: PASS (Auth and Edge Function)')
+  process.exit(0)
+}
+
+if (process.argv.includes('--expect-email-confirmation')) {
+  await testEmailConfirmation()
+  console.log('Profile API email confirmation: PASS (Mailpit, duplicate signup, consent gate, progress restoration)')
   process.exit(0)
 }
 
@@ -114,11 +262,13 @@ const userB = {
 
 let result = await signup(userA.email, `  ${userA.displayName}  `)
 assert.equal(result.response.status, 200, `signup A failed: ${JSON.stringify(result.body)}`)
+assert.equal(result.body.emailConfirmationRequired, false)
 assert.equal(result.body.displayName, userA.displayName)
 userA.id = result.body.userId
 
 result = await signup(userB.email, userB.displayName)
 assert.equal(result.response.status, 200, `signup B failed: ${JSON.stringify(result.body)}`)
+assert.equal(result.body.emailConfirmationRequired, false)
 userB.id = result.body.userId
 
 const authUsers = await listAuthUsers()

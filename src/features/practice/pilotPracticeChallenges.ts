@@ -271,12 +271,12 @@ const existingChallenges = {
   },
 } as const satisfies Partial<Record<PilotPracticeNodeId, PracticeChallengeDefinition>>
 
-const expandedChallenges = mvpLessonDrafts.map(({ nodeId, lesson, practice }): PracticeChallengeDefinition => ({
+const expandedChallenges = mvpLessonDrafts.map(({ nodeId, practice }): PracticeChallengeDefinition => ({
   practiceId: 'practice-profile-card',
   nodeId,
   title: practice.title,
   description: practice.instruction,
-  learningObjective: lesson.conceptTitle,
+  learningObjective: practice.learningObjective,
   initialCode: foundationPage(practice.body.replaceAll('\n', '\n    ')),
   requirements: [practice.instruction],
   completionConditions: [{ id: 'preview-result', label: practice.instruction, mode: 'display-only' }],
@@ -291,7 +291,7 @@ const expandedChallenges = mvpLessonDrafts.map(({ nodeId, lesson, practice }): P
   }],
   hints: [practice.hint],
   sourceReferences: {
-    materialSections: [lesson.conceptTitle, lesson.applicationTitle],
+    materialSections: practice.materialSections,
     quizQuestionIds: [1, 2, 3].map(index => `${nodeId}-q${index}`),
   },
 }))

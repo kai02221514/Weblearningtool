@@ -55,6 +55,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:db": "supabase test db --local",
     "test:diagnosis-api": "node scripts/test-diagnosis-api.mjs",
     "test:profile-api": "node scripts/test-profile-api.mjs",
     "research:operations": "node scripts/research-operations.mjs",

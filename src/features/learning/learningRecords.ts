@@ -1,5 +1,6 @@
+import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
 import { getMvpErrorMapping, type MvpErrorMapping } from '../../data/errorMappings'
-import type { MvpNodeId } from '../../domain/mvpScope'
+import type { LearningNodeId } from '../../domain/mvpScope'
 
 export const GOAL_ATTAINMENT = {
   achieved: '自力でできた',
@@ -16,12 +17,12 @@ export interface ReflectionAnswers {
 }
 
 export interface LearningReflection extends ReflectionAnswers {
-  nodeId: MvpNodeId
+  nodeId: LearningNodeId
   updatedAt: string
 }
 
 export interface PracticeReview {
-  nodeId: MvpNodeId
+  nodeId: LearningNodeId
   errorIds: readonly PracticeErrorId[]
 }
 
@@ -34,7 +35,7 @@ export const PRACTICE_ERROR_IDS = [
   'E_HTML_CSS_ROLE_CONFUSION',
 ] as const
 
-export type PracticeErrorId = typeof PRACTICE_ERROR_IDS[number]
+export type PracticeErrorId = typeof PRACTICE_ERROR_IDS[number] | typeof EXPERIMENT_PRACTICE_ERRORS[number]["errorId"]
 
 export const SRK_LABELS = {
   skill: 'Skill（操作・記号の抜け）',
@@ -43,7 +44,7 @@ export const SRK_LABELS = {
 }
 
 export function isPracticeErrorId(value: unknown): value is PracticeErrorId {
-  return PRACTICE_ERROR_IDS.some(id => id === value)
+  return PRACTICE_ERROR_IDS.some(id => id === value) || EXPERIMENT_PRACTICE_ERRORS.some(error => error.errorId === value)
 }
 
 export function isGoalAttainment(value: unknown): value is GoalAttainment {
@@ -58,6 +59,18 @@ const roleConfusionMapping = {
 } satisfies Pick<MvpErrorMapping, 'id' | 'label' | 'srk' | 'nodeRefs'>
 
 export function getPracticeErrorMapping(id: PracticeErrorId) {
+  const experimental = EXPERIMENT_PRACTICE_ERRORS.find(error => error.errorId === id)
+  if (experimental) {
+    return {
+      id,
+      label: experimental.message,
+      srk: experimental.srk,
+      nodeRefs: [
+        { nodeId: experimental.directNodeId, priority: 1 },
+        ...experimental.auxiliaryNodeIds.map(nodeId => ({ nodeId, priority: 2 })),
+      ],
+    }
+  }
   return id === roleConfusionMapping.id ? roleConfusionMapping : getMvpErrorMapping(id)
 }
 

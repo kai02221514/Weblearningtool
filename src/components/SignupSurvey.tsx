@@ -42,6 +42,7 @@ interface SignupSurveyProps {
   saveAnswers?: (answers: DiagnosisAnswers, accessToken: string) => Promise<DiagnosisAnswers>
   initialAnswers?: DiagnosisAnswers
   onCancel?: () => void
+  onReturnToLogin?: () => void
 }
 
 const diagnosisQuestionIds = new Set([
@@ -54,7 +55,7 @@ const questionConfig: Question[] = questionConfigData.filter(question => (
   diagnosisQuestionIds.has(question.id)
 ))
 
-export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers, onCancel, saveAnswers }: SignupSurveyProps) {
+export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers, onCancel, onReturnToLogin, saveAnswers }: SignupSurveyProps) {
   const [formData, setFormData] = useState<SurveyData>(() => ({ ...initialAnswers }))
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -157,6 +158,11 @@ export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers
               {onCancel && (
                 <Button type="button" variant="outline" className="w-full" onClick={onCancel} disabled={isLoading}>
                   変更せず学習一覧へ戻る
+                </Button>
+              )}
+              {onReturnToLogin && (
+                <Button type="button" variant="outline" className="w-full" onClick={onReturnToLogin} disabled={isLoading}>
+                  ログイン画面へ戻る
                 </Button>
               )}
             </form>

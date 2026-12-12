@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(22);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('b5000000-0000-4000-8000-000000000001', 'survey-a@example.invalid', '{"display_name":"Survey A"}'),
@@ -36,6 +36,10 @@ select public.log_experiment_survey_event('error', 'b5000000-0000-4000-8003-0000
 
 select is(public.finish_experiment_learning() #>> '{questions,3,available}', 'true', 'completing the recommended visit enables the order item');
 select is(public.finish_experiment_learning() #>> '{questions,5,available}', 'false', 'a later seeded error does not supply review eligibility');
+select is(public.finish_experiment_learning()->>'recommendation_node_id', 'html-021',
+  'the participant sees the actual recommendation visit, not the later list visit or display');
+select is(public.get_experiment_survey()->>'error_code', 'E_HTML_INVALID_NESTING',
+  'the read payload includes the frozen natural error category');
 select is(public.finish_experiment_learning(), public.get_experiment_survey(), 'retry returns the same issued survey');
 select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{"review_guidance":4}')$$,
   '22023', null, 'an ineligible score is rejected');
@@ -71,8 +75,19 @@ set local "request.jwt.claims" = '{"sub":"b5000000-0000-4000-8000-000000000002",
 select is(public.get_experiment_survey(), null::jsonb, 'another participant cannot see the first survey');
 select throws_ok($$select public.submit_experiment_survey(current_setting('test.survey_id')::uuid,'{}')$$,
   '42501', null, 'another participant cannot submit to a foreign survey');
+select throws_ok($$select experiment_private.survey_payload('b5000000-0000-4000-8000-000000000001')$$,
+  '42501', null, 'the private payload cannot be called with another participant ID');
 select public.save_experiment_diagnosis('no', 'none', 'unknown');
+select public.log_experiment_survey_event('display', 'b5000000-0000-4000-8001-000000000001',
+  '{"route_version":"route-spec/1.1","catalog_version":"1.0.0","data_version":"1.0.0","candidates":[
+    {"node_id":"html-010","position":1,"startable":false,"reasons":[]},
+    {"node_id":"html-020","position":2,"startable":true,"reasons":["NEXT_UNLOCKED"]},
+    {"node_id":"html-000","position":3,"startable":true,"reasons":["DIAGNOSIS_START"]}
+  ]}');
 select is(public.finish_experiment_learning() #>> '{questions,0,text}', 'Test revision', 'new surveys use updated definition data');
+select is(public.get_experiment_survey()->>'recommendation_node_id', 'html-020',
+  'without a recommendation visit the highest startable candidate is shown');
+select is(public.get_experiment_survey()->'error_code', 'null'::jsonb, 'a participant without a natural error has no error context');
 select throws_ok($$select * from experiment_private.survey_errors$$, '42501', null, 'direct log access is denied');
 
 reset role;
@@ -80,6 +95,7 @@ update experiment_private.participants set withdrawn_at = now()
   where user_id = 'b5000000-0000-4000-8000-000000000001';
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"b5000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select throws_ok($$select public.get_experiment_survey()$$, '42501', null, 'withdrawal denies reading survey context');
 select throws_ok($$select public.submit_experiment_survey(current_setting('test.survey_id')::uuid,'{}')$$,
   '42501', null, 'withdrawal is checked before returning an idempotent submit');
 

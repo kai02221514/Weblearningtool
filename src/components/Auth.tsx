@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from './ui/card'
 import { Alert, AlertDescription } from './ui/alert'
 import { Lock, Mail, User, AlertCircle } from 'lucide-react'
 import { signup, signin } from '../utils/auth'
@@ -14,27 +14,49 @@ import {
 interface AuthProps {
   onSigninSuccess: (email: string, displayName: string, accessToken: string, userId: string) => Promise<void>
   allowSignup?: boolean
+  participantSignup?: boolean
 }
 
-export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
+function returnedFromSignupConfirmation(): boolean {
+  const fragment = new URLSearchParams(window.location.hash.slice(1))
+  return fragment.get('type') === 'signup' && fragment.has('access_token')
+}
+
+export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = false }: AuthProps) {
   const [isSignup, setIsSignup] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [signupConfirmed] = useState(returnedFromSignupConfirmation)
+  const [notice, setNotice] = useState(signupConfirmed
+    ? 'メールアドレスを確認しました。ログインしてください。'
+    : '')
   const [isLoading, setIsLoading] = useState(false)
+  const accountNameLabel = participantSignup ? 'ユーザネーム' : '表示名（ニックネーム可）'
+  const signupDescription = participantSignup
+    ? '学習用のアカウントを作成してください。'
+    : 'プログラミング学習を始めましょう'
+
+
+  useLayoutEffect(() => {
+    if (!signupConfirmed) return
+
+    // The confirmation redirect may carry credentials that this app does not use.
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+  }, [signupConfirmed])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     setNotice('')
     setIsLoading(true)
+    const address = email.trim()
 
     try {
       if (isSignup) {
         // バリデーション
-        if (!displayName || !email || !password) {
+        if (!displayName || !address || !password) {
           setError('すべてのフィールドを入力してください')
           setIsLoading(false)
           return
@@ -47,30 +69,37 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
 
         const displayNameValidation = validateDisplayName(displayName)
         if (!displayNameValidation.success) {
-          setError('表示名は改行・制御文字を含まない1〜50文字で入力してください')
+          setError(`${participantSignup ? 'ユーザネーム' : '表示名'}は改行・制御文字を含まない1〜50文字で入力してください`)
           setIsLoading(false)
           return
         }
 
         // サインアップ処理
-        await signup({
-          email,
+        const result = await signup({
+          email: address,
           password,
           displayName: displayNameValidation.displayName,
         })
         setIsSignup(false)
+        setEmail(address)
         setPassword('')
-        setNotice('アカウントを作成しました。ログインしてください。')
+        setNotice(result.emailConfirmationRequired
+          ? '入力したメールアドレスの受信箱を確認してください。確認メールのリンクを開いたあと、ログインしてください。'
+          : 'アカウントを作成しました。ログインしてください。')
+        if (participantSignup && !result.emailConfirmationRequired) {
+          const session = await signin({ email: address, password })
+          await onSigninSuccess(address, session.displayName, session.accessToken, session.userId)
+        }
       } else {
         // サインイン処理
-        if (!email || !password) {
+        if (!address || !password) {
           setError('メールアドレスとパスワードを入力してください')
           setIsLoading(false)
           return
         }
 
-        const result = await signin({ email, password })
-        await onSigninSuccess(email, result.displayName, result.accessToken, result.userId)
+        const result = await signin({ email: address, password })
+        await onSigninSuccess(address, result.displayName, result.accessToken, result.userId)
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'エラーが発生しました。もう一度お試しください。')
@@ -87,14 +116,12 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
             <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
               {isSignup ? <User className="w-8 h-8 text-primary" /> : <Lock className="w-8 h-8 text-primary" />}
             </div>
-            <CardTitle className="text-2xl">
-              {isSignup ? 'アカウント作成' : 'ログイン'}
-            </CardTitle>
-            <CardDescription>
-              {isSignup 
-                ? 'プログラミング学習を始めましょう' 
-                : 'アカウントにログインしてください'}
-            </CardDescription>
+            <h1 className="text-2xl">{isSignup ? 'アカウント作成' : 'ログイン'}</h1>
+            {(isSignup || !allowSignup) && (
+              <CardDescription>
+                {isSignup ? signupDescription : '研究担当者から案内されたアカウントでログインしてください。'}
+              </CardDescription>
+            )}
           </CardHeader>
           
           <CardContent>
@@ -114,11 +141,13 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
 
               {isSignup && (
                 <div className="space-y-2">
-                  <Label htmlFor="display-name">表示名（ニックネーム可）</Label>
+                  <Label htmlFor="display-name">{accountNameLabel}</Label>
                   <div className="relative">
                     <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="display-name"
+                      autoComplete="nickname"
+                      aria-describedby={participantSignup ? 'display-name-help' : undefined}
                       type="text"
                       placeholder="学習者ニックネーム"
                       value={displayName}
@@ -128,6 +157,11 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
                       maxLength={DISPLAY_NAME_MAX_LENGTH}
                     />
                   </div>
+                  {participantSignup && (
+                    <p id="display-name-help" className="text-sm text-muted-foreground">
+                      学習画面に表示される名前です。ニックネームも使えます。
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -137,6 +171,7 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
                   <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="email"
+                    autoComplete={isSignup ? 'email' : 'username'}
                     type="email"
                     placeholder="example@email.com"
                     value={email}
@@ -153,6 +188,7 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
                   <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
+                    autoComplete={isSignup ? 'new-password' : 'current-password'}
                     type="password"
                     placeholder={isSignup ? '6文字以上' : 'パスワード'}
                     value={password}
@@ -178,12 +214,14 @@ export function Auth({ onSigninSuccess, allowSignup = true }: AuthProps) {
             {allowSignup && <div className="mt-6 text-center">
               <button
                 type="button"
+                disabled={isLoading}
                 onClick={() => {
                   setIsSignup(!isSignup)
+                  setPassword('')
                   setError('')
                   setNotice('')
                 }}
-                className="text-sm text-primary hover:underline"
+                className="text-sm text-primary enabled:hover:underline disabled:opacity-50"
               >
                 {isSignup 
                   ? 'ログイン画面へ切り替える'

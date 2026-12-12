@@ -5,13 +5,16 @@ import { describe, expect, it } from 'vitest'
 import { getMvpLearningNodes, MVP_NODE_IDS } from '../../domain/mvpScope'
 import { PILOT_PRACTICE_NODE_IDS } from '../practice/types'
 import { PILOT_QUIZ_NODE_IDS } from '../quiz/quizCatalog'
+import { createMaterialCatalog } from './materialCatalog'
 import {
   getPilotLearningMaterials,
+  PILOT_MATERIAL_VERSION,
   resolvePilotLearningMaterial,
 } from './pilotMaterials'
 import {
   PILOT_MATERIAL_NODE_IDS,
   type LearningMaterialDefinition,
+  type PilotMaterialNodeId,
 } from './types'
 
 interface DisplayToken {
@@ -108,6 +111,12 @@ function getSourceSection(
     start + startHeading.length,
   )
   return normalizedSourceDocument.slice(start, nextSection < 0 ? undefined : nextSection)
+}
+
+function requirePilotNodeId(nodeId: string): PilotMaterialNodeId {
+  const knownId = PILOT_MATERIAL_NODE_IDS.find(id => id === nodeId)
+  if (!knownId) throw new Error(`Unknown pilot material: ${nodeId}`)
+  return knownId
 }
 
 function getSourceDisplayTokens(
@@ -261,6 +270,7 @@ describe('pilot learning material catalog', () => {
     expect(PILOT_MATERIAL_NODE_IDS).toEqual(MVP_NODE_IDS)
     expect(PILOT_MATERIAL_NODE_IDS).toEqual(PILOT_QUIZ_NODE_IDS)
     expect(PILOT_MATERIAL_NODE_IDS).toEqual(PILOT_PRACTICE_NODE_IDS)
+    expect(getPilotLearningMaterials().map(material => material.nodeId)).toEqual([...MVP_NODE_IDS])
 
     const mvpNodeIds = new Set(MVP_NODE_IDS)
     const catalogNodeIds = new Set(getMvpLearningNodes().map(node => node.id))
@@ -270,7 +280,41 @@ describe('pilot learning material catalog', () => {
     }
   })
 
-  it('keeps source references and section order aligned with the reviewed draft', () => {
+  it('validates and selects replacement content under the same node IDs', () => {
+    const [first, ...rest] = getPilotLearningMaterials()
+    const replacement = {
+      ...first,
+      sections: [{
+        sectionId: 'new-edition',
+        title: '新版の見出し',
+        blocks: [{ kind: 'paragraph', content: '新版の本文' }],
+      }],
+    }
+    const catalog = createMaterialCatalog({
+      version: 'replacement/v2',
+      materials: [...rest, replacement],
+    })
+
+    expect(catalog.version).toBe('replacement/v2')
+    expect(catalog.byNodeId.get(first.nodeId)).toEqual(replacement)
+    expect(catalog.materials.map(material => material.nodeId)).toEqual([...MVP_NODE_IDS])
+  })
+
+  it('rejects missing, duplicate, and unusable lessons', () => {
+    const materials = getPilotLearningMaterials()
+    const [first, ...rest] = materials
+    const withMaterials = (entries: unknown[]) => createMaterialCatalog({ version: 'invalid/v1', materials: entries })
+
+    expect(() => withMaterials(rest)).toThrow('Missing learning material')
+    expect(() => withMaterials([...materials, first])).toThrow('Duplicate learning material')
+    expect(() => withMaterials([{ ...first, sections: [{ ...first.sections[0], blocks: [] }] }, ...rest]))
+      .toThrow('Invalid learning material')
+  })
+
+  // The reviewed source below describes the original material edition.
+  const testOriginalEdition = it.runIf(PILOT_MATERIAL_VERSION === 'mvp-lessons/v1')
+
+  testOriginalEdition('keeps source references and section order aligned with the reviewed draft', () => {
     const materials = getPilotLearningMaterials()
 
     expect(materials.map(material => material.nodeId)).toEqual([...PILOT_MATERIAL_NODE_IDS])
@@ -293,15 +337,15 @@ describe('pilot learning material catalog', () => {
     }
   })
 
-  it('matches every displayed value to the corresponding reviewed source section in order', () => {
+  testOriginalEdition('matches every displayed value to the corresponding reviewed source section in order', () => {
     for (const material of getPilotLearningMaterials()) {
       expect(getMaterialDisplayTokens(material)).toEqual(
-        getSourceDisplayTokens(sourceDocument, material.nodeId),
+        getSourceDisplayTokens(sourceDocument, requirePilotNodeId(material.nodeId)),
       )
     }
   })
 
-  it('produces identical display tokens from LF and CRLF source documents', () => {
+  testOriginalEdition('produces identical display tokens from LF and CRLF source documents', () => {
     const lfSourceDocument = normalizeSourceLineEndings(sourceDocument)
     const crlfSourceDocument = lfSourceDocument.replaceAll('\n', '\r\n')
 
@@ -312,16 +356,16 @@ describe('pilot learning material catalog', () => {
     }
   })
 
-  it('detects code indentation changes that alter the reviewed source', () => {
+  testOriginalEdition('detects code indentation changes that alter the reviewed source', () => {
     const material = resolvePilotLearningMaterial('html-010')
     if (!material) throw new Error('Missing pilot material: html-010')
 
     expect(getMaterialDisplayTokens(changeFirstCodeIndentation(material))).not.toEqual(
-      getSourceDisplayTokens(sourceDocument, material.nodeId),
+      getSourceDisplayTokens(sourceDocument, requirePilotNodeId(material.nodeId)),
     )
   })
 
-  it('detects deleted paragraphs, list items, code blocks, and table rows', () => {
+  testOriginalEdition('detects deleted paragraphs, list items, code blocks, and table rows', () => {
     const deletionCases = [
       {
         nodeId: 'html-010' as const,
@@ -358,7 +402,7 @@ describe('pilot learning material catalog', () => {
     }
   })
 
-  it('preserves reviewed node-specific examples without mixing materials', () => {
+  testOriginalEdition('preserves reviewed node-specific examples without mixing materials', () => {
     const html010 = getMaterialText('html-010')
     const html021 = getMaterialText('html-021')
     const css011 = getMaterialText('css-011')

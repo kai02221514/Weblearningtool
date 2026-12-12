@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it, vi } from 'vitest'
+import { LearningReflectionForm } from './LearningReflectionForm'
+import { LearningReflections } from './LearningReflections'
+import { METACOGNITION_NONE_LABEL, METACOGNITION_VERSION, type MetacognitionRecord } from '../features/learning/metacognition'
+
+const saved: MetacognitionRecord = {
+  nodeId: 'html-021',
+  version: METACOGNITION_VERSION,
+  conceptIds: ['inner-first'],
+  note: '内側から閉じる理由を説明した。',
+  updatedAt: '2026-12-12T00:00:00.000Z',
+}
+
+function renderForm(record?: MetacognitionRecord) {
+  const user = userEvent.setup()
+  const onComplete = vi.fn()
+  render(<LearningReflectionForm
+    currentNodeName="入れ子構造"
+    learningObjective="閉じる順序を理解する"
+    persistentProgress
+    showPersonalReflection={false}
+    metacognition={{ nodeId: 'html-021', saved: record }}
+    recommendationOptions={[{ nodeId: 'html-040', label: 'リスト' }]}
+    onComplete={onComplete}
+    onDashboard={vi.fn()}
+  />)
+  return { user, onComplete }
+}
+
+const submit = () => screen.getByRole('button', { name: '振り返りを確定して単元を完了する' })
+
+afterEach(cleanup)
+
+it('keeps restored concepts in the saved record but recommends only a newly checked concept', async () => {
+  const { user, onComplete } = renderForm(saved)
+  const innerFirst = screen.getByRole<HTMLInputElement>('checkbox', { name: '内側の要素から先に閉じる' })
+  const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '学習メモ（任意）' })
+  expect(innerFirst.checked).toBe(true)
+  expect(note.value).toBe(saved.note)
+  expect(note.maxLength).toBe(500)
+
+  await user.click(screen.getByRole('checkbox', { name: '字下げで要素の親子関係を読み取りやすくする' }))
+  await user.click(screen.getByRole('checkbox', { name: 'リスト' }))
+  await user.clear(note)
+  await user.type(note, '  字下げを使う。  ')
+  await user.click(submit())
+
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(
+    { goalAttainment: null, difficulty: '', nextAction: '' },
+    ['html-040'],
+    { conceptIds: ['inner-first', 'indentation'], note: '字下げを使う。' },
+    ['indentation'],
+  )
+})
+
+it.each([true, false])('distinguishes explicit none from skipping (none selected: %s)', async explicitNone => {
+  const { user, onComplete } = renderForm()
+  const concept = screen.getByRole<HTMLInputElement>('checkbox', { name: '内側の要素から先に閉じる' })
+  const none = screen.getByRole<HTMLInputElement>('checkbox', { name: METACOGNITION_NONE_LABEL })
+
+  if (explicitNone) {
+    await user.click(none)
+    await user.click(concept)
+    expect(none.checked).toBe(false)
+    await user.click(none)
+    expect(concept.checked).toBe(false)
+  }
+
+  await user.click(submit())
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(
+    { goalAttainment: null, difficulty: '', nextAction: '' },
+    undefined,
+    { conceptIds: explicitNone ? ['none'] : [], note: '' },
+    explicitNone ? ['none'] : undefined,
+  )
+})
+
+it('submits a memo edit without using the restored concept as a recommendation input', async () => {
+  const { user, onComplete } = renderForm(saved)
+  const note = screen.getByRole('textbox', { name: '学習メモ（任意）' })
+  await user.clear(note)
+  await user.type(note, '次は例題を読み直す。')
+  await user.click(submit())
+
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(
+    { goalAttainment: null, difficulty: '', nextAction: '' },
+    undefined,
+    { conceptIds: ['inner-first'], note: '次は例題を読み直す。' },
+    undefined,
+  )
+})
+
+it('displays saved concepts, a note, and a way to revisit the unit on the records page', async () => {
+  const user = userEvent.setup()
+  const onStartLearning = vi.fn()
+  render(<LearningReflections
+    onDashboard={vi.fn()}
+    onStartLearning={onStartLearning}
+    canStartLearning={() => true}
+    reflections={[]}
+    practiceReviews={[]}
+    metacognition={[saved]}
+  />)
+
+  expect(screen.getByRole('heading', { name: '学習記録' })).not.toBeNull()
+  expect(screen.getByText('内側の要素から先に閉じる')).not.toBeNull()
+  expect(screen.getByText(saved.note)).not.toBeNull()
+  await user.click(screen.getByRole('button', { name: /この単元を復習する.*入れ子/ }))
+  expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('html-021')
+})

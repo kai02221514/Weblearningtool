@@ -1,23 +1,26 @@
 import { getReflectionOptions } from './features/route/reflectionOptions'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
-import { Tutorial } from './components/Tutorial'
 import { LearningModule } from './components/LearningModule'
 import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
+import { ExperimentPractice } from './components/ExperimentPractice'
+import { EXPERIMENT_CURRICULUM, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
+import { getExperimentPracticeChallenge } from './features/practice/experimentPracticeChallenges'
 import { Dashboard } from './components/Dashboard'
+import { LearningResumePanel } from './components/LearningResumePanel'
 import { PostLearningSurvey } from './components/PostLearningSurvey'
-import { Completion } from './components/Completion'
 import { LearningReflections } from './components/LearningReflections'
 import { LearningReflectionForm } from './components/LearningReflectionForm'
-import { getMvpLearningNodes, isMvpNodeId, MVP_NODE_IDS } from './domain/mvpScope'
+import { getMvpLearningNodes, isLearningNodeId, type LearningNode } from './domain/mvpScope'
 import type { QuizAttemptResult } from './features/quiz/attempts'
 import {
   applyDiagnosis,
   completeRouteNode,
   createInitialRouteRuntimeState,
   pickRouteDiagnosisAnswers,
+  recordConceptReflection,
   recordQuizAttempt,
   recordPracticeErrorCheck,
   recordRouteReflection,
@@ -26,22 +29,34 @@ import {
 import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
-import { getDiagnosis } from './utils/auth'
-import { completeExperimentUnit, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
+import { getDiagnosis, saveDiagnosis } from './utils/auth'
+import { completeExperimentUnit, ExperimentAccessError, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
 import {
   finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
-  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay,
+  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyLearningStage,
 } from './utils/experimentSurvey'
 import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
+import {
+  readLearningCheckpoint, removeLearningCheckpoint, writeLearningCheckpoint,
+  type LearningCheckpoint, type LearningResumeStage,
+} from './utils/learningResume'
 import { completeUnitWithReflection, loadLearningRecords, savePracticeReview } from './utils/learningRecords'
 import { hasReflection, type LearningReflection, type PracticeErrorId, type PracticeReview, type ReflectionAnswers } from './features/learning/learningRecords'
+import {
+  EXPERIMENT_METACOGNITION_VERSION, METACOGNITION_VERSION, type MetacognitionAnswers, type MetacognitionRecord,
+} from './features/learning/metacognition'
+import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { getPilotPracticeChallenge } from './features/practice/pilotPracticeChallenges'
 import { Alert, AlertDescription } from './components/ui/alert'
 import { Button } from './components/ui/button'
 
-const learningNodes = getMvpLearningNodes()
+const legacyNodes = getMvpLearningNodes()
 
-type Phase = 'auth' | 'diagnosis-loading' | 'diagnosis-error' | 'survey' | 'tutorial' | 'dashboard' | 'learning' | 'quiz' | 'practice' | 'reflection' | 'completion' | 'reflections' | 'post-learning-survey'
+function isResearchAccessDenied(error: unknown): boolean {
+  return error instanceof ExperimentAccessError && error.status === 403
+}
+
+type Phase = 'auth' | 'diagnosis-loading' | 'diagnosis-error' | 'survey' | 'dashboard' | 'learning' | 'quiz' | 'practice' | 'reflection' | 'reflections' | 'post-learning-survey'
 
 interface UserData {
   displayName: string
@@ -67,14 +82,19 @@ interface Progress {
 }
 
 type DashboardNotice = 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
+type LearningEntry = 'list' | 'recommendation' | 'support'
+type SurveyOperation =
+  | { kind: 'start'; nodeId: string; entry: LearningEntry }
+  | { kind: 'finish' }
+  | { kind: 'logout' }
 
-const createInitialProgress = (): Progress => ({
+const createInitialProgress = (nodes: readonly LearningNode[]): Progress => ({
   completedNodeIds: [],
-  totalNodes: MVP_NODE_IDS.length,
+  totalNodes: nodes.length,
   currentStreak: 0,
   totalHours: 0,
-  currentNodeId: 'html-000',
-  currentNodeName: 'HTML入門（タグと要素）',
+  currentNodeId: nodes[0].id,
+  currentNodeName: nodes[0].title,
   reflections: [],
   practiceReviews: [],
 })
@@ -83,90 +103,191 @@ export default function App({
   submissionMode = false,
   experimentMode = false,
   experimentSurveyEnabled = false,
-}: { submissionMode?: boolean; experimentMode?: boolean; experimentSurveyEnabled?: boolean }) {
+  experimentSignupEnabled = false,
+  curriculum,
+}: {
+  submissionMode?: boolean
+  experimentMode?: boolean
+  experimentSurveyEnabled?: boolean
+  experimentSignupEnabled?: boolean
+  curriculum?: typeof EXPERIMENT_CURRICULUM
+}) {
+  const experimentCurriculum = !submissionMode && curriculum === EXPERIMENT_CURRICULUM
+  const activeCurriculum = experimentCurriculum ? EXPERIMENT_CURRICULUM : undefined
+  const learningNodes = experimentCurriculum ? experimentLearningNodes : legacyNodes
+  const reflectionVersion = experimentCurriculum ? EXPERIMENT_METACOGNITION_VERSION : METACOGNITION_VERSION
   const [phase, setPhase] = useState<Phase>('auth')
+  const [resumeCheckpoint, setResumeCheckpoint] = useState<(LearningCheckpoint & { currentSession: boolean }) | null>(null)
   const [userData, setUserData] = useState<UserData | null>(null)
-  const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
+  const [routeState, setRouteState] = useState(() => createInitialRouteRuntimeState(activeCurriculum))
   const [quizAttemptHistory, setQuizAttemptHistory] = useState<readonly QuizAttemptResult[]>([])
-  const [diagnosisError, setDiagnosisError] = useState('')
+  const [diagnosisError, setDiagnosisError] = useState<{ message: string; canRetry: boolean } | null>(null)
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
   const [surveyError, setSurveyError] = useState('')
-  const [surveyBusy, setSurveyBusy] = useState(false)
+  const [surveyOperation, setSurveyOperation] = useState<SurveyOperation | null>(null)
+  const [logoutSaveFailed, setLogoutSaveFailed] = useState(false)
   const surveyTransition = useRef(false)
   const surveyEvents = useRef<SurveyEventQueue | null>(null)
   const recommendationDisplayId = useRef<string | null>(null)
-  const surveyVisitId = useRef<string | null>(null)
+  const surveyVisit = useRef<{ id: string; nodeId: string; stages: Set<SurveyLearningStage> } | null>(null)
+  const surveyStageTracking = useRef(false)
   const pendingVisit = useRef<{ key: string; id: string } | null>(null)
-  const evaluateExperience = experimentMode && experimentSurveyEnabled && !submissionMode
-  const [progress, setProgress] = useState<Progress>(createInitialProgress)
+  const [researchActive, setResearchActive] = useState(false)
+  const [metacognition, setMetacognition] = useState<MetacognitionRecord[]>([])
+  const studyMode = experimentMode && !submissionMode
+  const evaluateExperience = studyMode && experimentSurveyEnabled && researchActive && !evaluationSurvey
+  const [progress, setProgress] = useState<Progress>(() => createInitialProgress(learningNodes))
   const practiceDrafts = useRef<Record<string, string>>({})
   const activeSession = useRef<string | null>(null)
   const pendingPracticeReviews = useRef(new Map<string, Promise<void>>())
   const persistLocalRecords = learningProgressEnabled && !submissionMode && !experimentMode
+  const persistProgress = studyMode || persistLocalRecords
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Reset the scroll before the newly mounted screen can be seen or clicked.
     const viewport = document.scrollingElement ?? document.documentElement
     viewport.scrollTop = 0
   }, [phase, progress.currentNodeId])
 
   const quizScores = quizAttemptHistory
     .map(attempt => Math.round((attempt.score / attempt.maxScore) * 100))
+  const prerequisiteProgress = {
+    completedNodeIds: routeState.progress.completedNodeIds,
+    effectiveAssumedNodeIds: routeState.result.effectiveAssumedNodeIds,
+  }
   const canStartLearning = (nodeId: string) => submissionMode
-    ? canStartSubmissionNode(nodeId, routeState.progress)
-    : getUnmetPrerequisites(nodeId, routeState.progress).length === 0
+    ? canStartSubmissionNode(nodeId, prerequisiteProgress)
+    : learningNodes.some(node => node.id === nodeId) && getUnmetPrerequisites(nodeId, prerequisiteProgress).length === 0
 
-  const resolveDiagnosis = async (accessToken: string) => {
-    setDiagnosisError('')
+  const clearResearchAccess = useCallback(() => {
+    setResearchActive(false)
+    setEvaluationSurvey(null)
+    surveyEvents.current = null
+    recommendationDisplayId.current = null
+    pendingVisit.current = null
+    surveyVisit.current = null
+    surveyStageTracking.current = false
+    setSurveyError('')
+  }, [])
+
+  const resumeScope = (userId: string, personalContinuation = evaluationSurvey !== null) => ({
+    userId, catalogVersion: routeState.result.catalogVersion, personalContinuation,
+  })
+
+  const rememberLearningStage = (nodeId: string, stage: LearningResumeStage) => {
+    if (submissionMode || !userData?.userId || routeState.progress.completedNodeIds.includes(nodeId)) return
+    writeLearningCheckpoint(resumeScope(userData.userId), { nodeId, stage })
+    setResumeCheckpoint({ nodeId, stage, currentSession: true })
+  }
+
+  const clearResumeCheckpoint = (nodeId?: string) => {
+    if (!submissionMode && userData?.userId) removeLearningCheckpoint(resumeScope(userData.userId), nodeId)
+    setResumeCheckpoint(previous => nodeId && previous?.nodeId !== nodeId ? previous : null)
+  }
+
+  const resolveDiagnosis = async (accessToken: string, userId: string) => {
+    setDiagnosisError(null)
     setPhase('diagnosis-loading')
 
     try {
-      if (evaluateExperience) {
-        const survey = await loadExperimentSurvey(accessToken)
-        if (activeSession.current !== accessToken) return
-        if (survey) {
-          setEvaluationSurvey(survey)
-          setPhase('post-learning-survey')
-          return
+      let studyProgress: Awaited<ReturnType<typeof loadExperimentProgress>> | null = null
+      let survey: ExperimentSurvey | null = null
+      let studyUnavailable = false
+      if (studyMode) {
+        try {
+          if (experimentSurveyEnabled) survey = await loadExperimentSurvey(accessToken)
+          studyProgress = await loadExperimentProgress(accessToken)
+        } catch (error) {
+          if (error instanceof ExperimentAccessError && error.status === 401) throw error
+          studyUnavailable = !isResearchAccessDenied(error)
+          survey = null
         }
       }
-      const [diagnosis, completedNodeIds, records] = experimentMode
-        ? await loadExperimentProgress(accessToken).then(
-          progress => [progress.diagnosis, progress.completedNodeIds, null] as const,
-        )
-        : await Promise.all([
-          getDiagnosis(accessToken).then(result => result.status === 'complete' ? result.diagnosis.answers : null),
-          persistLocalRecords ? loadCompletedNodes(accessToken) : Promise.resolve([]),
-          persistLocalRecords ? loadLearningRecords(accessToken) : Promise.resolve(null),
-        ])
+      const [ownDiagnosis, ownCompleted, records, reflections] = await Promise.all([
+        getDiagnosis(accessToken).then(result => result.status === 'complete' ? result.diagnosis.answers : null),
+        persistProgress ? loadCompletedNodes(accessToken) : Promise.resolve([]),
+        persistLocalRecords ? loadLearningRecords(accessToken) : Promise.resolve(null),
+        persistProgress ? loadMetacognition(accessToken) : Promise.resolve([]),
+      ])
       if (activeSession.current !== accessToken) return
-      if (records || experimentMode) {
-        const restoredNodeIds: string[] = completedNodeIds
-        setProgress(previous => ({ ...previous, completedNodeIds: restoredNodeIds, ...records }))
-        setRouteState(previous => restoredNodeIds.reduce(completeRouteNode, previous))
-      }
-      if (diagnosis) {
-        setSavedDiagnosisAnswers(diagnosis)
-        setRouteState(prev => applyDiagnosis(prev, diagnosis))
-        setDashboardNotice('diagnosis-restored')
-        setPhase('dashboard')
-        return
+
+      if (studyProgress && !studyProgress.diagnosis && ownDiagnosis && !survey) {
+        try {
+          await saveExperimentDiagnosis(ownDiagnosis, accessToken)
+        } catch (error) {
+          if (error instanceof ExperimentAccessError && error.status === 401) throw error
+          studyUnavailable = !isResearchAccessDenied(error)
+          studyProgress = null
+        }
+        if (activeSession.current !== accessToken) return
       }
 
-      setPhase('survey')
+      const diagnosis = ownDiagnosis ?? studyProgress?.diagnosis
+      const activeNodeIds = new Set(learningNodes.map(node => node.id))
+      const completed = [...new Set([...ownCompleted, ...(studyProgress?.completedNodeIds ?? [])])]
+        .filter(id => activeNodeIds.has(id))
+      if (!submissionMode) {
+        const scope = resumeScope(userId, survey !== null)
+        if (survey) removeLearningCheckpoint(resumeScope(userId, false))
+        const checkpoint = readLearningCheckpoint(scope)
+        if (checkpoint && activeNodeIds.has(checkpoint.nodeId) && !completed.includes(checkpoint.nodeId)) {
+          setResumeCheckpoint({ ...checkpoint, currentSession: false })
+        } else if (checkpoint) {
+          removeLearningCheckpoint(scope, checkpoint.nodeId)
+        }
+      }
+      setResearchActive(studyProgress !== null)
+      setSurveyError(studyUnavailable
+        ? '研究用の記録を確認できませんでした。学習は続けられます。再ログインすると研究への参加状況を再確認できます。'
+        : '')
+      setEvaluationSurvey(survey)
+      surveyStageTracking.current = studyProgress?.surveyStageTracking === true
+      surveyEvents.current = studyProgress && experimentSurveyEnabled && !survey
+        ? new SurveyEventQueue(accessToken)
+        : null
+      setMetacognition(reflections.filter(record => activeNodeIds.has(record.nodeId)))
+      setProgress(previous => ({ ...previous, completedNodeIds: completed, ...records }))
+      setRouteState(previous => completed.reduce(completeRouteNode, previous))
+      if (diagnosis) {
+        setSavedDiagnosisAnswers(diagnosis)
+        setRouteState(previous => applyDiagnosis(previous, diagnosis))
+        setDashboardNotice('diagnosis-restored')
+      }
+      setPhase(survey ? 'post-learning-survey' : diagnosis ? 'dashboard' : 'survey')
     } catch (error: unknown) {
       if (activeSession.current !== accessToken) return
-      setDiagnosisError(error instanceof Error ? error.message : '診断状態の取得に失敗しました')
+      setDiagnosisError({
+        message: error instanceof Error ? error.message : '診断状態の取得に失敗しました',
+        canRetry: !(error instanceof ExperimentAccessError),
+      })
       setPhase('diagnosis-error')
     }
   }
 
   const handleSigninSuccess = async (email: string, displayName: string, accessToken: string, userId: string) => {
     activeSession.current = accessToken
-    if (evaluateExperience) surveyEvents.current = new SurveyEventQueue(accessToken)
     setUserData({ email, displayName, userId, accessToken })
-    await resolveDiagnosis(accessToken)
+    await resolveDiagnosis(accessToken, userId)
+  }
+
+  const saveCurrentDiagnosis = async (answers: DiagnosisAnswers, accessToken: string) => {
+    const personal = await saveDiagnosis(answers, accessToken)
+    if (researchActive && !evaluationSurvey) {
+      try {
+        await saveExperimentDiagnosis(answers, accessToken)
+      } catch (error) {
+        if (error instanceof ExperimentAccessError && error.status === 401) throw error
+        if (activeSession.current === accessToken) {
+          clearResearchAccess()
+          if (!isResearchAccessDenied(error)) {
+            setSurveyError('診断回答は保存しました。研究用の診断を更新できなかったため、再ログインすると参加状況を確認できます。')
+          }
+        }
+      }
+    }
+    return personal.answers
   }
 
   const handleSurveyComplete = (answers: DiagnosisAnswers) => {
@@ -176,11 +297,7 @@ export default function App({
     setPhase('dashboard')
   }
 
-  const handleTutorialComplete = () => {
-    setPhase('dashboard')
-  }
-
-  const openLearningUnit = (nodeId: string) => {
+  const openLearningUnit = (nodeId: string, stage: LearningResumeStage = 'learning') => {
     const node = learningNodes.find(item => item.id === nodeId)
     if (!node) return
     if (!canStartLearning(node.id)) return
@@ -192,14 +309,29 @@ export default function App({
     }))
     setRouteState(prev => startRouteNode(prev, node.id))
     setDashboardNotice(null)
-    setPhase('learning')
+    rememberLearningStage(node.id, stage)
+    setPhase(stage)
   }
 
   const reportSurveyLogError = useCallback((error: unknown, session: string | null) => {
-    if (activeSession.current === session) {
-      setSurveyError(error instanceof Error ? error.message : '学習体験を保存できませんでした。')
-    }
-  }, [])
+    if (activeSession.current !== session) return
+    if (isResearchAccessDenied(error)) clearResearchAccess()
+    else setSurveyError(error instanceof Error ? error.message : '学習体験を保存できませんでした。')
+  }, [clearResearchAccess])
+
+  useLayoutEffect(() => {
+    if (!evaluateExperience || !surveyStageTracking.current
+      || (phase !== 'quiz' && phase !== 'practice' && phase !== 'reflection')) return
+    const visit = surveyVisit.current
+    const queue = surveyEvents.current
+    const session = activeSession.current
+    if (!visit || !queue || !session || visit.nodeId !== progress.currentNodeId || visit.stages.has(phase)) return
+
+    // The queue retains this event on failure. Re-entering the same screen must not enqueue a duplicate.
+    visit.stages.add(phase)
+    void queue.enqueue({ kind: 'stage', id: visit.id, data: { stage: phase } })
+      .catch(error => reportSurveyLogError(error, session))
+  }, [evaluateExperience, phase, progress.currentNodeId, reportSurveyLogError])
 
   const recordRecommendationDisplay = useCallback((display: RecommendationDisplay) => {
     const queue = surveyEvents.current
@@ -211,39 +343,49 @@ export default function App({
   }, [reportSurveyLogError])
 
   const recordErrorDisplay = useCallback(({ id, ...data }: PracticeErrorDisplay) => {
-    const visitId = surveyVisitId.current
+    const visitId = surveyVisit.current?.id
     const session = activeSession.current
     if (!visitId) return
     void surveyEvents.current?.enqueue({ kind: 'error', id, data: { ...data, visit_id: visitId } })
       .catch(error => reportSurveyLogError(error, session))
   }, [reportSurveyLogError])
 
-  const withSurveyEvents = async (operation: (session: string) => Promise<void>) => {
+  const withSurveyEvents = async (
+    action: SurveyOperation,
+    operation: (session: string) => Promise<void>,
+    onFailure?: () => void,
+  ) => {
     const session = activeSession.current
     if (!session || surveyTransition.current) return
     surveyTransition.current = true
-    setSurveyBusy(true)
+    setSurveyOperation(action)
     setSurveyError('')
+    setLogoutSaveFailed(false)
     try {
       await surveyEvents.current?.flush()
       if (activeSession.current === session) await operation(session)
     } catch (error) {
+      if (activeSession.current !== session) return
       reportSurveyLogError(error, session)
+      if (isResearchAccessDenied(error)) {
+        if (action.kind === 'start') openLearningUnit(action.nodeId)
+        if (action.kind === 'logout') handleReturnToLogin()
+      } else onFailure?.()
     } finally {
       surveyTransition.current = false
-      setSurveyBusy(false)
+      setSurveyOperation(null)
     }
   }
 
-  const handleStartLearning = (nodeId: string, entry: 'list' | 'recommendation' | 'support' = 'list') => {
+  const handleStartLearning = (nodeId: string, entry: LearningEntry = 'list') => {
     if (!evaluateExperience) {
       openLearningUnit(nodeId)
       return
     }
-    if (!isMvpNodeId(nodeId) || !canStartLearning(nodeId)) return
+    if (!isLearningNodeId(nodeId) || !canStartLearning(nodeId)) return
     const displayId = entry === 'recommendation' ? recommendationDisplayId.current : undefined
     if (displayId === null) return
-    void withSurveyEvents(async session => {
+    void withSurveyEvents({ kind: 'start', nodeId, entry }, async session => {
       const key = JSON.stringify([nodeId, entry, displayId])
       const visit = pendingVisit.current?.key === key ? pendingVisit.current : { key, id: crypto.randomUUID() }
       pendingVisit.current = visit
@@ -252,29 +394,33 @@ export default function App({
       } })
       if (activeSession.current !== session) return
       pendingVisit.current = null
-      surveyVisitId.current = visit.id
+      surveyVisit.current = { id: visit.id, nodeId, stages: new Set() }
       openLearningUnit(nodeId)
     })
   }
 
   const handleFinishLearning = () => {
-    void withSurveyEvents(async session => {
+    void withSurveyEvents({ kind: 'finish' }, async session => {
       const survey = await finishExperimentLearning(session)
       if (activeSession.current !== session) return
+      surveyVisit.current = null
+      clearResumeCheckpoint()
       setEvaluationSurvey(survey)
       setPhase('post-learning-survey')
     })
   }
 
-  const handleLearningComplete = () => {
-    setPhase('quiz')
+  const advanceLearningStage = (stage: LearningResumeStage) => {
+    rememberLearningStage(progress.currentNodeId, stage)
+    setPhase(stage)
   }
 
-  const handleQuizComplete = () => {
-    setPhase('practice')
-  }
+  const handleLearningComplete = () => advanceLearningStage('quiz')
+
+  const handleQuizComplete = () => advanceLearningStage('practice')
 
   const handleQuizAttemptFinalized = (attempt: QuizAttemptResult) => {
+    if (!attempt.passed) rememberLearningStage(progress.currentNodeId, 'quiz')
     setQuizAttemptHistory(prev => prev.some(item => item.attemptId === attempt.attemptId)
       ? prev
       : [...prev, attempt])
@@ -287,7 +433,7 @@ export default function App({
       setPhase('dashboard')
       return
     }
-    setPhase('reflection')
+    advanceLearningStage('reflection')
   }
 
   const handleErrorCheck = (errorId: string, check: SubmissionNestingCheck) => {
@@ -295,7 +441,11 @@ export default function App({
     setRouteState(prev => recordPracticeErrorCheck(prev, errorId, check, checkedAt))
   }
 
-  const completeCurrentUnit = (reflectionData?: LearningReflection, selection?: readonly string[]) => {
+  const completeCurrentUnit = (
+    reflectionData?: LearningReflection,
+    selection?: readonly string[],
+    freshConceptIds?: readonly string[],
+  ) => {
     setProgress(prev => ({
       ...prev,
       completedNodeIds: prev.completedNodeIds.includes(prev.currentNodeId)
@@ -306,42 +456,71 @@ export default function App({
         : prev.reflections,
     }))
     const submittedAt = new Date().toISOString()
-    setRouteState(prev => recordRouteReflection(
-      completeRouteNode(prev, progress.currentNodeId),
-      progress.currentNodeId,
-      selection,
-      submittedAt,
-    ))
+    setRouteState(prev => {
+      const nodeId = progress.currentNodeId
+      const updated = recordRouteReflection(completeRouteNode(prev, nodeId), nodeId, selection, submittedAt)
+      return freshConceptIds === undefined ? updated : recordConceptReflection(updated, nodeId, freshConceptIds, submittedAt)
+    })
+    clearResumeCheckpoint(progress.currentNodeId)
     setDashboardNotice('unit-completed')
   }
 
-  const confirmCurrentUnit = async (answers: ReflectionAnswers, selection?: readonly string[]) => {
+  const confirmCurrentUnit = async (
+    answers: ReflectionAnswers,
+    selection?: readonly string[],
+    reflection?: MetacognitionAnswers,
+    freshConceptIds?: readonly string[],
+  ) => {
     const nodeId = progress.currentNodeId
-    if (!isMvpNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
-    if (persistLocalRecords || experimentMode) {
+    if (!isLearningNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
+    let saved: MetacognitionRecord | null = null
+    if (persistProgress) {
       const accessToken = userData?.accessToken
       if (!accessToken) throw new Error('学習記録を保存できませんでした。ログインし直してください。')
-      if (evaluateExperience) {
-        const visitId = surveyVisitId.current
-        if (!visitId) throw new Error('学習の開始記録を読み込めませんでした。')
-        await surveyEvents.current?.flush()
-        await logSurveyEvent(accessToken, { kind: 'complete', id: visitId, data: {} })
-      } else if (experimentMode) {
-        await completeExperimentUnit(accessToken, nodeId)
-      } else {
+      if (reflection) {
+        saved = await completeUnitWithMetacognition(accessToken, nodeId, reflectionVersion, reflection)
+      }
+      if (!reflection || (persistLocalRecords && !experimentCurriculum && hasReflection(answers))) {
         await completeUnitWithReflection(accessToken, nodeId, answers)
       }
       if (activeSession.current !== accessToken) return
+      if (researchActive && !evaluationSurvey) {
+        try {
+          if (evaluateExperience) {
+            const visit = surveyVisit.current
+            if (visit?.nodeId === nodeId) {
+              surveyVisit.current = null
+              await surveyEvents.current?.enqueue({ kind: 'complete', id: visit.id, data: {} })
+            }
+          } else {
+            await completeExperimentUnit(accessToken, nodeId)
+          }
+        } catch (error) {
+          if (activeSession.current === accessToken) {
+            if (isResearchAccessDenied(error)) clearResearchAccess()
+            else setSurveyError(evaluateExperience
+              ? '振り返りは保存しました。未送信の研究記録は次の学習操作で再試行します。'
+              : '振り返りは保存しました。研究用の完了記録を送信できませんでした。')
+          }
+        }
+      }
+      if (activeSession.current !== accessToken) return
+    } else if (reflection && (reflection.conceptIds.length > 0 || reflection.note)) {
+      saved = { ...reflection, nodeId, version: reflectionVersion, updatedAt: new Date().toISOString() }
     }
-    completeCurrentUnit(!experimentMode && hasReflection(answers)
+    if (saved) {
+      const record = saved
+      setMetacognition(previous => [...previous.filter(item => item.nodeId !== nodeId), record])
+    }
+    completeCurrentUnit(!experimentMode && !experimentCurriculum && hasReflection(answers)
       ? { ...answers, nodeId, updatedAt: new Date().toISOString() }
-      : undefined, selection)
+      : undefined, selection, freshConceptIds)
   }
 
   const recordPracticeReview = async (errorIds: readonly PracticeErrorId[]) => {
     const nodeId = progress.currentNodeId
     const session = userData?.accessToken
-    if (!isMvpNodeId(nodeId)) return
+    if (!isLearningNodeId(nodeId)) return
     if (persistLocalRecords) {
       if (!session || !userData) throw new Error('ログインし直してください。')
 
@@ -371,34 +550,26 @@ export default function App({
 
   const handleReturnToLogin = () => {
     activeSession.current = null
-    surveyEvents.current = null
-    recommendationDisplayId.current = null
-    pendingVisit.current = null
-    surveyVisitId.current = null
-    setEvaluationSurvey(null)
-    setSurveyError('')
+    clearResearchAccess()
+    setMetacognition([])
+    setLogoutSaveFailed(false)
     setUserData(null)
-    setRouteState(createInitialRouteRuntimeState())
+    setResumeCheckpoint(null)
+    setRouteState(createInitialRouteRuntimeState(activeCurriculum))
     setQuizAttemptHistory([])
     practiceDrafts.current = {}
-    setDiagnosisError('')
+    setDiagnosisError(null)
     setDashboardNotice(null)
     setSavedDiagnosisAnswers(null)
-    setProgress(createInitialProgress())
+    setProgress(createInitialProgress(learningNodes))
     setPhase('auth')
-  }
-
-  const handleViewCompletion = () => {
-    setPhase('completion')
   }
 
   const handleDashboard = () => {
     setPhase('dashboard')
   }
 
-  const handleReturnToLearning = () => {
-    setPhase('learning')
-  }
+  const handleReturnToLearning = () => advanceLearningStage('learning')
 
   const handleViewReflections = () => {
     setPhase('reflections')
@@ -408,10 +579,29 @@ export default function App({
     setPhase('survey')
   }
 
+  const resumeNode = resumeCheckpoint && !routeState.progress.completedNodeIds.includes(resumeCheckpoint.nodeId)
+    ? learningNodes.find(node => node.id === resumeCheckpoint.nodeId)
+    : undefined
+  const canResumeCurrentStage = resumeCheckpoint?.currentSession && progress.currentNodeId === resumeNode?.id
+  const resumeMissing = resumeNode ? getUnmetPrerequisites(resumeNode.id, prerequisiteProgress)
+    .map(id => learningNodes.find(node => node.id === id)?.title ?? id) : []
+
+  const handleResumeLearning = () => {
+    if (!resumeNode || !resumeCheckpoint || !canStartLearning(resumeNode.id) || surveyTransition.current) return
+    if (canResumeCurrentStage) openLearningUnit(resumeNode.id, resumeCheckpoint.stage)
+    else handleStartLearning(resumeNode.id)
+  }
+
   // レンダリング
   switch (phase) {
-    case 'auth':
-      return <Auth onSigninSuccess={handleSigninSuccess} allowSignup={!experimentMode} />
+    case 'auth': {
+      const participantSignup = experimentMode && experimentSignupEnabled && !submissionMode
+      return <Auth
+        onSigninSuccess={handleSigninSuccess}
+        allowSignup={!experimentMode || participantSignup}
+        participantSignup={participantSignup}
+      />
+    }
 
     case 'diagnosis-loading':
       return (
@@ -428,16 +618,18 @@ export default function App({
         <div className="min-h-screen flex items-center justify-center p-4">
           <div className="max-w-md w-full space-y-4">
             <Alert variant="destructive" role="alert" aria-live="assertive">
-              <AlertDescription>{diagnosisError}</AlertDescription>
+              <AlertDescription>{diagnosisError?.message}</AlertDescription>
             </Alert>
-            <Button
-              className="w-full"
-              onClick={() => {
-                if (userData?.accessToken) void resolveDiagnosis(userData.accessToken)
-              }}
-            >
-              もう一度確認する
-            </Button>
+            {diagnosisError?.canRetry && (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  if (userData?.accessToken) void resolveDiagnosis(userData.accessToken, userData.userId)
+                }}
+              >
+                もう一度確認する
+              </Button>
+            )}
             <Button className="w-full" variant="outline" onClick={handleReturnToLogin}>
               ログイン画面へ戻る
             </Button>
@@ -451,17 +643,10 @@ export default function App({
           onComplete={handleSurveyComplete}
           userName={userData?.displayName || 'ユーザー'}
           accessToken={userData?.accessToken || ''}
-          saveAnswers={experimentMode ? saveExperimentDiagnosis : undefined}
+          saveAnswers={studyMode ? saveCurrentDiagnosis : undefined}
           initialAnswers={savedDiagnosisAnswers ?? undefined}
           onCancel={savedDiagnosisAnswers ? handleDashboard : undefined}
-        />
-      )
-      
-    case 'tutorial':
-      return (
-        <Tutorial 
-          onComplete={handleTutorialComplete}
-          userName={userData?.displayName || 'ユーザー'}
+          onReturnToLogin={experimentMode && !savedDiagnosisAnswers ? handleReturnToLogin : undefined}
         />
       )
       
@@ -469,18 +654,33 @@ export default function App({
       return (
         <Dashboard
           onStartLearning={handleStartLearning}
+          resumePanel={resumeNode && resumeCheckpoint && (
+            <LearningResumePanel
+              title={resumeNode.title}
+              stage={resumeCheckpoint.stage}
+              restartFromMaterial={!canResumeCurrentStage}
+              missingPrerequisites={resumeMissing}
+              disabled={surveyOperation !== null}
+              onResume={handleResumeLearning}
+            />
+          )}
           onRecommendationStart={evaluateExperience ? nodeId => handleStartLearning(nodeId, 'recommendation') : undefined}
           onRecommendationDisplay={evaluateExperience ? recordRecommendationDisplay : undefined}
           onFinishLearning={evaluateExperience ? handleFinishLearning : undefined}
-          surveyBusy={surveyBusy}
+          onViewSurvey={evaluationSurvey ? () => setPhase('post-learning-survey') : undefined}
+          surveyBusy={surveyOperation !== null}
+          startingRecommendationNodeId={surveyOperation?.kind === 'start' && surveyOperation.entry === 'recommendation'
+            ? surveyOperation.nodeId
+            : undefined}
           surveyError={surveyError}
-          onViewCompletion={handleViewCompletion}
-          onViewReflections={experimentMode ? undefined : handleViewReflections}
+          onViewReflections={handleViewReflections}
           onTakeSurvey={handleTakeSurvey}
           onReturnToLogin={evaluateExperience ? () => {
-            void surveyEvents.current?.flush().catch(() => undefined).finally(handleReturnToLogin)
+            void withSurveyEvents({ kind: 'logout' }, async () => handleReturnToLogin(), () => setLogoutSaveFailed(true))
           } : handleReturnToLogin}
+          onReturnWithoutSaving={logoutSaveFailed ? handleReturnToLogin : undefined}
           userData={userData}
+          nodes={learningNodes}
           progress={{
             ...progress,
             quizScores,
@@ -492,7 +692,7 @@ export default function App({
           routeResult={routeState.result}
           notice={dashboardNotice}
           submissionMode={submissionMode}
-          persistentProgress={persistLocalRecords || experimentMode}
+          persistentProgress={persistProgress}
         />
       )
       
@@ -522,7 +722,24 @@ export default function App({
         />
       )
       
-    case 'practice':
+    case 'practice': {
+      const experimentChallenge = experimentCurriculum ? getExperimentPracticeChallenge(progress.currentNodeId) : undefined
+      if (experimentChallenge) return (
+        <ExperimentPractice
+          key={progress.currentNodeId}
+          challenge={experimentChallenge}
+          draftCode={practiceDrafts.current[progress.currentNodeId]}
+          navigationPending={surveyOperation?.kind === 'start' && surveyOperation.entry === 'support'}
+          surveyError={surveyError}
+          onDraftChange={code => { practiceDrafts.current[progress.currentNodeId] = code }}
+          onComplete={handlePracticeComplete}
+          onDashboard={handleDashboard}
+          onStartLearning={nodeId => handleStartLearning(nodeId, 'support')}
+          canStartLearning={canStartLearning}
+          onErrorCheck={handleErrorCheck}
+          onErrorDisplay={evaluateExperience ? recordErrorDisplay : undefined}
+        />
+      )
       return (
         <PracticeChallenge
           key={progress.currentNodeId}
@@ -542,15 +759,7 @@ export default function App({
           persistReview={persistLocalRecords}
         />
       )
-      
-    case 'completion':
-      return (
-        <Completion
-          onDashboard={handleDashboard}
-          userData={userData}
-          progress={{ ...progress, quizScores }}
-        />
-      )
+    }
       
     case 'reflection':
       return (
@@ -560,11 +769,19 @@ export default function App({
           recommendationOptions={getReflectionOptions(
             progress.currentNodeId, routeState.progress.completedNodeIds, routeState.progress.assumedNodeIds,
           )}
-          persistentProgress={persistLocalRecords || experimentMode}
-          showPersonalReflection={!experimentMode}
+          persistentProgress={persistProgress}
+          showPersonalReflection={!experimentMode && !experimentCurriculum}
+          metacognition={isLearningNodeId(progress.currentNodeId) ? {
+            nodeId: progress.currentNodeId,
+            saved: metacognition.find(record => record.nodeId === progress.currentNodeId),
+          } : undefined}
           onDashboard={handleDashboard}
           currentNodeName={progress.currentNodeName}
-          learningObjective={getPilotPracticeChallenge(progress.currentNodeId)?.learningObjective ?? progress.currentNodeName}
+          learningObjective={(
+            isExperimentNodeId(progress.currentNodeId)
+              ? getExperimentPracticeChallenge(progress.currentNodeId)
+              : getPilotPracticeChallenge(progress.currentNodeId)
+          )?.learningObjective ?? progress.currentNodeName}
           savedReflection={progress.reflections.find(record => record.nodeId === progress.currentNodeId)}
         />
       )
@@ -576,11 +793,20 @@ export default function App({
           key={evaluationSurvey.id}
           survey={evaluationSurvey}
           onLogout={handleReturnToLogin}
+          onDashboard={handleDashboard}
           onSubmit={async answers => {
             const token = activeSession.current
             if (!token) throw new Error('ログインし直してください。')
-            const saved = await submitExperimentSurvey(token, evaluationSurvey.id, answers)
-            if (activeSession.current === token) setEvaluationSurvey(saved)
+            try {
+              const saved = await submitExperimentSurvey(token, evaluationSurvey.id, answers)
+              if (activeSession.current === token) setEvaluationSurvey(saved)
+            } catch (error) {
+              if (!isResearchAccessDenied(error)) throw error
+              if (activeSession.current === token) {
+                clearResearchAccess()
+                handleDashboard()
+              }
+            }
           }}
         />
       )
@@ -588,8 +814,10 @@ export default function App({
     case 'reflections':
       return (
         <LearningReflections
+          nodes={learningNodes}
           onDashboard={handleDashboard}
           reflections={progress.reflections}
+          metacognition={metacognition}
           practiceReviews={progress.practiceReviews}
           onStartLearning={handleStartLearning}
           canStartLearning={canStartLearning}

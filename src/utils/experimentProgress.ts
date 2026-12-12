@@ -1,6 +1,14 @@
 import { validateDiagnosisAnswers, type DiagnosisAnswers } from '../../supabase/functions/_shared/diagnosis'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, validateSupabaseConfig } from '../config/supabase'
-import { isMvpNodeId, type MvpNodeId } from '../domain/mvpScope'
+import { isLearningNodeId, type LearningNodeId } from '../domain/mvpScope'
+
+export class ExperimentAccessError extends Error {
+  constructor(readonly status: 401 | 403) {
+    super(status === 401
+      ? 'ログインの有効期限が切れました。ログインし直してください。'
+      : '研究記録へのアクセス権がありません。')
+  }
+}
 
 export async function requestExperimentProgress(
   accessToken: string,
@@ -18,9 +26,10 @@ export async function requestExperimentProgress(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
   }).catch(() => { throw new Error(message) })
   if (response.status === 401 || response.status === 403) {
-    throw new Error('このアカウントでは研究用の学習を開始・再開できません。')
+    throw new ExperimentAccessError(response.status)
   }
   if (operation === 'log_experiment_survey_event' && response.status === 409) {
     const data = await response.json().catch(() => null)
@@ -32,7 +41,8 @@ export async function requestExperimentProgress(
 
 export async function loadExperimentProgress(accessToken: string): Promise<{
   diagnosis: DiagnosisAnswers | null
-  completedNodeIds: MvpNodeId[]
+  completedNodeIds: LearningNodeId[]
+  surveyStageTracking?: true
 }> {
   const message = '保存済みの診断と学習進捗を読み込めませんでした。'
   const response = await requestExperimentProgress(accessToken, 'get_experiment_progress', message)
@@ -40,16 +50,19 @@ export async function loadExperimentProgress(accessToken: string): Promise<{
   if (!data || typeof data !== 'object' || !('diagnosis' in data) || !('completed_node_ids' in data)) {
     throw new Error(message)
   }
-  if (!Array.isArray(data.completed_node_ids) || !data.completed_node_ids.every(isMvpNodeId)) {
+  if (!Array.isArray(data.completed_node_ids) || !data.completed_node_ids.every(isLearningNodeId)) {
     throw new Error(message)
   }
+  const surveyFeatures = 'survey_stage_tracking' in data && data.survey_stage_tracking === true
+    ? { surveyStageTracking: true as const }
+    : {}
   if (data.diagnosis === null) {
     if (data.completed_node_ids.length > 0) throw new Error(message)
-    return { diagnosis: null, completedNodeIds: [] }
+    return { diagnosis: null, completedNodeIds: [], ...surveyFeatures }
   }
   const diagnosis = validateDiagnosisAnswers(data.diagnosis)
   if (!diagnosis.success) throw new Error(message)
-  return { diagnosis: diagnosis.data, completedNodeIds: data.completed_node_ids }
+  return { diagnosis: diagnosis.data, completedNodeIds: data.completed_node_ids, ...surveyFeatures }
 }
 
 export async function saveExperimentDiagnosis(answers: DiagnosisAnswers, accessToken: string): Promise<DiagnosisAnswers> {
@@ -61,7 +74,7 @@ export async function saveExperimentDiagnosis(answers: DiagnosisAnswers, accessT
   return answers
 }
 
-export async function completeExperimentUnit(accessToken: string, nodeId: MvpNodeId): Promise<void> {
+export async function completeExperimentUnit(accessToken: string, nodeId: LearningNodeId): Promise<void> {
   await requestExperimentProgress(
     accessToken, 'complete_experiment_unit', '単元の完了を保存できませんでした。もう一度お試しください。',
     { p_node_id: nodeId },

@@ -60,7 +60,7 @@ function emptyPrerequisiteCatalog(): RouteCatalog {
 }
 
 // ノードの位置を0始まりで取得する。見つからない場合は-1が返る。
-function routeIndex(route: readonly { nodeId: MvpNodeId }[], nodeId: MvpNodeId): number {
+function routeIndex(route: readonly { nodeId: string }[], nodeId: MvpNodeId): number {
   return route.findIndex(item => item.nodeId === nodeId)
 }
 
@@ -345,6 +345,7 @@ describe('KAI-36 auxiliary error review', () => {
       expect(result.route.map(item => item.nodeId)).toEqual(
         cause === 'auxiliary only' ? ['css-020', 'html-022'] : ['html-022', 'css-020']
       )
+      expect(result.effectiveAssumedNodeIds).toEqual(cause === 'auxiliary only' ? ['html-022'] : [])
       const reasons = result.route.find(item => item.nodeId === 'html-022')?.reasons
       expect(reasons).toContainEqual({
         reasonCode: 'REVIEW',
@@ -410,7 +411,7 @@ describe('KAI-36 auxiliary error review', () => {
     expect(input).toEqual(snapshot)
     const ids = result.route.map(item => item.nodeId)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids.every(id => MVP_NODE_IDS.includes(id))).toBe(true)
+    expect(ids.every(id => new Set<string>(MVP_NODE_IDS).has(id))).toBe(true)
     expect(result.route.map(item => item.order)).toEqual(ids.map((_, index) => index + 1))
     expect(result.route.find(item => item.nodeId === 'html-040')?.reasons
       .map(reason => reason.reasonCode))
@@ -939,7 +940,7 @@ describe('routeGenerator output contract', () => {
     // 仕様・カタログ・参照データの版を確認し、時刻や実行IDが生成結果に含まれないことも調べる。
     const result = routeGenerator(inputFor())
 
-    expect(result.specVersion).toBe('route-spec/1.1')
+    expect(result.specVersion).toBe('route-spec/1.2')
     expect(result.catalogVersion).toBe('1.0.0')
     expect(result.dataVersion).toBe('1.1.0')
     expect(result.dataVersion).toBe(ROUTE_DATA_VERSION)

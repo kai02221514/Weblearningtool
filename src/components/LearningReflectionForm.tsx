@@ -2,9 +2,18 @@ import { MAX_REFLECTION_SELECTIONS } from '../features/route/reflectionOptions'
 import { useState } from 'react'
 import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
+import { Card, CardContent, CardHeader } from './ui/card'
 import { Textarea } from './ui/textarea'
 import { LearningFlowProgress } from './LearningFlowProgress'
+import type { LearningNodeId } from '../domain/mvpScope'
+import {
+  MAX_METACOGNITION_NOTE_LENGTH,
+  METACOGNITION_CONCEPTS,
+  METACOGNITION_NONE,
+  METACOGNITION_NONE_LABEL,
+  type MetacognitionAnswers,
+  type MetacognitionRecord,
+} from '../features/learning/metacognition'
 import {
   GOAL_ATTAINMENT,
   hasReflection,
@@ -13,13 +22,19 @@ import {
 } from '../features/learning/learningRecords'
 
 interface LearningReflectionFormProps {
-  onComplete: (answers: ReflectionAnswers, selection?: readonly string[]) => Promise<void> | void
+  onComplete: (
+    answers: ReflectionAnswers,
+    selection?: readonly string[],
+    metacognition?: MetacognitionAnswers,
+    freshConceptIds?: readonly string[],
+  ) => Promise<void> | void
   onDashboard: () => void
   persistentProgress?: boolean
   showPersonalReflection?: boolean
   currentNodeName: string
   learningObjective: string
   savedReflection?: ReflectionAnswers
+  metacognition?: { nodeId: LearningNodeId; saved?: MetacognitionRecord }
   recommendationOptions?: readonly { nodeId: string; label: string }[]
 }
 
@@ -31,15 +46,37 @@ export function LearningReflectionForm({
   currentNodeName,
   learningObjective,
   savedReflection,
+  metacognition,
   recommendationOptions,
 }: LearningReflectionFormProps) {
   const [goalAttainment, setGoalAttainment] = useState<GoalAttainment | null>(savedReflection?.goalAttainment ?? null)
   const [difficulty, setDifficulty] = useState(savedReflection?.difficulty ?? '')
   const [nextAction, setNextAction] = useState(savedReflection?.nextAction ?? '')
+  const [{ conceptIds, freshConceptIds }, setConceptSelection] = useState(() => ({
+    conceptIds: metacognition?.saved?.conceptIds ?? [],
+    freshConceptIds: [] as readonly string[],
+  }))
+  const [note, setNote] = useState(metacognition?.saved?.note ?? '')
   const [recommendationSelection, setRecommendationSelection] = useState<string[] | undefined>()
   const [isComplete, setIsComplete] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [completionError, setCompletionError] = useState('')
+
+  const showsReflection = Boolean(metacognition) || showPersonalReflection
+  const hasSavedReflection = conceptIds.length > 0 || note.trim().length > 0
+    || hasReflection({ goalAttainment, difficulty, nextAction })
+
+  function selectConcept(id: string, checked: boolean) {
+    const update = (current: readonly string[]) => {
+      if (!checked) return current.filter(selected => selected !== id)
+      if (id === METACOGNITION_NONE) return [METACOGNITION_NONE]
+      return [...current.filter(selected => selected !== METACOGNITION_NONE && selected !== id), id]
+    }
+    setConceptSelection(current => ({
+      conceptIds: update(current.conceptIds),
+      freshConceptIds: update(current.freshConceptIds),
+    }))
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -47,8 +84,18 @@ export function LearningReflectionForm({
     setIsSaving(true)
     try {
       const answers = { goalAttainment, difficulty: difficulty.trim(), nextAction: nextAction.trim() }
-      if (recommendationSelection === undefined) await onComplete(answers)
-      else await onComplete(answers, recommendationSelection)
+      if (metacognition) {
+        await onComplete(
+          answers,
+          recommendationSelection,
+          { conceptIds, note: note.trim() },
+          freshConceptIds.length > 0 ? freshConceptIds : undefined,
+        )
+      } else if (recommendationSelection === undefined) {
+        await onComplete(answers)
+      } else {
+        await onComplete(answers, recommendationSelection)
+      }
       setIsComplete(true)
     } catch (error) {
       setCompletionError(error instanceof Error ? error.message : '単元の完了を保存できませんでした。')
@@ -68,16 +115,16 @@ export function LearningReflectionForm({
         <LearningFlowProgress currentStep="reflection" />
         <Card>
           <CardHeader>
-            <CardTitle>
-              {isComplete ? `${currentNodeName} を完了しました` : showPersonalReflection ? '学習の振り返り' : '単元の完了'}
-            </CardTitle>
+            <h1 className="text-lg font-medium">
+              {isComplete ? `${currentNodeName} を完了しました` : showsReflection ? '学習の振り返り' : '単元の完了'}
+            </h1>
           </CardHeader>
           <CardContent>
             {isComplete ? (
               <div className="space-y-4">
                 <p role="status">
                   {persistentProgress
-                    ? hasReflection({ goalAttainment, difficulty, nextAction })
+                    ? hasSavedReflection
                       ? '単元の完了と、入力した振り返りを保存しました。学習一覧の「学習記録」から確認できます。'
                       : '単元の完了を保存しました。'
                     : '今回のセッションに単元の完了と、入力した振り返りを記録しました。'}
@@ -92,6 +139,43 @@ export function LearningReflectionForm({
                   <strong>「{currentNodeName}」の目標</strong><br />
                   {learningObjective}
                 </p>
+                {metacognition && (
+                  <>
+                    <fieldset className="space-y-2" disabled={isSaving}>
+                      <legend className="font-medium">この単元でつまずいた概念はどれですか？</legend>
+                      <p className="text-sm text-muted-foreground">
+                        回答は任意です。複数選べます。新しく選んだ概念だけ、今回の学習中の復習推薦に反映します。
+                        「{METACOGNITION_NONE_LABEL}」を選んで確定すると、この単元のつまずきに基づく推薦を解除します。
+                      </p>
+                      {[...METACOGNITION_CONCEPTS[metacognition.nodeId], {
+                        id: METACOGNITION_NONE,
+                        label: METACOGNITION_NONE_LABEL,
+                      }].map(({ id, label }) => (
+                        <label key={id} className="flex min-h-8 items-center gap-2">
+                          <input type="checkbox" checked={conceptIds.includes(id)}
+                            onChange={event => selectConcept(id, event.target.checked)} />
+                          {label}
+                        </label>
+                      ))}
+                    </fieldset>
+                    <div className="space-y-2">
+                      <label htmlFor="metacognition-note" className="font-medium">学習メモ（任意）</label>
+                      <p id="metacognition-note-hint" className="text-sm text-muted-foreground">
+                        次に試したいことや、まだ説明しにくいことを500字以内で残せます。名前やメールアドレスなどの個人情報は書かないでください。
+                      </p>
+                      <Textarea id="metacognition-note" maxLength={MAX_METACOGNITION_NOTE_LENGTH}
+                        aria-describedby="metacognition-note-hint" value={note} disabled={isSaving}
+                        onChange={event => setNote(event.target.value)}
+                        placeholder="たとえば「実践では正しく書けた。理由を説明するために、教材の例をもう一度見比べたい。」"
+                      />
+                      {metacognition.saved && (
+                        <p className="text-sm text-muted-foreground">
+                          選択もメモも空欄で完了すると、前回の振り返りが残ります。
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
                 {showPersonalReflection && <>
                 <p className="text-sm text-muted-foreground">
                   {persistentProgress
@@ -131,7 +215,7 @@ export function LearningReflectionForm({
                   />
                 </div>
                 </>}
-                {recommendationOptions && (
+                {recommendationOptions && recommendationOptions.length > 0 && (
                   <fieldset className="space-y-2" disabled={isSaving}>
                     <legend className="font-medium">次に確認したい関連単元（任意・最大2件）</legend>
                     <p className="text-sm text-muted-foreground">
@@ -172,7 +256,7 @@ export function LearningReflectionForm({
                 {completionError && <p role="alert" className="text-sm text-red-800">{completionError}</p>}
                 <Button type="submit" disabled={isSaving}>
                   <CheckCircle className="mr-2 h-4 w-4" />
-                  {isSaving ? '学習記録を保存しています…' : showPersonalReflection ? '振り返りを確定して単元を完了する' : '単元を完了する'}
+                  {isSaving ? '学習記録を保存しています…' : showsReflection ? '振り返りを確定して単元を完了する' : '単元を完了する'}
                 </Button>
               </form>
             )}

@@ -1,15 +1,34 @@
+import type { LearningNodeId } from '../domain/mvpScope'
 import type { RecommendationReason } from '../domain/routeGeneration'
 import type { PracticeErrorId } from '../features/learning/learningRecords'
 import { requestExperimentProgress } from './experimentProgress'
 
 export type SurveyAnswer = number | 'unseen' | 'unanswered'
 export type SurveyAnswers = Record<string, SurveyAnswer>
+export type SurveyLearningStage = 'quiz' | 'practice' | 'reflection'
+
+interface SurveyScaleOption {
+  value: number
+  label: string
+}
+
+export interface SurveyQuestion {
+  id: string
+  text: string
+  available: boolean
+  section?: string
+  scale?: SurveyScaleOption[]
+  reference_node_id?: LearningNodeId | null
+}
+
 export interface ExperimentSurvey {
   id: string
   version: string
-  questions: { id: string; text: string; available: boolean }[]
-  scale: { value: number; label: string }[]
+  questions: SurveyQuestion[]
+  scale: SurveyScaleOption[]
   answers: Record<string, SurveyAnswer | 'not_applicable'> | null
+  recommendation_node_id?: LearningNodeId | null
+  error_code?: PracticeErrorId | null
 }
 
 export interface RecommendationDisplay {
@@ -35,6 +54,7 @@ export interface PracticeErrorDisplay {
 type SurveyEvent =
   | { kind: 'display'; id: string; data: RecommendationDisplay }
   | { kind: 'start'; id: string; data: { node_id: string; entry: 'list' | 'recommendation' | 'support'; display_id?: string } }
+  | { kind: 'stage'; id: string; data: { stage: SurveyLearningStage } }
   | { kind: 'complete'; id: string; data: Record<string, never> }
   | { kind: 'error'; id: string; data: Omit<PracticeErrorDisplay, 'id'> & { visit_id: string } }
 
