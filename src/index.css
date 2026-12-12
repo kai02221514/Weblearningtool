@@ -2649,11 +2649,6 @@ html {
 }
 
 /* KAI-29: recording-flow layout helpers kept explicit because this stylesheet is precompiled. */
-.dashboard-main-column {
-  display: flex;
-  flex-direction: column;
-}
-
 .learning-header-layout,
 .quiz-header-layout {
   flex-direction: column;
@@ -2680,14 +2675,6 @@ html {
   }
 }
 
-.dashboard-recommendations {
-  order: 1;
-}
-
-.dashboard-session-progress {
-  order: 2;
-}
-
 @media (min-width: 40rem) {
   .learning-header-layout,
   .quiz-header-layout {
@@ -2697,8 +2684,7 @@ html {
   }
 
   .dashboard-header-layout,
-  .dashboard-node-layout,
-  .practice-header-layout {
+  .dashboard-node-layout {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
@@ -2717,14 +2703,6 @@ html {
     justify-content: center;
   }
 
-  .practice-shell {
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-  }
-
-  .practice-header-layout > h1 {
-    text-align: center;
-  }
 }
 
 @property --tw-translate-x {

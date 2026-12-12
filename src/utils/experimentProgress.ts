@@ -42,6 +42,7 @@ export async function requestExperimentProgress(
 export async function loadExperimentProgress(accessToken: string): Promise<{
   diagnosis: DiagnosisAnswers | null
   completedNodeIds: LearningNodeId[]
+  surveyStageTracking?: true
 }> {
   const message = '保存済みの診断と学習進捗を読み込めませんでした。'
   const response = await requestExperimentProgress(accessToken, 'get_experiment_progress', message)
@@ -52,13 +53,16 @@ export async function loadExperimentProgress(accessToken: string): Promise<{
   if (!Array.isArray(data.completed_node_ids) || !data.completed_node_ids.every(isLearningNodeId)) {
     throw new Error(message)
   }
+  const surveyFeatures = 'survey_stage_tracking' in data && data.survey_stage_tracking === true
+    ? { surveyStageTracking: true as const }
+    : {}
   if (data.diagnosis === null) {
     if (data.completed_node_ids.length > 0) throw new Error(message)
-    return { diagnosis: null, completedNodeIds: [] }
+    return { diagnosis: null, completedNodeIds: [], ...surveyFeatures }
   }
   const diagnosis = validateDiagnosisAnswers(data.diagnosis)
   if (!diagnosis.success) throw new Error(message)
-  return { diagnosis: diagnosis.data, completedNodeIds: data.completed_node_ids }
+  return { diagnosis: diagnosis.data, completedNodeIds: data.completed_node_ids, ...surveyFeatures }
 }
 
 export async function saveExperimentDiagnosis(answers: DiagnosisAnswers, accessToken: string): Promise<DiagnosisAnswers> {
