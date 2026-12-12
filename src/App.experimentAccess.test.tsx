@@ -124,6 +124,24 @@ describe('experiment participant access and logout', () => {
     ])
   })
 
+  it('repairs a stale research diagnosis at sign-in after the personal edit already saved', async () => {
+    const request = stubExperimentResponses(Response.json(null), progressResponse(), Response.json({}))
+    const answers = { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'structure_style' } as const
+    vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: {
+      answers, diagnosisVersion: 'diagnosis-k/v1', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
+    } })
+
+    await signIn()
+    expect(await screen.findByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
+    const save = request.mock.calls.find(([url]) => String(url).endsWith('/save_experiment_diagnosis'))
+    expect(save).toBeDefined()
+    expect(JSON.parse(String(save?.[1]?.body))).toEqual({
+      p_programming_experience: answers.programming_experience,
+      p_rule_confidence: answers.rule_confidence,
+      p_knowledge_concept: answers.knowledge_concept,
+    })
+  })
+
   it('keeps the home and records page reachable after a saved research survey', async () => {
     const request = stubExperimentResponses(
       Response.json({ id: 'synthetic-survey', version: 'follow-up/1', questions: [], scale: [], answers: {} }),
@@ -216,6 +234,43 @@ async function finishHtml020Practice(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
   await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
 }
+
+it('lets the learner retry the same research completion without blocking personal learning', async () => {
+  localStorage.clear()
+  const retry = pendingResponse()
+  const saved = () => new Response(null, { status: 204 })
+  const request = stubExperimentResponses(
+    Response.json(null), progressResponse(['html-000', 'html-010']),
+    saved(), saved(), new Response(null, { status: 503 }), retry.promise,
+  )
+  const user = await signIn()
+  const startingCard = await screen.findByTestId('route-recommendation-html-020')
+  await user.click(within(startingCard).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
+  await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+  await passHtml020Quiz(user)
+  await finishHtml020Practice(user)
+  await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+
+  expect(await screen.findByText('単元の完了を保存しました。')).not.toBeNull()
+  expect(screen.getByText(/研究用の学習記録が未送信です/)).not.toBeNull()
+  const retryButton = screen.getByRole<HTMLButtonElement>('button', { name: '研究用の記録を再送する' })
+  const continueButton = screen.getByRole<HTMLButtonElement>('button', { name: '学習一覧で次の推薦を見る' })
+  await user.dblClick(retryButton)
+
+  expect(retryButton.disabled).toBe(true)
+  expect(continueButton.disabled).toBe(false)
+  expect(screen.getByText(/研究用の学習記録を再送しています/)).not.toBeNull()
+  const events = request.mock.calls.filter(([url]) => String(url).endsWith('/log_experiment_survey_event'))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  expect(events.map(event => event.p_kind)).toEqual(['display', 'start', 'complete', 'complete'])
+  expect(events[2]).toEqual({ p_kind: 'complete', p_id: events[1].p_id, p_data: {} })
+  expect(events[3]).toEqual(events[2])
+
+  await act(async () => { retry.resolve(saved()) })
+  expect(await screen.findByText('研究用の学習記録も保存しました。')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: '研究用の記録を再送する' })).toBeNull()
+})
 
 it('opens the next recommendation after one click while its display is saving and links each revisit to its own display', async () => {
   const nextDisplay = pendingResponse()
@@ -350,7 +405,14 @@ it('sends only reached stages for the active research visit, deduplicates resump
     { p_kind: 'stage', p_id: visitId, p_data: { stage: 'reflection' } },
   ])
   await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
-  await user.click(screen.getByRole('button', { name: '学習を終えてアンケートへ' }))
+  const finishTrigger = screen.getByRole('button', { name: '学習を終えてアンケートへ' })
+  finishTrigger.focus()
+  await user.keyboard('{Enter}')
+  expect(await screen.findByRole('alertdialog')).toBeTruthy()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(document.activeElement).toBe(finishTrigger))
+  expect(issued()).toBe(false)
+  await user.keyboard('{Enter}')
   await user.click(screen.getByRole('button', { name: '終了してアンケートへ' }))
   expect(issued()).toBe(false)
   await act(async () => { reflectionResponse.resolve(saved()) })
