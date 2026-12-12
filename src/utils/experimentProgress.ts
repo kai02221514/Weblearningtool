@@ -3,10 +3,10 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, validateSupabaseConfig } from '
 import { isMvpNodeId, type MvpNodeId } from '../domain/mvpScope'
 
 export class ExperimentAccessError extends Error {
-  constructor(status: 401 | 403) {
+  constructor(readonly status: 401 | 403) {
     super(status === 401
       ? 'ログインの有効期限が切れました。ログインし直してください。'
-      : 'このアカウントでは研究用の学習を開始・再開できません。案内されたアカウントか確認し、利用できない場合は研究担当者にお問い合わせください。')
+      : '研究記録へのアクセス権がありません。')
   }
 }
 

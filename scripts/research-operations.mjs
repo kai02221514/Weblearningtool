@@ -16,24 +16,36 @@ const csvColumns = {
   manifest: ['schema_version', 'exported_at'],
 }
 
-function csvCell(value) {
+const csvExports = {
+  export: { rpc: 'export_experiment_analysis', version: 'analysis/1', columns: csvColumns },
+  'export-reflections': {
+    rpc: 'export_experiment_reflections',
+    version: 'reflections/1',
+    columns: {
+      reflections: ['participant_id', 'node_id', 'version', 'concept_ids', 'note'],
+      manifest: csvColumns.manifest,
+    },
+  },
+}
+
+function csvCell(value, column) {
   if (value == null) return ''
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
-  // Spreadsheet software can interpret user-maintained question labels as formulas.
-  const safe = typeof value === 'string' && /^\s*[=+@-]/u.test(text) ? "'" + text : text
+  const formulaStart = column === 'note' ? /^(?:[\t\r\n]|\s*[=+@\-＝＋＠－])/u : /^\s*[=+@-]/u
+  const safe = typeof value === 'string' && formulaStart.test(text) ? "'" + text : text
   return '"' + safe.replaceAll('"', '""') + '"'
 }
 
-async function writeExport(destination, analysis) {
-  if (analysis?.manifest?.[0]?.schema_version !== 'analysis/1'
-    || !Object.keys(csvColumns).every(table => Array.isArray(analysis[table]))) {
+async function writeExport(destination, dataset, { version, columns }) {
+  if (dataset?.manifest?.[0]?.schema_version !== version
+    || !Object.keys(columns).every(table => Array.isArray(dataset[table]))) {
     throw new Error('管理APIの出力形式が対応版と一致しません。')
   }
   await mkdir(destination, { mode: 0o700 })
   try {
-    for (const [table, columns] of Object.entries(csvColumns)) {
-      const rows = analysis[table].map(row => columns.map(column => csvCell(row[column])).join(','))
-      await writeFile(resolve(destination, table + '.csv'), [columns.join(','), ...rows].join('\r\n') + '\r\n', {
+    for (const [table, fields] of Object.entries(columns)) {
+      const rows = dataset[table].map(row => fields.map(field => csvCell(row[field], field)).join(','))
+      await writeFile(resolve(destination, table + '.csv'), [fields.join(','), ...rows].join('\r\n') + '\r\n', {
         mode: 0o600,
         flag: 'wx',
       })
@@ -79,10 +91,11 @@ function researchClient() {
 
 async function run() {
   const [command, target, extra] = process.argv.slice(2)
+  const exportSpec = Object.hasOwn(csvExports, command) ? csvExports[command] : null
   const validWithdrawal = command === 'withdraw-confirmed'
     && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(target ?? '')
-  if (extra || !target || (command !== 'export' && !validWithdrawal)) {
-    throw new Error('使用方法: npm run research:operations -- export <新規ディレクトリ> または withdraw-confirmed <仮名ID>')
+  if (extra || !target || (!exportSpec && !validWithdrawal)) {
+    throw new Error('使用方法: npm run research:operations -- export <新規ディレクトリ> / export-reflections <新規ディレクトリ> / withdraw-confirmed <仮名ID>')
   }
   const email = process.env.RESEARCH_OPERATOR_EMAIL?.trim()
   if (!email) throw new Error('研究者のログインメールを指定してください。')
@@ -92,12 +105,12 @@ async function run() {
   const auth = await client.auth.signInWithPassword({ email, password })
   if (auth.error) throw new Error('研究者アカウントの認証に失敗しました。')
 
-  const result = command === 'export'
-    ? await client.rpc('export_experiment_analysis')
+  const result = exportSpec
+    ? await client.rpc(exportSpec.rpc)
     : await client.rpc('withdraw_experiment_participant', { p_participant_id: target })
   if (result.error) throw new Error('研究データ管理の操作が失敗しました (HTTP ' + result.status + ')。')
-  if (command === 'export') {
-    await writeExport(resolve(target), result.data)
+  if (exportSpec) {
+    await writeExport(resolve(target), result.data, exportSpec)
     console.log('内部分析用CSVを保存しました。')
   } else {
     console.log('研究データの読み書きを停止しました。停止時刻 ' + result.data)

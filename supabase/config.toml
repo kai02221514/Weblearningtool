@@ -1,2 +1,5 @@
+[auth.email]
+enable_confirmations = false
+
 [functions.make-server-f3d88633]
 verify_jwt = false

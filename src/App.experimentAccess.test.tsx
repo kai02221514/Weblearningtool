@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { getDiagnosis } from './utils/auth'
+import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
 
 vi.mock('./config/supabase', async importOriginal => ({
@@ -15,6 +17,7 @@ vi.mock('./config/supabase', async importOriginal => ({
 
 vi.mock('./utils/auth', async importOriginal => ({
   ...await importOriginal<typeof import('./utils/auth')>(),
+  getDiagnosis: vi.fn(async () => ({ status: 'incomplete', reason: 'missing' })),
   signin: vi.fn(async () => ({
     success: true,
     accessToken: 'synthetic-access-token',
@@ -22,6 +25,15 @@ vi.mock('./utils/auth', async importOriginal => ({
     email: 'synthetic@example.invalid',
     displayName: '合成利用者',
   })),
+}))
+
+vi.mock('./utils/learningProgress', () => ({
+  learningProgressEnabled: false,
+  loadCompletedNodes: vi.fn(async () => []),
+}))
+vi.mock('./utils/metacognition', () => ({
+  completeUnitWithMetacognition: vi.fn(async () => null),
+  loadMetacognition: vi.fn(async () => []),
 }))
 
 afterEach(() => {
@@ -59,41 +71,75 @@ async function signIn() {
 }
 
 describe('experiment participant access and logout', () => {
-  it('directs a participant denied access towards the researcher and omits retry', async () => {
+  it('lets an account without research access use learning and the dedicated records page', async () => {
     const request = stubExperimentResponses(new Response(null, { status: 403 }))
+    const user = await signIn()
 
-    await signIn()
-
-    expect((await screen.findByRole('alert')).textContent).toContain('研究担当者にお問い合わせください')
-    expect(screen.queryByRole('button', { name: 'もう一度確認する' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'ログイン画面へ戻る' })).not.toBeNull()
+    expect(await screen.findByRole('heading', { name: '初回診断（必須）' })).not.toBeNull()
+    expect(screen.queryByText('研究記録へのアクセス権がありません。')).toBeNull()
     expect(request).toHaveBeenCalledExactlyOnceWith(
       'https://supabase.example.invalid/rest/v1/rpc/get_experiment_survey',
       expect.any(Object),
     )
+    expect(loadMetacognition).toHaveBeenCalledWith('synthetic-access-token')
+
+    await user.click(screen.getByRole('button', { name: 'ログイン画面へ戻る' }))
+    vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: {
+      answers: { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'unknown' },
+      diagnosisVersion: 'diagnosis-k/v1', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
+    } })
+    request.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    vi.mocked(loadMetacognition).mockResolvedValueOnce([{
+      nodeId: 'html-000', version: 'metacognition/1', conceptIds: ['html-structure'],
+      note: '見出しの構造を練習した。', updatedAt: '2026-12-12T00:00:00Z',
+    }])
+    await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
+    await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
+    await user.click(screen.getByRole('button', { name: 'ログインする' }))
+
+    await user.click(await screen.findByRole('button', { name: '学習記録' }))
+    expect(screen.getByRole('heading', { name: '学習記録' })).not.toBeNull()
+    expect(screen.getByText('見出しの構造を練習した。')).not.toBeNull()
+    expect(screen.getByText('HTMLで見出しや段落などの構造を表す')).not.toBeNull()
+    expect(request).toHaveBeenCalledTimes(2)
   })
 
-  it('offers retry and restores the dashboard after a temporary progress failure', async () => {
-    const request = stubExperimentResponses(
-      Response.json(null),
-      new Response(null, { status: 503 }),
-      Response.json(null),
-      progressResponse(),
-      new Response(null, { status: 204 }),
-    )
+  it('keeps personal learning available when the research service is temporarily unavailable', async () => {
+    const request = stubExperimentResponses(Response.json(null), new Response(null, { status: 503 }))
+    vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: {
+      answers: { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'unknown' },
+      diagnosisVersion: 'diagnosis-k/v1', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
+    } })
 
-    const user = await signIn()
+    await signIn()
 
-    expect((await screen.findByRole('alert')).textContent).toContain('保存済みの診断と学習進捗を読み込めませんでした')
-    await user.click(screen.getByRole('button', { name: 'もう一度確認する' }))
     expect(await screen.findByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
+    expect((await screen.findByRole('alert')).textContent).toContain('学習は続けられます')
+    expect(screen.queryByRole('button', { name: '学習を終了する' })).toBeNull()
     expect(request.mock.calls.map(([url]) => url)).toEqual([
       'https://supabase.example.invalid/rest/v1/rpc/get_experiment_survey',
       'https://supabase.example.invalid/rest/v1/rpc/get_experiment_progress',
-      'https://supabase.example.invalid/rest/v1/rpc/get_experiment_survey',
-      'https://supabase.example.invalid/rest/v1/rpc/get_experiment_progress',
-      'https://supabase.example.invalid/rest/v1/rpc/log_experiment_survey_event',
     ])
+  })
+
+  it('keeps the home and records page reachable after a saved research survey', async () => {
+    const request = stubExperimentResponses(
+      Response.json({ id: 'synthetic-survey', version: 'follow-up/1', questions: [], scale: [], answers: {} }),
+      progressResponse(['html-000']),
+    )
+    vi.mocked(loadMetacognition).mockResolvedValueOnce([{
+      nodeId: 'html-000', version: 'metacognition/1', conceptIds: ['none'],
+      note: '今回の学習を見返した。', updatedAt: '2026-12-12T00:00:00Z',
+    }])
+    const user = await signIn()
+
+    expect(await screen.findByText('回答を保存しました。')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
+    expect(screen.getByRole('button', { name: '学習後アンケート' })).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: '学習記録' }))
+
+    expect(screen.getByText('今回の学習を見返した。')).not.toBeNull()
+    expect(request).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the dashboard when saving prevents logout and resends the same recommendation event', async () => {
@@ -174,7 +220,13 @@ it('opens the next recommendation after one click while its display is saving an
   await user.click(screen.getByRole('button', { name: '条件を確認' }))
   await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
   await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
-  await user.click(screen.getByRole('button', { name: '単元を完了する' }))
+  await user.click(screen.getByRole('checkbox', { name: '開始タグと終了タグの見分け方' }))
+  await user.type(screen.getByLabelText(/学習メモ/), '閉じタグを練習した。')
+  await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+  expect(completeUnitWithMetacognition).toHaveBeenCalledWith(
+    'synthetic-access-token', 'html-020', 'metacognition/1',
+    { conceptIds: ['opening-closing-tags'], note: '閉じタグを練習した。' },
+  )
   await user.click(await screen.findByRole('button', { name: '学習一覧で次の推薦を見る' }))
 
   const nextCard = screen.getByTestId('route-recommendation-html-021')

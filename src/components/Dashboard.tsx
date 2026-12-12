@@ -34,6 +34,7 @@ interface DashboardProps {
   onRecommendationStart?: (nodeId: string) => void
   onRecommendationDisplay?: (display: RecommendationDisplay) => void
   onFinishLearning?: () => void
+  onViewSurvey?: () => void
   surveyBusy?: boolean
   startingRecommendationNodeId?: string
   surveyError?: string
@@ -66,6 +67,7 @@ export function Dashboard({
   onRecommendationStart = onStartLearning,
   onRecommendationDisplay,
   onFinishLearning,
+  onViewSurvey,
   surveyBusy = false,
   startingRecommendationNodeId,
   surveyError,
@@ -170,10 +172,13 @@ export function Dashboard({
                 診断に回答・再回答
               </Button>
               {!submissionMode && onViewReflections && (
-                <Button onClick={onViewReflections} variant="outline">
+                <Button onClick={onViewReflections} disabled={surveyBusy} variant="outline">
                   <BookOpen className="w-4 h-4 mr-2" />
                   学習記録
                 </Button>
+              )}
+              {onViewSurvey && (
+                <Button onClick={onViewSurvey} variant="outline">学習後アンケート</Button>
               )}
               {onFinishLearning && (
                 <AlertDialog>

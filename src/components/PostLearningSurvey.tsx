@@ -11,6 +11,7 @@ interface Props {
   survey: ExperimentSurvey
   onSubmit: (answers: SurveyAnswers) => Promise<void>
   onLogout: () => void
+  onDashboard?: () => void
 }
 
 const errorLabels: Partial<Record<PracticeErrorId, string>> = {
@@ -18,7 +19,7 @@ const errorLabels: Partial<Record<PracticeErrorId, string>> = {
   [CSS_MISSING_SEMICOLON_ERROR_ID]: 'CSS宣言を区切るセミコロン',
 }
 
-export function PostLearningSurvey({ survey, onSubmit, onLogout }: Props) {
+export function PostLearningSurvey({ survey, onSubmit, onLogout, onDashboard }: Props) {
   const [answers, setAnswers] = useState<SurveyAnswers>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -95,6 +96,7 @@ export function PostLearningSurvey({ survey, onSubmit, onLogout }: Props) {
             {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
             <div className="flex flex-wrap gap-3">
               {!survey.answers && <Button type="submit" disabled={saving}>{saving ? '保存中…' : '回答を保存する'}</Button>}
+              {onDashboard && <Button type="button" variant="outline" onClick={onDashboard} disabled={saving}>学習一覧へ戻る</Button>}
               <Button type="button" variant="outline" onClick={onLogout} disabled={saving}>ログイン画面へ戻る</Button>
             </div>
           </form>

@@ -35,12 +35,12 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
   const [isLoading, setIsLoading] = useState(false)
   const accountNameLabel = participantSignup ? 'ユーザネーム' : '表示名（ニックネーム可）'
   const signinDescription = participantSignup
-    ? '作成したアカウントでログインしてください。学習の開始には、研究担当者による参加登録と同意の確認が必要です。'
+    ? 'アカウントを作成するか、登録済みのメールアドレスでログインして学習を始められます。'
     : allowSignup
       ? 'アカウントにログインしてください'
       : '研究担当者から案内されたアカウントでログインしてください。'
   const signupDescription = participantSignup
-    ? '研究担当者から案内を受けた方は、学習用アカウントを作成してください。'
+    ? '学習用のアカウントを作成してください。'
     : 'プログラミング学習を始めましょう'
 
 
@@ -91,6 +91,10 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
         setNotice(result.emailConfirmationRequired
           ? '入力したメールアドレスの受信箱を確認してください。確認メールのリンクを開いたあと、ログインしてください。'
           : 'アカウントを作成しました。ログインしてください。')
+        if (participantSignup && !result.emailConfirmationRequired) {
+          const session = await signin({ email: address, password })
+          await onSigninSuccess(address, session.displayName, session.accessToken, session.userId)
+        }
       } else {
         // サインイン処理
         if (!address || !password) {

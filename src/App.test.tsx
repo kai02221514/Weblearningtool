@@ -9,6 +9,19 @@ import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
 import { getDiagnosis, saveDiagnosis, signin, signup } from './utils/auth'
 import { savePracticeReview } from './utils/learningRecords'
 
+vi.mock('./utils/metacognition', () => ({
+  loadMetacognition: vi.fn(async () => []),
+  completeUnitWithMetacognition: vi.fn(async () => null),
+}))
+
+vi.mock('./utils/experimentProgress', async importOriginal => {
+  const actual = await importOriginal<typeof import('./utils/experimentProgress')>()
+  return {
+    ...actual,
+    loadExperimentProgress: vi.fn(async () => { throw new actual.ExperimentAccessError(403) }),
+  }
+})
+
 const persistence = vi.hoisted(() => ({ enabled: false }))
 
 vi.mock('./utils/learningProgress', () => ({
@@ -448,6 +461,27 @@ describe('authenticated diagnosis flow', () => {
       email: 'participant@example.invalid', password: 'test-password', displayName: '合成参加者',
     })
     expect(mockedSignin).not.toHaveBeenCalled()
+  })
+
+  it('signs the participant in immediately after a signup without email confirmation', async () => {
+    const user = userEvent.setup()
+    mockedSignup.mockResolvedValue({
+      success: true, emailConfirmationRequired: false, userId: 'synthetic-user',
+      displayName: '合成参加者', email: 'participant@example.invalid',
+    })
+    mockedGetDiagnosis.mockResolvedValueOnce({ status: 'incomplete', reason: 'missing' })
+    render(<App experimentMode experimentSignupEnabled />)
+
+    await user.click(screen.getByRole('button', { name: '新規アカウントを作成する' }))
+    await user.type(screen.getByLabelText('ユーザネーム'), '合成参加者')
+    await user.type(screen.getByLabelText('メールアドレス'), 'participant@example.invalid')
+    await user.type(screen.getByLabelText('パスワード'), 'test-password')
+    await user.click(screen.getByRole('button', { name: 'アカウントを作成する' }))
+
+    expect(await screen.findByRole('heading', { name: '初回診断（必須）' })).not.toBeNull()
+    expect(mockedSignin).toHaveBeenCalledWith({
+      email: 'participant@example.invalid', password: 'test-password',
+    })
   })
 
   it('returns to manual sign-in after email confirmation and clears the token fragment', () => {
