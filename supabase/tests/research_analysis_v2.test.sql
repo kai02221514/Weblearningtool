@@ -59,7 +59,9 @@ select public.log_experiment_survey_event('start','a2000000-0000-4000-8001-00000
   '{"node_id":"js-830","entry":"support","material_version":"experiment-lessons/v2","question_set_version":"quiz-js-830/v1.0"}');
 select set_config('test.analysis_v2_survey', public.finish_experiment_learning() ->> 'id', true);
 select public.submit_experiment_survey(current_setting('test.analysis_v2_survey')::uuid,
-  '{"practice_difficulty_js":4,"material_difficulty_js":3,"reflection_next_action":"unseen"}') ->> 'version';
+  '{"next_clarity":4,"reason_understanding":4,"recommendation_acceptance":3,
+    "practice_difficulty_js":4,"material_difficulty_js":3,"reflection_next_action":2,
+    "reflection_understanding":4,"continuation_intent":5}') ->> 'version';
 select throws_ok($$select public.export_experiment_analysis()$$,'42501',null,'participant cannot use the updated export');
 select throws_ok($$select * from experiment_private.survey_question_visits$$,'42501',null,'raw reference table remains private');
 select throws_ok($$select * from experiment_private.survey_visit_stages$$,'42501',null,'raw stage table remains private');
@@ -109,8 +111,8 @@ select results_eq(
       and answer->>'question_id' in ('material_difficulty_js','practice_difficulty_js','reflection_next_action') order by 1$$,
   $$values ('material_difficulty_js','a2000000-0000-4000-8001-000000000004','answered','3'),
            ('practice_difficulty_js','a2000000-0000-4000-8001-000000000003','answered','4'),
-           ('reflection_next_action','a2000000-0000-4000-8001-000000000003','unseen',null::text)$$,
-  'questions retain separate frozen visit anchors, scores and missingness');
+           ('reflection_next_action','a2000000-0000-4000-8001-000000000003','answered','2')$$,
+  'questions retain separate frozen visit anchors and scores');
 select results_eq(
   $$select question->>'section', question #>> '{scale,2,label}'
     from jsonb_array_elements(current_setting('test.analysis_v2_snapshot')::jsonb->'questions') question
