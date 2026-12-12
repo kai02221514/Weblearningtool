@@ -122,24 +122,26 @@ it('disallows separate documents in the app frames', () => {
   expect(entry.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe("frame-src 'none'")
 })
 
-it.each(['standard', 'experiment'] as const)('explains a locked related resource in the %s curriculum', curriculum => {
+it('explains a locked resource in the standard curriculum', () => {
   const onStartLearning = vi.fn()
-  const shared = { onComplete: vi.fn(), onDashboard: vi.fn(), onStartLearning, canStartLearning: () => false }
-  render(curriculum === 'standard' ? (
-    <PracticeChallenge nodeId="html-040" {...shared} />
-  ) : (
-    <ExperimentPractice challenge={getExperimentPracticeChallenge('js-830')!}
-      {...shared} onErrorCheck={vi.fn()} onDraftChange={vi.fn()} />
-  ))
-
+  render(<PracticeChallenge nodeId="html-040" onComplete={vi.fn()} onDashboard={vi.fn()}
+    onStartLearning={onStartLearning} canStartLearning={() => false} />)
   const resources = screen.getByRole('region', { name: '関連リソース' })
   const summary = resources.querySelector('summary')!
-  expect(summary.textContent).toBeTruthy()
   fireEvent.click(summary)
   const disclosure = summary.closest('details')!
   expect(within(disclosure).getByText('前提単元を完了すると開けます。')).toBeTruthy()
   expect(within(disclosure).queryByRole('button', { name: 'この単元を復習する' })).toBeNull()
   expect(onStartLearning).not.toHaveBeenCalled()
+})
+
+it('omits locked resource entries in the experiment curriculum', () => {
+  render(<ExperimentPractice challenge={getExperimentPracticeChallenge('js-830')!}
+    onComplete={vi.fn()} onDashboard={vi.fn()} onStartLearning={vi.fn()} canStartLearning={() => false}
+    onErrorCheck={vi.fn()} onDraftChange={vi.fn()} />)
+  const resources = screen.getByRole('region', { name: '関連リソース' })
+  expect(resources.querySelector('summary')).toBeNull()
+  expect(within(resources).getByText('今開ける関連単元はありません。')).toBeTruthy()
 })
 
 describe('practice support in the standard curriculum', () => {
@@ -232,4 +234,73 @@ describe('practice support in the experimental curriculum', () => {
     expect(completionButton().disabled).toBe(true)
     expect(onComplete).not.toHaveBeenCalled()
   })
+})
+
+it.each(EXPERIMENT_NODE_IDS)('checks markup structure outside the task rules for %s', nodeId => {
+  const challenge = getExperimentPracticeChallenge(nodeId)!
+  const onErrorDisplay = vi.fn()
+  const onComplete = vi.fn()
+  render(<ExperimentPractice
+    challenge={challenge}
+    onComplete={onComplete}
+    onDashboard={vi.fn()}
+    onDraftChange={vi.fn()}
+    onStartLearning={vi.fn()}
+    onErrorCheck={vi.fn()}
+    onErrorDisplay={onErrorDisplay}
+    canStartLearning={() => true}
+  />)
+
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+  const source = experimentSolutions[nodeId](challenge.initialCode)
+  const misplaced = '<section><strong>短い例</section>'
+  fireEvent.change(editor, { target: { value: source + '\n' + misplaced } })
+  clickButton(checkLabel)
+  clickButton(previewLabel)
+  const structure = screen.getByRole('region', { name: '基本コードチェック' })
+  const jump = within(structure).getByRole('button', { name: /行 .*列へ/ })
+  fireEvent.click(jump)
+  expect(document.activeElement).toBe(editor)
+  expect(editor.selectionStart).toBeGreaterThanOrEqual(source.length + 1)
+  expect(completionButton().disabled).toBe(true)
+  expect(onErrorDisplay).not.toHaveBeenCalled()
+
+  fireEvent.change(editor, { target: { value: source + '\n<section><strong>短い例</strong></section>' } })
+  expect(screen.queryByRole('region', { name: '基本コードチェック' })).toBeNull()
+  clickButton(checkLabel)
+  clickButton(previewLabel)
+  expect(screen.getByText('対象の構造・構文エラーと要素参照の問題は見つかりませんでした。')).toBeTruthy()
+  const options = screen.getAllByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
+  for (const option of options) fireEvent.click(option)
+  expect(completionButton().disabled).toBe(false)
+  clickButton(completeLabel)
+  expect(onComplete).toHaveBeenCalledOnce()
+})
+
+it('offers only startable related units when common CSS and JavaScript issues appear in an HTML task', () => {
+  const challenge = getExperimentPracticeChallenge('html-800')!
+  const onStartLearning = vi.fn()
+  const cssUnit = experimentLearningNodes.find(node => node.id === 'css-811')!
+  const jsUnit = experimentLearningNodes.find(node => node.id === 'js-810')!
+  render(<ExperimentPractice
+    challenge={challenge}
+    draftCode={experimentSolutions['html-800'](challenge.initialCode) + '\n'
+      + '<style>p { color: }</style>\n<script>document.getElementById("absent")</script>\n<script>const broken =</script>'}
+    onComplete={vi.fn()}
+    onDashboard={vi.fn()}
+    onDraftChange={vi.fn()}
+    onStartLearning={onStartLearning}
+    onErrorCheck={vi.fn()}
+    canStartLearning={nodeId => nodeId === 'css-811'}
+  />)
+
+  clickButton(checkLabel)
+  const results = screen.getByRole('region', { name: '基本コードチェック' })
+  expect(within(results).getByRole('heading', { name: 'CSS' })).toBeTruthy()
+  expect(within(results).getByRole('heading', { name: 'JavaScript' })).toBeTruthy()
+  expect(within(results).getByText(/absent/)).toBeTruthy()
+  expect(within(results).queryByText(new RegExp(jsUnit.title))).toBeNull()
+  expect(within(results).getAllByRole('button', { name: /行 .*列へ/ })).toHaveLength(3)
+  fireEvent.click(within(results).getByRole('button', { name: cssUnit.title + 'を復習' }))
+  expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('css-811')
 })

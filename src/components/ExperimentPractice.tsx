@@ -1,18 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
-import { experimentLearningNodes } from '../domain/experimentCurriculum'
+import { useEffect, useId, useRef, useState } from 'react'
+import { experimentLearningNodes, type ExperimentNodeId } from '../domain/experimentCurriculum'
 import {
   checkExperimentPracticeErrors,
   type ExperimentPracticeErrorCheck,
   type ExperimentPracticeErrorId,
 } from '../features/practice/experimentErrorChecks'
 import { evaluateExperimentPracticeCode, type ExperimentPracticeChallengeDefinition } from '../features/practice/experimentPracticeChallenges'
+import { HTML_STRUCTURE_MAX_LENGTH } from '../features/practice/htmlStructureCheck'
+import { checkPracticeSource, type PracticeSourceDiagnostic, type PracticeSourceLanguage } from '../features/practice/practiceSourceCheck'
 import { canCompletePractice } from '../features/practice/practiceCompletionGate'
-import { createPracticePreviewDocument } from '../features/practice/previewDocument'
+import { createPracticePreviewDocument, createPracticeRuntimePreviewDocument } from '../features/practice/previewDocument'
 import type { PracticeEvaluationResult } from '../features/practice/types'
 import type { PracticeErrorDisplay } from '../utils/experimentSurvey'
 import { PracticeCodeEditor, PracticeRelatedResources, PracticeWorkspace } from './PracticeWorkspace'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
+
+type PreviewRun = { code: string; revision: number; channel?: string }
+type RuntimeIssue = { name: string; missingValue: boolean; line: number; column: number }
+const sourceLanguages: readonly PracticeSourceLanguage[] = ['HTML', 'CSS', 'JavaScript']
 
 interface Props {
   challenge: ExperimentPracticeChallengeDefinition
@@ -34,13 +40,19 @@ export function ExperimentPractice({
   onErrorCheck, onErrorDisplay,
 }: Props) {
   const [code, setCode] = useState(draftCode ?? challenge.initialCode)
-  const [preview, setPreview] = useState<{ code: string; revision: number } | null>(null)
+  const [preview, setPreview] = useState<PreviewRun | null>(null)
   const [evaluation, setEvaluation] = useState<PracticeEvaluationResult | null>(null)
+  const [sourceDiagnostics, setSourceDiagnostics] = useState<readonly PracticeSourceDiagnostic[]>([])
+  const [runtimeIssue, setRuntimeIssue] = useState<RuntimeIssue | null>(null)
+  const previewFrame = useRef<HTMLIFrameElement>(null)
+  const runtimeChannel = useRef<string | undefined>(undefined)
   const [checks, setChecks] = useState<readonly ExperimentPracticeErrorCheck[]>([])
   const [confirmed, setConfirmed] = useState<string[]>([])
   const [displayEvents, setDisplayEvents] = useState<PracticeErrorDisplay[]>([])
   const observed = useRef(new Map<ExperimentPracticeErrorId, ExperimentPracticeErrorCheck['status']>())
   const delivered = useRef(new Set<string>())
+  const editorId = useId()
+  const checkHeading = useRef<HTMLHeadingElement>(null)
   const isJavaScript = challenge.nodeId.startsWith('js-')
   // The form exercises still need the browser's validation and submit event.
   let previewSandbox = ''
@@ -59,16 +71,33 @@ export function ExperimentPractice({
     }
   }, [displayEvents, onErrorDisplay])
 
+  useEffect(() => {
+    function receiveRuntimeIssue(event: MessageEvent) {
+      const message = event.data
+      if (event.origin !== 'null' || event.source !== previewFrame.current?.contentWindow
+        || !runtimeChannel.current || message?.type !== 'practice-preview-error'
+        || message.channel !== runtimeChannel.current || typeof message.name !== 'string'
+        || !Number.isInteger(message.line) || !Number.isInteger(message.column)) return
+      setRuntimeIssue({ name: message.name, missingValue: message.missingValue === true, line: message.line, column: message.column })
+    }
+    window.addEventListener('message', receiveRuntimeIssue)
+    return () => window.removeEventListener('message', receiveRuntimeIssue)
+  }, [])
+
   function edit(next: string) {
     setCode(next)
     setPreview(null)
     setEvaluation(null)
+    setSourceDiagnostics([])
+    setRuntimeIssue(null)
+    runtimeChannel.current = undefined
     setChecks([])
     setConfirmed([])
     onDraftChange(next)
   }
 
   function check() {
+    setSourceDiagnostics(checkPracticeSource(code))
     const checkResults = checkExperimentPracticeErrors(challenge.nodeId, code)
     const initial = checkExperimentPracticeErrors(challenge.nodeId, challenge.initialCode)
     const events: PracticeErrorDisplay[] = []
@@ -94,7 +123,10 @@ export function ExperimentPractice({
   }
 
   function initializePreview() {
-    setPreview(previous => ({ code, revision: (previous?.revision ?? 0) + 1 }))
+    const channel = isJavaScript ? crypto.randomUUID() : undefined
+    runtimeChannel.current = channel
+    setRuntimeIssue(null)
+    setPreview(previous => ({ code, revision: (previous?.revision ?? 0) + 1, channel }))
     setConfirmed([])
   }
 
@@ -103,14 +135,18 @@ export function ExperimentPractice({
   const stripWhitespace = (value: string) => value.replace(/\s/g, '')
   const edited = hasCode && stripWhitespace(code) !== stripWhitespace(challenge.initialCode)
   const hasIndeterminateChecks = checks.some(error => error.status === 'indeterminate')
+  const aboveSourceLimit = code.length > HTML_STRUCTURE_MAX_LENGTH
+  const basicChecksPassed = !aboveSourceLimit && !sourceDiagnostics.some(issue => issue.blocksCompletion)
   const autoConditionPassed = Boolean(evaluation?.automaticChecksPassed)
-  const canConfirmPreview = !navigationPending && edited && showPreview && autoConditionPassed && detected.length === 0
+  const canConfirmPreview = !navigationPending && edited && showPreview && autoConditionPassed && basicChecksPassed && detected.length === 0
   const checked = canConfirmPreview && canCompletePractice(evaluation, confirmed)
 
   let completionHint = 'コードを編集して「条件を確認」を押し、「プレビューを実行」で動作を確かめます。'
   if (evaluation) {
     if (!edited) {
       completionHint = 'ひな形を課題の指示に沿って編集してください。'
+    } else if (!basicChecksPassed) {
+      completionHint = 'コードのチェックで修正する位置を確認し、直したらもう一度「条件を確認」を押してください。'
     } else if (!autoConditionPassed || detected.length > 0) {
       completionHint = '未達成の条件とコードのチェックを見直し、修正したらもう一度「条件を確認」を押してください。'
     } else if (!showPreview) {
@@ -120,17 +156,33 @@ export function ExperimentPractice({
     }
   }
 
+  function focusEditor(offset: number) {
+    const editor = document.getElementById(editorId)
+    if (!(editor instanceof HTMLTextAreaElement)) return
+    editor.focus()
+    editor.setSelectionRange(offset, offset)
+  }
+
   function reviewLink(nodeId: string) {
     const node = experimentLearningNodes.find(item => item.id === nodeId)
-    if (!node) return null
-    return canStartLearning(node.id) ? (
+    if (!node || !canStartLearning(node.id)) return null
+    return (
       <Button key={node.id} type="button" variant="outline" size="sm" disabled={navigationPending} onClick={() => onStartLearning(node.id)}>
         {node.title}を復習
       </Button>
-    ) : (
-      <p key={node.id} className="text-sm text-muted-foreground">{node.title}は前提単元の学習後に開けます。</p>
     )
   }
+
+  function visibleReviewLinks(nodeIds: readonly (ExperimentNodeId | undefined)[]) {
+    return [...new Set(nodeIds)].filter((id): id is ExperimentNodeId => id !== undefined && canStartLearning(id))
+  }
+
+  const runtimeReview = runtimeIssue?.name === 'ReferenceError' || runtimeIssue?.missingValue ? 'js-810' : undefined
+  const runtimeDescription = runtimeIssue?.name === 'ReferenceError'
+    ? '未定義の変数または関数が使われました。名前の綴りと、使う位置より前で宣言しているかを確認してください。'
+    : runtimeIssue?.missingValue
+      ? '取得できなかった値に対して操作を行いました。対象の要素が存在し、取得する指定が合っているか確かめてください。'
+      : 'プレビューの実行中にJavaScriptでエラーが発生しました。表示された行付近の値と処理を確認してください。'
 
   return (
     <PracticeWorkspace
@@ -174,8 +226,23 @@ export function ExperimentPractice({
               </div>
             )}
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            {(evaluation || runtimeIssue) && (
+              <div className="practice-check-summary">
+                <p role="status">
+                  {runtimeIssue
+                    ? 'プレビューでJavaScriptの実行エラーを検出しました。'
+                    : aboveSourceLimit
+                      ? '基本チェックの文字数上限を超えています。'
+                      : `基本チェック ${sourceDiagnostics.length}件 ・ 課題固有 ${detected.length}件`}
+                </p>
+                <Button type="button" size="sm" variant="outline" onClick={() => checkHeading.current?.focus()}>
+                  チェック結果へ
+                </Button>
+              </div>
+            )}
             <PracticeCodeEditor
+              id={editorId}
               label={isJavaScript ? 'HTML・JavaScriptのコード' : 'HTMLコード'}
               code={code}
               readOnly={navigationPending}
@@ -191,11 +258,14 @@ export function ExperimentPractice({
             {showPreview ? (
               <iframe
                 key={preview.revision}
+                ref={previewFrame}
                 title="実践課題のプレビュー"
                 className="practice-preview-frame"
                 sandbox={previewSandbox}
                 referrerPolicy="no-referrer"
-                srcDoc={createPracticePreviewDocument(preview.code, isJavaScript)}
+                srcDoc={preview.channel
+                  ? createPracticeRuntimePreviewDocument(preview.code, preview.channel)
+                  : createPracticePreviewDocument(preview.code)}
               />
             ) : (
               <div className="practice-preview-placeholder">
@@ -207,29 +277,74 @@ export function ExperimentPractice({
       )}
       codeCheck={(
         <Card className="practice-panel">
-          <CardHeader><h2>コードのチェック</h2></CardHeader>
+          <CardHeader><h2 ref={checkHeading} tabIndex={-1}>コードのチェック</h2></CardHeader>
           <CardContent className="space-y-3">
             {surveyError && <p role="alert" className="text-sm text-red-800">{surveyError}</p>}
-            {!evaluation && <p className="text-muted-foreground">「条件を確認」を押すと、チェック結果が表示されます。</p>}
-            {evaluation && checks.length === 0 && <p className="text-muted-foreground">この課題に設定されたエラーの自動検出はありません。完了条件を確認してください。</p>}
+            {!evaluation && <p className="text-muted-foreground">「条件を確認」で、HTML・CSS・JavaScriptと課題固有の条件を見ます。</p>}
+            {evaluation && (
+              <section className="practice-structure-check" aria-label="基本コードチェック">
+                <h3>基本コードチェック</h3>
+                {aboveSourceLimit ? (
+                  <p>チェックできる上限は {HTML_STRUCTURE_MAX_LENGTH.toLocaleString('ja-JP')} 文字です。</p>
+                ) : sourceDiagnostics.length === 0 ? (
+                  <p>対象の構造・構文エラーと要素参照の問題は見つかりませんでした。</p>
+                ) : (
+                  sourceLanguages.map(language => {
+                    const issues = sourceDiagnostics.filter(issue => issue.language === language)
+                    if (issues.length === 0) return null
+                    const related = visibleReviewLinks(issues.map(issue => issue.relatedNodeId))
+                    return (
+                      <div className="practice-structure-language" key={language}>
+                        <h4>{language}</h4>
+                        <ul className="practice-structure-diagnostics">
+                          {issues.map((issue, index) => (
+                            <li key={`${issue.offset}-${index}`}>
+                              <p>{issue.message}</p>
+                              <Button type="button" variant="outline" size="sm"
+                                onClick={() => focusEditor(issue.offset)} disabled={navigationPending}>
+                                {issue.line}行 {issue.column}列へ
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                        {related.length > 0 && <div className="practice-actions">{related.map(reviewLink)}</div>}
+                      </div>
+                    )
+                  })
+                )}
+              </section>
+            )}
+            {runtimeIssue && (
+              <section className="practice-structure-check" aria-label="JavaScriptの実行エラー">
+                <h3>JavaScriptの実行エラー</h3>
+                <p role="status">{runtimeIssue.line > 0 ? `${runtimeIssue.line}行 ${runtimeIssue.column}列付近。 ` : ''}{runtimeDescription}</p>
+                {runtimeReview && reviewLink(runtimeReview)}
+              </section>
+            )}
+            {evaluation && checks.length > 0 && <h3 className="font-medium">課題固有のチェック</h3>}
             {evaluation && checks.length > 0 && detected.length === 0 && !hasIndeterminateChecks && (
-              <p className="text-muted-foreground">対象のエラーは見つかりませんでした。プレビューで動作を確かめてください。</p>
+              <p className="text-muted-foreground">この課題の対象エラーは見つかりませんでした。プレビューで動作を確かめてください。</p>
             )}
             {hasIndeterminateChecks && (
               <p className="text-muted-foreground">自動チェックで判定できない項目があります。プレビューで動作を確かめてください。</p>
             )}
-            {detected.map(error => (
-              <section key={error.errorId} className="space-y-2 rounded border border-orange-200 bg-orange-50 p-3">
-                <h3 className="font-medium">{error.label}</h3>
-                <p>{error.message}</p>
-                <div className="practice-actions">{reviewLink(error.directNodeId)}</div>
-                {error.auxiliaryNodeIds.length > 0 && (
-                  <div className="practice-actions"><span className="text-sm">関連する復習先</span>
-                    {error.auxiliaryNodeIds.map(reviewLink)}
-                  </div>
-                )}
-              </section>
-            ))}
+            {detected.map(error => {
+              const direct = reviewLink(error.directNodeId)
+              const auxiliaries = visibleReviewLinks(error.auxiliaryNodeIds).filter(id => id !== error.directNodeId)
+              return (
+                <section key={error.errorId} className="space-y-2 rounded border border-orange-200 bg-orange-50 p-3">
+                  <h3 className="font-medium">{error.label}</h3>
+                  <p>{error.message}</p>
+                  {direct && <div className="practice-actions">{direct}</div>}
+                  {auxiliaries.length > 0 && (
+                    <div className="practice-actions">
+                      <span className="text-sm">関連する復習先</span>
+                      {auxiliaries.map(reviewLink)}
+                    </div>
+                  )}
+                </section>
+              )
+            })}
           </CardContent>
         </Card>
       )}
@@ -277,7 +392,8 @@ export function ExperimentPractice({
       )}
       resources={(
         <PracticeRelatedResources
-          nodes={resourceNodes}
+          emptyMessage={resourceNodes.length ? '今開ける関連単元はありません。' : undefined}
+          nodes={resourceNodes.filter(node => canStartLearning(node.id))}
           onStartLearning={onStartLearning}
           canStartLearning={canStartLearning}
           navigationPending={navigationPending}
