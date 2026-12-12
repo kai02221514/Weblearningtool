@@ -19,6 +19,7 @@ import {
   completeRouteNode,
   createInitialRouteRuntimeState,
   pickRouteDiagnosisAnswers,
+  recordConceptReflection,
   recordQuizAttempt,
   recordPracticeErrorCheck,
   recordRouteReflection,
@@ -383,7 +384,11 @@ export default function App({
     setRouteState(prev => recordPracticeErrorCheck(prev, errorId, check, checkedAt))
   }
 
-  const completeCurrentUnit = (reflectionData?: LearningReflection, selection?: readonly string[]) => {
+  const completeCurrentUnit = (
+    reflectionData?: LearningReflection,
+    selection?: readonly string[],
+    freshConceptIds?: readonly string[],
+  ) => {
     setProgress(prev => ({
       ...prev,
       completedNodeIds: prev.completedNodeIds.includes(prev.currentNodeId)
@@ -394,17 +399,19 @@ export default function App({
         : prev.reflections,
     }))
     const submittedAt = new Date().toISOString()
-    setRouteState(prev => recordRouteReflection(
-      completeRouteNode(prev, progress.currentNodeId),
-      progress.currentNodeId,
-      selection,
-      submittedAt,
-    ))
+    setRouteState(prev => {
+      const nodeId = progress.currentNodeId
+      const updated = recordRouteReflection(completeRouteNode(prev, nodeId), nodeId, selection, submittedAt)
+      return freshConceptIds === undefined ? updated : recordConceptReflection(updated, nodeId, freshConceptIds, submittedAt)
+    })
     setDashboardNotice('unit-completed')
   }
 
   const confirmCurrentUnit = async (
-    answers: ReflectionAnswers, selection?: readonly string[], reflection?: MetacognitionAnswers,
+    answers: ReflectionAnswers,
+    selection?: readonly string[],
+    reflection?: MetacognitionAnswers,
+    freshConceptIds?: readonly string[],
   ) => {
     const nodeId = progress.currentNodeId
     if (!isLearningNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
@@ -446,7 +453,7 @@ export default function App({
     }
     completeCurrentUnit(!experimentMode && !experimentCurriculum && hasReflection(answers)
       ? { ...answers, nodeId, updatedAt: new Date().toISOString() }
-      : undefined, selection)
+      : undefined, selection, freshConceptIds)
   }
 
   const recordPracticeReview = async (errorIds: readonly PracticeErrorId[]) => {

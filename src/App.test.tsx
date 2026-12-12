@@ -243,6 +243,31 @@ describe('authenticated diagnosis flow', () => {
     cleanup()
   })
 
+  it('turns a newly selected concept into a recommendation after unit completion', async () => {
+    mockedGetDiagnosis.mockResolvedValue({ status: 'complete', diagnosis: storedDiagnosis(experiencedAnswers) })
+    const user = await signIn()
+    await screen.findByTestId('route-recommendation-html-010')
+    await openHtml010Practice(user)
+    fireEvent.change(screen.getByPlaceholderText('HTMLコードをここに入力...'), {
+      target: { value: '<!DOCTYPE html><html><head><title>例</title></head><body><p>本文</p></body></html>' },
+    })
+    await user.click(screen.getByRole('button', { name: '条件を確認' }))
+    await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
+    await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
+    await user.click(screen.getByRole('checkbox', { name: 'headにはページ情報、bodyには画面に表示する内容を書く' }))
+    await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+    await user.click(screen.getByRole('button', { name: '学習一覧で次の推薦を見る' }))
+    const candidate = screen.getByTestId('route-recommendation-html-010')
+    expect(within(candidate).getByText(/振り返りで選んだ「headにはページ情報/)).toBeTruthy()
+    expect(screen.getByTestId('dashboard-session-progress').getAttribute('data-completed-count')).toBe('1')
+
+    await user.click(screen.getByRole('button', { name: 'ログイン画面へ戻る' }))
+    await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
+    await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
+    await user.click(screen.getByRole('button', { name: 'ログインする' }))
+    expect((await screen.findByTestId('route-recommendation-html-010')).textContent).not.toContain('振り返りで選んだ')
+  })
+
   it.each([false, true])('saves the newest practice check after reopening the unit (earlier save fails: %s)', async olderFails => {
     persistence.enabled = true
     mockedGetDiagnosis.mockResolvedValue({ status: 'complete', diagnosis: storedDiagnosis(experiencedAnswers) })

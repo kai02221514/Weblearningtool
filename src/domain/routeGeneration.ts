@@ -4,7 +4,7 @@ import learningNodesData from "../data/learningNodes";
 import { getMvpLearningNodes, type LearningNodeId } from "./mvpScope";
 
 // このファイルが従うルート生成仕様の版。as constで一般的なstringではなく、この文字列に型を固定する。
-export const ROUTE_SPEC_VERSION = "route-spec/1.1" as const;
+export const ROUTE_SPEC_VERSION = "route-spec/1.2" as const;
 
 // 診断で受け付ける回答値を、質問ごとの文字列の候補として定義する。
 export type ProgrammingExperience = "yes" | "no";
@@ -107,6 +107,14 @@ export interface ReflectionEntry {
   submittedAt: string;
 }
 
+// 確定された概念を指導単元へ対応付けた、セッション内の復習入力。
+export interface ConceptReflectionReview {
+  sourceNodeId: LearningNodeId;
+  nodeId: LearningNodeId;
+  conceptIds: readonly string[];
+  submittedAt: string;
+}
+
 // routeGeneratorへまとめて渡す入力スナップショット。
 export interface RouteGenerationInput {
   catalog: RouteCatalog;
@@ -121,6 +129,7 @@ export interface RouteGenerationInput {
   quizResults: QuizResult[];
   errorHistory: ErrorHistoryEntry[];
   reflections: ReflectionEntry[];
+  conceptReviews?: readonly ConceptReflectionReview[];
   maxRecommendations: MaxRecommendations;
 }
 
@@ -152,6 +161,10 @@ export interface RecommendationReason {
     kind: RecommendationEvidenceKind;
     refId: string;
     detail?: string;
+    reflectionConcepts?: {
+      sourceNodeId: LearningNodeId;
+      conceptIds: readonly string[];
+    };
   };
   // 前提学習として挿入した場合は、どのノードのために必要だったかも記録する。
   prerequisiteFor?: LearningNodeId;

@@ -1,3 +1,4 @@
+import { METACOGNITION_CONCEPTS } from '../learning/metacognition'
 import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
 import type {
   RecommendationReason,
@@ -40,6 +41,17 @@ const warningLabels: Record<'DIAGNOSIS_INCOMPLETE' | 'DIAGNOSIS_MISSING' | 'CATA
 const nodeById = new Map(getLearningNodes().map(node => [node.id, node]))
 
 export function formatRecommendationReason(reason: RecommendationReason): string {
+  const reflection = reason.evidence.reflectionConcepts
+  if (reason.reasonCode === 'REFLECTION_FLAG' && reflection) {
+    const labels = METACOGNITION_CONCEPTS[reflection.sourceNodeId]
+      .filter(concept => reflection.conceptIds.includes(concept.id))
+      .map(concept => `「${concept.label}」`)
+    if (labels.length > 0) {
+      const source = nodeById.get(reflection.sourceNodeId)
+      const from = source ? `「${source.title}」の` : ''
+      return `${from}振り返りで選んだ${labels.join('、')}を復習できます。`
+    }
+  }
   if (reason.reasonCode === 'ERROR_REMEDIATION' && reason.evidence.refId === SUBMISSION_NESTING_ERROR_ID) {
     return '入れ子の構造に誤りがありました。内側の要素から閉じる順序を復習しましょう。'
   }

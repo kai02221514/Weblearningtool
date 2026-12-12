@@ -391,6 +391,7 @@ export function reasonKey(reason: RecommendationReason): string {
     reason.evidence.kind,
     reason.evidence.refId,
     reason.evidence.detail ?? "",
+    reason.evidence.reflectionConcepts?.conceptIds ?? [],
     reason.prerequisiteFor ?? "",
   ]);
 }

@@ -1,6 +1,7 @@
 // エラーIDから復習候補ノードへ結び付ける参照データを読み込む。
 import errorMappingsData from "../data/errorMappings";
 import { isLearningNodeId, type LearningNodeId } from "./mvpScope";
+import { getConceptReviewTargets } from "../features/learning/metacognition";
 import { EXPERIMENT_CATALOG_VERSION, EXPERIMENT_ERROR_DATA_VERSION } from "./experimentCurriculum";
 import {
   ROUTE_SPEC_VERSION,
@@ -217,6 +218,39 @@ export function routeGenerator(
     }
   }
 
+  // P5: 概念に基づく候補では、既習の単元も復習できる。
+  const conceptReviewNodeIds = new Set<LearningNodeId>();
+  for (const review of input.conceptReviews ?? []) {
+    if (!catalog.prerequisitesByNodeId.has(review.sourceNodeId) ||
+        !catalog.prerequisitesByNodeId.has(review.nodeId)) continue;
+
+    const timestamp = timestampValue(review.submittedAt);
+    if (!Number.isFinite(timestamp)) continue;
+    const target = getConceptReviewTargets(review.sourceNodeId, review.conceptIds)
+      .find(candidate => candidate.nodeId === review.nodeId);
+    if (!target) continue;
+
+    conceptReviewNodeIds.add(target.nodeId);
+    addSignal(target.nodeId, {
+      priority: 5,
+      reason: {
+        reasonCode: "REFLECTION_FLAG",
+        evidence: {
+          kind: "reflection",
+          refId: `concept:${review.sourceNodeId}:${target.nodeId}`,
+          detail: JSON.stringify({ submittedAt: review.submittedAt }),
+          reflectionConcepts: {
+            sourceNodeId: review.sourceNodeId,
+            conceptIds: target.conceptIds,
+          },
+        },
+      },
+      timestamp,
+      repetition: 0,
+      eligible: true,
+    });
+  }
+
   // 診断がない場合はDG-RULE-4相当としてhtml-000を開始位置にする。
   const diagnosisStartNodeId = input.diagnosis?.startNodeId ?? catalog.nodeIds[0];
   const diagnosisRuleId = input.diagnosis?.matchedRuleId ?? "DG-RULE-4";
@@ -251,8 +285,8 @@ export function routeGenerator(
 
     // 有効候補になったノードでは、説明可能性のため関連する理由をすべて保持する。
     const reasons = signals.map((signal) => signal.reason);
-    // §9ではエラー・不合格の主と補助の両方を復習原因にする。§4.2の仮定反証（主エラー・不合格）とは分ける。
-    const hasReviewCause = signals.some(
+    // エラー、不合格、概念選択による既習ノードを復習として表示する。習得仮定の反証とは区別する。
+    const hasReviewCause = conceptReviewNodeIds.has(nodeId) || signals.some(
       (signal) =>
         signal.reason.reasonCode === "ERROR_REMEDIATION" ||
         signal.reason.reasonCode === "QUIZ_FAILED" ||
@@ -399,7 +433,8 @@ export function routeGenerator(
     inProgressNodeId !== null ||
     quizzes.validInputCount > 0 ||
     errors.validInputCount > 0 ||
-    reflection.validInputCount > 0;
+    reflection.validInputCount > 0 ||
+    conceptReviewNodeIds.size > 0;
   // 12ノードすべてが実際の完了集合に入っているかを確認する。
   const allNodesCompleted = catalog.nodeIds.every((nodeId) =>
     completedNodeIds.has(nodeId),

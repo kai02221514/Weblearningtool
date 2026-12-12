@@ -15,7 +15,7 @@ function requireMaxRecommendations(
   return value;
 }
 
-describe("route-spec/1.1 start-node decision", () => {
+describe("route-spec/1.2 start-node decision", () => {
   it("applies DG-RULE-1 before missing K-group answers", () => {
     expect(decideStartNode({ programming_experience: "no" })).toEqual({
       startNodeId: "html-000",
@@ -92,17 +92,17 @@ describe("route-spec/1.1 start-node decision", () => {
   });
 });
 
-describe("route-spec/1.1 catalog contract", () => {
+describe("route-spec/1.2 catalog contract", () => {
   it("derives the versioned MVP route catalog without duplicating its node order", () => {
     const catalog = getMvpRouteCatalog();
 
-    expect(ROUTE_SPEC_VERSION).toBe("route-spec/1.1");
+    expect(ROUTE_SPEC_VERSION).toBe("route-spec/1.2");
     expect(catalog.catalogVersion).toBe("1.0.0");
     expect(catalog.nodes.map((node) => node.nodeId)).toEqual([...MVP_NODE_IDS]);
   });
 });
 
-describe("route-spec/1.1 input contract", () => {
+describe("route-spec/1.2 input contract", () => {
   it("accepts only integer maxRecommendations from 1 through 12", () => {
     const minimum = requireMaxRecommendations(1);
     const maximum = requireMaxRecommendations(12);
