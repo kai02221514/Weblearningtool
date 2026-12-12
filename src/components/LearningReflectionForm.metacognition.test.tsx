@@ -35,7 +35,7 @@ const submit = () => screen.getByRole('button', { name: '振り返りを確定�
 
 afterEach(cleanup)
 
-it('restores a saved reflection and submits selected concepts separately from learning recommendations', async () => {
+it('keeps restored concepts in the saved record but recommends only a newly checked concept', async () => {
   const { user, onComplete } = renderForm(saved)
   const innerFirst = screen.getByRole<HTMLInputElement>('checkbox', { name: '内側の要素から先に閉じる' })
   const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '学習メモ（任意）' })
@@ -53,6 +53,7 @@ it('restores a saved reflection and submits selected concepts separately from le
     { goalAttainment: null, difficulty: '', nextAction: '' },
     ['html-040'],
     { conceptIds: ['inner-first', 'indentation'], note: '字下げを使う。' },
+    ['indentation'],
   )
 })
 
@@ -74,6 +75,22 @@ it.each([true, false])('distinguishes explicit none from skipping (none selected
     { goalAttainment: null, difficulty: '', nextAction: '' },
     undefined,
     { conceptIds: explicitNone ? ['none'] : [], note: '' },
+    explicitNone ? ['none'] : undefined,
+  )
+})
+
+it('submits a memo edit without using the restored concept as a recommendation input', async () => {
+  const { user, onComplete } = renderForm(saved)
+  const note = screen.getByRole('textbox', { name: '学習メモ（任意）' })
+  await user.clear(note)
+  await user.type(note, '次は例題を読み直す。')
+  await user.click(submit())
+
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(
+    { goalAttainment: null, difficulty: '', nextAction: '' },
+    undefined,
+    { conceptIds: ['inner-first'], note: '次は例題を読み直す。' },
+    undefined,
   )
 })
 

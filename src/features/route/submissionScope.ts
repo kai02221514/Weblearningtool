@@ -1,5 +1,4 @@
 import { getLearningNodes, type MvpNodeId } from '../../domain/mvpScope'
-import type { RouteProgressState } from './routeRuntime'
 
 export const SUBMISSION_NODE_IDS = [
   'html-000', 'html-010', 'html-020', 'html-021',
@@ -14,18 +13,17 @@ export function isSubmissionNode(nodeId: string): boolean {
   return submissionNodes.has(nodeId)
 }
 
-export function getUnmetPrerequisites(
-  nodeId: string,
-  progress: Pick<RouteProgressState, 'completedNodeIds' | 'assumedNodeIds'>,
-): string[] {
+interface PrerequisiteProgress {
+  completedNodeIds: readonly string[]
+  effectiveAssumedNodeIds: readonly string[]
+}
+
+export function getUnmetPrerequisites(nodeId: string, progress: PrerequisiteProgress): string[] {
   return (learningNodesById.get(nodeId)?.prerequisites ?? []).filter(id => (
-    !progress.completedNodeIds.includes(id) && !progress.assumedNodeIds.includes(id)
+    !progress.completedNodeIds.includes(id) && !progress.effectiveAssumedNodeIds.includes(id)
   ))
 }
 
-export function canStartSubmissionNode(
-  nodeId: string,
-  progress: Pick<RouteProgressState, 'completedNodeIds' | 'assumedNodeIds'>,
-): boolean {
+export function canStartSubmissionNode(nodeId: string, progress: PrerequisiteProgress): boolean {
   return isSubmissionNode(nodeId) && getUnmetPrerequisites(nodeId, progress).length === 0
 }

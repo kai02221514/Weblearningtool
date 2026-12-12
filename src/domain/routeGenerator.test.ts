@@ -345,6 +345,7 @@ describe('KAI-36 auxiliary error review', () => {
       expect(result.route.map(item => item.nodeId)).toEqual(
         cause === 'auxiliary only' ? ['css-020', 'html-022'] : ['html-022', 'css-020']
       )
+      expect(result.effectiveAssumedNodeIds).toEqual(cause === 'auxiliary only' ? ['html-022'] : [])
       const reasons = result.route.find(item => item.nodeId === 'html-022')?.reasons
       expect(reasons).toContainEqual({
         reasonCode: 'REVIEW',
@@ -939,7 +940,7 @@ describe('routeGenerator output contract', () => {
     // 仕様・カタログ・参照データの版を確認し、時刻や実行IDが生成結果に含まれないことも調べる。
     const result = routeGenerator(inputFor())
 
-    expect(result.specVersion).toBe('route-spec/1.1')
+    expect(result.specVersion).toBe('route-spec/1.2')
     expect(result.catalogVersion).toBe('1.0.0')
     expect(result.dataVersion).toBe('1.1.0')
     expect(result.dataVersion).toBe(ROUTE_DATA_VERSION)

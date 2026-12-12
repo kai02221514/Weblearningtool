@@ -38,14 +38,14 @@ select lives_ok($$select public.complete_experiment_unit('html-000')$$, 'retry o
 select is(
   public.get_experiment_progress(),
   '{"diagnosis":{"programming_experience":"no","rule_confidence":"none","knowledge_concept":"unknown"},
-    "completed_node_ids":["html-000"]}'::jsonb,
+    "completed_node_ids":["html-000"],"survey_stage_tracking":false}'::jsonb,
   'restoration returns only the current diagnosis and unique completions'
 );
 select throws_ok($$select public.complete_experiment_unit('html-999')$$, '23514', null, 'unknown units are rejected');
 
 set local "request.jwt.claims" = '{"sub":"b4000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select is(
-  public.get_experiment_progress(), '{"diagnosis":null,"completed_node_ids":[]}'::jsonb,
+  public.get_experiment_progress(), '{"diagnosis":null,"completed_node_ids":[],"survey_stage_tracking":false}'::jsonb,
   'another consenting user cannot see the first user progress'
 );
 select throws_ok($$select * from experiment_private.completions$$, '42501', null, 'direct table read is denied');

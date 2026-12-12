@@ -1,4 +1,5 @@
-import type { LearningNodeId, MvpNodeId } from '../../domain/mvpScope'
+import { isExperimentNodeId } from '../../domain/experimentCurriculum'
+import { isLearningNodeId, type LearningNodeId, type MvpNodeId } from '../../domain/mvpScope'
 
 export const EXPERIMENT_METACOGNITION_VERSION = 'metacognition/experiment-v1'
 export const METACOGNITION_VERSION = 'metacognition/1'
@@ -20,6 +21,7 @@ export interface MetacognitionRecord extends MetacognitionAnswers {
 interface MetacognitionConcept {
   id: string
   label: string
+  reviewNodeId?: LearningNodeId
 }
 
 const legacyConcepts = {
@@ -59,7 +61,7 @@ const legacyConcepts = {
     { id: 'list-item', label: 'リスト内の各項目をliで囲む' },
   ],
   'css-000': [
-    { id: 'structure-vs-style', label: 'HTMLで段落の意味を表し、CSSで見た目を変える' },
+    { id: 'structure-vs-style', label: 'HTMLで段落の意味を表し、CSSで見た目を変える', reviewNodeId: 'html-000' },
     { id: 'color-property', label: 'colorで文字の色を指定する' },
     { id: 'same-html', label: '同じHTMLのままCSSの値を変えて別の見た目にできる' },
   ],
@@ -114,3 +116,26 @@ export const METACOGNITION_CONCEPTS = {
     { id: 'append-text', label: '要素を作り、textContentで文字を入れて一覧に加える' },
   ],
 } satisfies Record<LearningNodeId, readonly MetacognitionConcept[]>
+
+export function getConceptReviewTargets(
+  sourceNodeId: LearningNodeId,
+  selectedIds: readonly string[],
+): { nodeId: LearningNodeId; conceptIds: string[] }[] {
+  if (!isLearningNodeId(sourceNodeId)) return []
+
+  const selected = new Set(selectedIds)
+  const concepts: readonly MetacognitionConcept[] = METACOGNITION_CONCEPTS[sourceNodeId]
+  const targets = new Map<LearningNodeId, string[]>()
+  for (const concept of concepts) {
+    if (!selected.has(concept.id)) continue
+
+    const reviewNodeId = concept.reviewNodeId
+    const nodeId = reviewNodeId && isExperimentNodeId(reviewNodeId) === isExperimentNodeId(sourceNodeId)
+      ? reviewNodeId
+      : sourceNodeId
+    const targetConceptIds = targets.get(nodeId)
+    if (targetConceptIds) targetConceptIds.push(concept.id)
+    else targets.set(nodeId, [concept.id])
+  }
+  return Array.from(targets, ([nodeId, conceptIds]) => ({ nodeId, conceptIds }))
+}

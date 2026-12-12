@@ -1,6 +1,7 @@
 import { EXPERIMENT_CURRICULUM, experimentRouteCatalog, isExperimentNodeId } from '../../domain/experimentCurriculum'
 import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
-import { isLearningNodeId } from '../../domain/mvpScope'
+import { isLearningNodeId, type LearningNodeId } from '../../domain/mvpScope'
+import { getConceptReviewTargets, METACOGNITION_NONE } from '../learning/metacognition'
 import { getReflectionOptions, MAX_REFLECTION_SELECTIONS } from './reflectionOptions'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../practice/cssDeclarationCheck'
 import type { QuizAttemptResult } from '../quiz/attempts'
@@ -9,6 +10,7 @@ import { SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../pra
 import {
   decideStartNode,
   getMvpRouteCatalog,
+  type ConceptReflectionReview,
   type DiagnosisAnswers,
   type ErrorHistoryEntry,
   type QuizResult,
@@ -26,6 +28,12 @@ export interface RouteProgressState {
   inProgressNodeId: string | null
 }
 
+interface ConceptReflection {
+  sourceNodeId: LearningNodeId
+  submittedAt: string
+  targets: readonly ConceptReflectionReview[]
+}
+
 export interface RouteRuntimeState {
   catalog: RouteCatalog
   diagnosis: StartNodeDecision | null
@@ -34,6 +42,7 @@ export interface RouteRuntimeState {
   errorHistory: ErrorHistoryEntry[]
   lastErrorCheckAt: Record<string, string>
   latestReflection: ReflectionEntry | null
+  conceptReflections: readonly ConceptReflection[]
   processedQuizAttemptIds: string[]
   result: RouteGenerationResult
 }
@@ -44,14 +53,8 @@ export interface RouteDiagnosisSource {
   knowledge_concept?: string | null
 }
 
-function generate(
-  catalog: RouteCatalog,
-  diagnosis: StartNodeDecision | null,
-  progress: RouteProgressState,
-  quizResults: QuizResult[],
-  errorHistory: ErrorHistoryEntry[],
-  latestReflection: ReflectionEntry | null,
-): RouteGenerationResult {
+function withGeneratedRoute(state: Omit<RouteRuntimeState, 'result'>): RouteRuntimeState {
+  const { catalog, diagnosis, progress, quizResults, errorHistory, latestReflection, conceptReflections } = state
   const input: RouteGenerationInput = {
     catalog,
     diagnosis,
@@ -64,10 +67,11 @@ function generate(
         !progress.completedNodeIds.includes(nodeId) && !progress.assumedNodeIds.includes(nodeId),
       ),
     }] : [],
+    conceptReviews: conceptReflections.flatMap(reflection => reflection.targets),
     maxRecommendations: 3,
   }
 
-  return routeGenerator(input)
+  return { ...state, result: routeGenerator(input) }
 }
 
 export function createInitialRouteRuntimeState(
@@ -80,7 +84,7 @@ export function createInitialRouteRuntimeState(
     inProgressNodeId: null,
   }
 
-  return {
+  return withGeneratedRoute({
     catalog,
     diagnosis: null,
     progress,
@@ -88,9 +92,9 @@ export function createInitialRouteRuntimeState(
     errorHistory: [],
     lastErrorCheckAt: {},
     latestReflection: null,
+    conceptReflections: [],
     processedQuizAttemptIds: [],
-    result: generate(catalog, null, progress, [], [], null),
-  }
+  })
 }
 
 export function pickRouteDiagnosisAnswers(
@@ -118,12 +122,7 @@ export function applyDiagnosis(
     assumedNodeIds: [...diagnosis.assumedNodeIds],
   }
 
-  return {
-    ...state,
-    diagnosis,
-    progress,
-    result: generate(state.catalog, diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
-  }
+  return withGeneratedRoute({ ...state, diagnosis, progress })
 }
 
 export function startRouteNode(
@@ -132,13 +131,9 @@ export function startRouteNode(
 ): RouteRuntimeState {
   if (!state.catalog.nodes.some(node => node.nodeId === nodeId)) return state
   const progress = { ...state.progress, inProgressNodeId: nodeId }
-  return {
-    ...state,
-    progress,
-    result: state.catalog === experimentRouteCatalog
-      ? generate(state.catalog, state.diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection)
-      : state.result,
-  }
+  return state.catalog === experimentRouteCatalog
+    ? withGeneratedRoute({ ...state, progress })
+    : { ...state, progress }
 }
 
 export function completeRouteNode(
@@ -160,11 +155,11 @@ export function completeRouteNode(
     inProgressNodeId: null,
   }
 
-  return {
-    ...state,
-    progress,
-    result: generate(state.catalog, state.diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
-  }
+  const conceptReflections = state.conceptReflections.map(reflection => ({
+    ...reflection,
+    targets: reflection.targets.filter(target => target.nodeId !== nodeId),
+  }))
+  return withGeneratedRoute({ ...state, progress, conceptReflections })
 }
 
 export function toRouteQuizResult(attempt: QuizAttemptResult): QuizResult {
@@ -211,12 +206,11 @@ export function recordQuizAttempt(
     quizResult,
   ]
 
-  return {
+  return withGeneratedRoute({
     ...state,
     quizResults,
     processedQuizAttemptIds: [...state.processedQuizAttemptIds, attempt.attemptId],
-    result: generate(state.catalog, state.diagnosis, state.progress, quizResults, state.errorHistory, state.latestReflection),
-  }
+  })
 }
 
 export function recordSubmissionNestingCheck(
@@ -258,12 +252,11 @@ export function recordPracticeErrorCheck(
     ...state.errorHistory.filter(error => error.errorId !== entry.errorId),
     entry,
   ]
-  return {
+  return withGeneratedRoute({
     ...state,
     errorHistory,
     lastErrorCheckAt: { ...state.lastErrorCheckAt, [errorId]: checkedAt },
-    result: generate(state.catalog, state.diagnosis, state.progress, state.quizResults, errorHistory, state.latestReflection),
-  }
+  })
 }
 
 export function recordRouteReflection(
@@ -283,9 +276,33 @@ export function recordRouteReflection(
     || struggledNodeIds.some(selected => !allowed.some(option => option.nodeId === selected))) return state
 
   const latestReflection = { nodeId, struggledNodeIds, submittedAt }
-  return {
+  return withGeneratedRoute({ ...state, latestReflection })
+}
+
+export function recordConceptReflection(
+  state: RouteRuntimeState,
+  sourceNodeId: string,
+  conceptIds: readonly string[] | undefined,
+  submittedAt: string,
+): RouteRuntimeState {
+  if (!conceptIds?.length || !isLearningNodeId(sourceNodeId)
+    || !state.catalog.nodes.some(node => node.nodeId === sourceNodeId)) return state
+
+  const timestamp = Date.parse(submittedAt)
+  const previous = state.conceptReflections.find(reflection => reflection.sourceNodeId === sourceNodeId)
+  if (!Number.isFinite(timestamp) || (previous && timestamp < Date.parse(previous.submittedAt))) return state
+
+  const clear = conceptIds.includes(METACOGNITION_NONE)
+  const targets: ConceptReflectionReview[] = clear ? [] : getConceptReviewTargets(sourceNodeId, conceptIds)
+    .filter(target => state.catalog.nodes.some(node => node.nodeId === target.nodeId))
+    .map(target => ({ ...target, sourceNodeId, submittedAt }))
+  if (!clear && targets.length === 0) return state
+
+  return withGeneratedRoute({
     ...state,
-    latestReflection,
-    result: generate(state.catalog, state.diagnosis, state.progress, state.quizResults, state.errorHistory, latestReflection),
-  }
+    conceptReflections: [
+      ...state.conceptReflections.filter(reflection => reflection.sourceNodeId !== sourceNodeId),
+      { sourceNodeId, submittedAt, targets },
+    ],
+  })
 }

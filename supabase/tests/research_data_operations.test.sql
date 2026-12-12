@@ -33,7 +33,7 @@ select throws_ok($$select public.export_experiment_analysis()$$,'42501',null,'op
 
 set local "request.jwt.claims" = '{"sub":"b6000000-0000-4000-8000-000000000001","session_id":"b6000000-0000-4000-9000-000000000001","role":"authenticated"}';
 select throws_ok($$select public.get_experiment_progress()$$,'42501',null,'operator account does not have participant access');
-select is(public.export_experiment_analysis() #>> '{manifest,0,schema_version}', 'analysis/1', 'research export carries its schema version');
+select is(public.export_experiment_analysis() #>> '{manifest,0,schema_version}', 'analysis/2', 'research export carries its schema version');
 select ok(public.export_experiment_analysis()->'participants' @>
   jsonb_build_array(jsonb_build_object('participant_id',current_setting('test.b6_subject'))),'active subject appears in the export');
 select set_config('test.b6_stopped',public.withdraw_experiment_participant(current_setting('test.b6_subject')::uuid)::text,true);
