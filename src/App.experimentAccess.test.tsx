@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { EXPERIMENT_CURRICULUM } from './domain/experimentCurriculum'
-import { getDiagnosis } from './utils/auth'
+import { getDiagnosis, saveDiagnosis } from './utils/auth'
 import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
 
@@ -19,6 +19,7 @@ vi.mock('./config/supabase', async importOriginal => ({
 vi.mock('./utils/auth', async importOriginal => ({
   ...await importOriginal<typeof import('./utils/auth')>(),
   getDiagnosis: vi.fn(async () => ({ status: 'incomplete', reason: 'missing' })),
+  saveDiagnosis: vi.fn(),
   signin: vi.fn(async () => ({
     success: true,
     accessToken: 'synthetic-access-token',
@@ -51,7 +52,7 @@ function stubExperimentResponses(...responses: (Response | Promise<Response>)[])
   return request
 }
 
-function progressResponse(completedNodeIds: string[] = [], surveyStageTracking = false) {
+function progressResponse(completedNodeIds: string[] = [], surveyStageTracking = false, surveyIssued = false) {
   return Response.json({
     diagnosis: {
       programming_experience: 'no',
@@ -59,13 +60,23 @@ function progressResponse(completedNodeIds: string[] = [], surveyStageTracking =
       knowledge_concept: 'unknown',
     },
     completed_node_ids: completedNodeIds,
+    survey_issued: surveyIssued,
     ...(surveyStageTracking ? { survey_stage_tracking: true } : {}),
   })
 }
 
-async function signIn(curriculum?: typeof EXPERIMENT_CURRICULUM) {
+function changedPersonalDiagnosis() {
+  const diagnosis = {
+    answers: { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'structure_style' },
+    diagnosisVersion: 'diagnosis-k/v1', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
+  } as const
+  vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis })
+  return diagnosis
+}
+
+async function signIn(curriculum?: typeof EXPERIMENT_CURRICULUM, surveyEnabled = true) {
   const user = userEvent.setup()
-  render(<App experimentMode experimentSurveyEnabled curriculum={curriculum} />)
+  render(<App experimentMode experimentSurveyEnabled={surveyEnabled} curriculum={curriculum} />)
   await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
   await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
   await user.click(screen.getByRole('button', { name: 'ログインする' }))
@@ -124,14 +135,13 @@ describe('experiment participant access and logout', () => {
     ])
   })
 
-  it('repairs a stale research diagnosis at sign-in after the personal edit already saved', async () => {
-    const request = stubExperimentResponses(Response.json(null), progressResponse(), Response.json({}))
-    const answers = { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'structure_style' } as const
-    vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: {
-      answers, diagnosisVersion: 'diagnosis-k/v1', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
-    } })
+  it.each([true, false])('repairs a stale diagnosis before issuance with survey UI enabled = %s', async surveyEnabled => {
+    const request = stubExperimentResponses(
+      ...(surveyEnabled ? [Response.json(null)] : []), progressResponse(), Response.json({}),
+    )
+    const { answers } = changedPersonalDiagnosis()
 
-    await signIn()
+    await signIn(undefined, surveyEnabled)
     expect(await screen.findByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
     const save = request.mock.calls.find(([url]) => String(url).endsWith('/save_experiment_diagnosis'))
     expect(save).toBeDefined()
@@ -142,7 +152,34 @@ describe('experiment participant access and logout', () => {
     })
   })
 
+  it('keeps sign-in and diagnosis edits personal after issuance even with the survey UI disabled', async () => {
+    const request = stubExperimentResponses(progressResponse([], false, true))
+    const personal = changedPersonalDiagnosis()
+    vi.mocked(saveDiagnosis).mockResolvedValueOnce(personal)
+    const user = await signIn(undefined, false)
+    await user.click(await screen.findByRole('button', { name: '診断に回答・再回答' }))
+    await user.click(screen.getByRole('button', { name: '診断を保存して推薦を見る' }))
+    expect((await screen.findByTestId('dashboard-notice')).textContent).toContain('診断を保存し')
+    expect(saveDiagnosis).toHaveBeenCalledWith(personal.answers, 'synthetic-access-token')
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      'https://supabase.example.invalid/rest/v1/rpc/get_experiment_progress',
+    ])
+  })
+
+  it('stops syncing if another session issues the survey between reading progress and repairing a diagnosis', async () => {
+    const request = stubExperimentResponses(
+      Response.json(null), progressResponse(), Response.json({ code: 'PT409' }, { status: 409 }),
+    )
+    changedPersonalDiagnosis()
+    await signIn()
+    expect(await screen.findByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
+    expect(screen.queryByText(/研究用の記録を確認できませんでした/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '学習を終えてアンケートへ' })).toBeNull()
+    expect(request).toHaveBeenCalledTimes(3)
+  })
+
   it('keeps the home and records page reachable after a saved research survey', async () => {
+    changedPersonalDiagnosis()
     const request = stubExperimentResponses(
       Response.json({ id: 'synthetic-survey', version: 'follow-up/1', questions: [], scale: [], answers: {} }),
       progressResponse(['html-000']),

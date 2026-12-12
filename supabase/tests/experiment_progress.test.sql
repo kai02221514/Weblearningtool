@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(24);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('b4000000-0000-4000-8000-000000000001', 'experiment-a@example.invalid', '{"display_name":"Synthetic A"}'),
@@ -38,15 +38,47 @@ select lives_ok($$select public.complete_experiment_unit('html-000')$$, 'retry o
 select is(
   public.get_experiment_progress(),
   '{"diagnosis":{"programming_experience":"no","rule_confidence":"none","knowledge_concept":"unknown"},
-    "completed_node_ids":["html-000"],"survey_stage_tracking":false}'::jsonb,
-  'restoration returns only the current diagnosis and unique completions'
+    "completed_node_ids":["html-000"],"survey_stage_tracking":false,"survey_issued":false}'::jsonb,
+  'progress distinguishes a pending survey from disabled stage tracking'
 );
 select throws_ok($$select public.complete_experiment_unit('html-999')$$, '23514', null, 'unknown units are rejected');
 
+select lives_ok(
+  $$select public.save_experiment_diagnosis('yes', 'partial', 'structure_style')$$,
+  'the research diagnosis can still be repaired before issuance'
+);
+insert into public.user_diagnoses
+  (user_id, programming_experience, rule_confidence, knowledge_concept, diagnosis_version)
+  values (auth.uid(), 'yes', 'partial', 'structure_style', 'diagnosis-k/v1');
+select public.finish_experiment_learning();
+select is(public.get_experiment_progress()->'survey_issued', 'true'::jsonb,
+  'progress reports issuance even before submission');
+select throws_ok(
+  $$select public.save_experiment_diagnosis('no', 'none', 'unknown')$$,
+  'PT409', null, 'issuance prevents a stale session from updating the research diagnosis'
+);
+update public.user_diagnoses set programming_experience = 'no' where user_id = auth.uid();
+select is((select programming_experience from public.user_diagnoses where user_id = auth.uid()),
+  'no', 'a participant can still edit their personal diagnosis');
+select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{}');
+select throws_ok(
+  $$select public.save_experiment_diagnosis('no', 'none', 'unknown')$$,
+  'PT409', null, 'a later sign-in cannot resync the personal diagnosis after submission'
+);
+select is(
+  public.get_experiment_progress()->'diagnosis',
+  '{"programming_experience":"yes","rule_confidence":"partial","knowledge_concept":"structure_style"}'::jsonb,
+  'all three answers remain as they were when the survey was issued'
+);
+
 set local "request.jwt.claims" = '{"sub":"b4000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select is(
-  public.get_experiment_progress(), '{"diagnosis":null,"completed_node_ids":[],"survey_stage_tracking":false}'::jsonb,
+  public.get_experiment_progress(), '{"diagnosis":null,"completed_node_ids":[],"survey_stage_tracking":false,"survey_issued":false}'::jsonb,
   'another consenting user cannot see the first user progress'
+);
+select lives_ok(
+  $$select public.save_experiment_diagnosis('no', 'none', 'unknown')$$,
+  'issuing a survey for one participant does not block another participant'
 );
 select throws_ok($$select * from experiment_private.completions$$, '42501', null, 'direct table read is denied');
 select throws_ok(

@@ -32,7 +32,10 @@ import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } fr
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
 import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis, saveDiagnosis } from './utils/auth'
-import { completeExperimentUnit, ExperimentAccessError, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
+import {
+  completeExperimentUnit, ExperimentAccessError, ExperimentLearningEndedError,
+  loadExperimentProgress, saveExperimentDiagnosis,
+} from './utils/experimentProgress'
 import {
   finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
   type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyAnswers, type SurveyLearningStage,
@@ -227,7 +230,9 @@ export default function App({
       if (activeSession.current !== accessToken) return
 
       const studyDiagnosis = studyProgress?.diagnosis
-      if (studyProgress && ownDiagnosis && !survey && (
+      // A build without the survey UI never loads the ticket itself.
+      let surveyIssued = survey !== null || studyProgress?.surveyIssued === true
+      if (studyProgress && ownDiagnosis && !surveyIssued && (
         studyDiagnosis?.programming_experience !== ownDiagnosis.programming_experience ||
         studyDiagnosis?.rule_confidence !== ownDiagnosis.rule_confidence ||
         studyDiagnosis?.knowledge_concept !== ownDiagnosis.knowledge_concept
@@ -236,8 +241,13 @@ export default function App({
           await saveExperimentDiagnosis(ownDiagnosis, accessToken)
         } catch (error) {
           if (error instanceof ExperimentAccessError && error.status === 401) throw error
-          studyUnavailable = !isResearchAccessDenied(error)
-          studyProgress = null
+          if (error instanceof ExperimentLearningEndedError) {
+            // Another session finished learning after the progress read.
+            surveyIssued = true
+          } else {
+            studyUnavailable = !isResearchAccessDenied(error)
+            studyProgress = null
+          }
         }
         if (activeSession.current !== accessToken) return
       }
@@ -256,13 +266,14 @@ export default function App({
           removeLearningCheckpoint(scope, checkpoint.nodeId)
         }
       }
-      setResearchActive(studyProgress !== null)
+      const researchOpen = studyProgress !== null && !surveyIssued
+      setResearchActive(researchOpen)
       setSurveyError(studyUnavailable
         ? '研究用の記録を確認できませんでした。学習は続けられます。再ログインすると研究への参加状況を再確認できます。'
         : '')
       setEvaluationSurvey(survey)
       surveyStageTracking.current = studyProgress?.surveyStageTracking === true
-      surveyEvents.current = studyProgress && experimentSurveyEnabled && !survey
+      surveyEvents.current = researchOpen && experimentSurveyEnabled
         ? new SurveyEventQueue(accessToken)
         : null
       setMetacognition(reflections.filter(record => activeNodeIds.has(record.nodeId)))
@@ -299,7 +310,7 @@ export default function App({
         if (error instanceof ExperimentAccessError && error.status === 401) throw error
         if (activeSession.current === accessToken) {
           clearResearchAccess()
-          if (!isResearchAccessDenied(error)) {
+          if (!isResearchAccessDenied(error) && !(error instanceof ExperimentLearningEndedError)) {
             setSurveyError('診断回答は保存しました。研究用の診断を更新できなかったため、再ログインすると参加状況を確認できます。')
           }
         }
