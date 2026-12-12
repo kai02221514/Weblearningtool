@@ -89,6 +89,9 @@ type SurveyOperation =
   | { kind: 'start'; nodeId: string; entry: LearningEntry }
   | { kind: 'finish' }
   | { kind: 'logout' }
+type ResearchSaveStatus = 'pending' | 'retrying' | 'saved'
+
+const COMPLETION_RESEARCH_SAVE_ERROR = '振り返りは保存しました。未送信の研究記録は次の学習操作で再試行します。'
 
 const createInitialProgress = (nodes: readonly LearningNode[]): Progress => ({
   completedNodeIds: [],
@@ -130,6 +133,11 @@ export default function App({
   const [surveyDraftAnswers, setSurveyDraftAnswers] = useState<SurveyAnswers>({})
   const [surveyError, setSurveyError] = useState('')
   const [surveyOperation, setSurveyOperation] = useState<SurveyOperation | null>(null)
+  const [completionResearchSave, setCompletionResearchSave] = useState<{
+    visitId: string
+    status: ResearchSaveStatus
+  } | null>(null)
+  const completionResearchRetry = useRef<SurveyEventQueue | null>(null)
   const [logoutSaveFailed, setLogoutSaveFailed] = useState(false)
   const surveyTransition = useRef(false)
   const surveyEvents = useRef<SurveyEventQueue | null>(null)
@@ -169,6 +177,7 @@ export default function App({
     setEvaluationSurvey(null)
     setSurveyDraftAnswers({})
     surveyEvents.current = null
+    setCompletionResearchSave(null)
     recommendationDisplayId.current = null
     pendingVisit.current = null
     surveyVisit.current = null
@@ -217,7 +226,12 @@ export default function App({
       ])
       if (activeSession.current !== accessToken) return
 
-      if (studyProgress && !studyProgress.diagnosis && ownDiagnosis && !survey) {
+      const studyDiagnosis = studyProgress?.diagnosis
+      if (studyProgress && ownDiagnosis && !survey && (
+        studyDiagnosis?.programming_experience !== ownDiagnosis.programming_experience ||
+        studyDiagnosis?.rule_confidence !== ownDiagnosis.rule_confidence ||
+        studyDiagnosis?.knowledge_concept !== ownDiagnosis.knowledge_concept
+      )) {
         try {
           await saveExperimentDiagnosis(ownDiagnosis, accessToken)
         } catch (error) {
@@ -480,6 +494,7 @@ export default function App({
   ) => {
     const nodeId = progress.currentNodeId
     if (!isLearningNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
+    setCompletionResearchSave(null)
     let saved: MetacognitionRecord | null = null
     if (persistProgress) {
       const accessToken = userData?.accessToken
@@ -492,12 +507,13 @@ export default function App({
       }
       if (activeSession.current !== accessToken) return
       if (researchActive && !evaluationSurvey) {
+        const visit = surveyVisit.current
+        const queue = surveyEvents.current
         try {
           if (evaluateExperience) {
-            const visit = surveyVisit.current
-            if (visit?.nodeId === nodeId) {
+            if (visit?.nodeId === nodeId && queue) {
               surveyVisit.current = null
-              await surveyEvents.current?.enqueue({ kind: 'complete', id: visit.id, data: {} })
+              await queue.enqueue({ kind: 'complete', id: visit.id, data: {} })
             }
           } else {
             await completeExperimentUnit(accessToken, nodeId)
@@ -505,9 +521,12 @@ export default function App({
         } catch (error) {
           if (activeSession.current === accessToken) {
             if (isResearchAccessDenied(error)) clearResearchAccess()
-            else setSurveyError(evaluateExperience
-              ? '振り返りは保存しました。未送信の研究記録は次の学習操作で再試行します。'
-              : '振り返りは保存しました。研究用の完了記録を送信できませんでした。')
+            else if (evaluateExperience && visit && queue && surveyEvents.current === queue) {
+              setCompletionResearchSave({ visitId: visit.id, status: 'pending' })
+              setSurveyError(COMPLETION_RESEARCH_SAVE_ERROR)
+            } else if (!evaluateExperience) {
+              setSurveyError('振り返りは保存しました。研究用の完了記録を送信できませんでした。')
+            }
           }
         }
       }
@@ -522,6 +541,34 @@ export default function App({
     completeCurrentUnit(!experimentMode && !experimentCurriculum && hasReflection(answers)
       ? { ...answers, nodeId, updatedAt: new Date().toISOString() }
       : undefined, selection, freshConceptIds)
+  }
+
+  const retryCompletionResearchSave = async () => {
+    const session = activeSession.current
+    const queue = surveyEvents.current
+    const save = completionResearchSave
+    if (!session || !queue || save?.status !== 'pending' || completionResearchRetry.current === queue) return
+
+    completionResearchRetry.current = queue
+    const setStatus = (status: ResearchSaveStatus) => {
+      setCompletionResearchSave(current => current?.visitId === save.visitId ? { ...current, status } : current)
+    }
+    setStatus('retrying')
+    try {
+      // The queue retains the original completion and its visit ID after a failed request.
+      await queue.flush()
+      if (activeSession.current === session && surveyEvents.current === queue) {
+        setStatus('saved')
+        setSurveyError(current => current === COMPLETION_RESEARCH_SAVE_ERROR ? '' : current)
+      }
+    } catch (error) {
+      if (activeSession.current === session && surveyEvents.current === queue) {
+        if (isResearchAccessDenied(error)) clearResearchAccess()
+        else setStatus('pending')
+      }
+    } finally {
+      if (completionResearchRetry.current === queue) completionResearchRetry.current = null
+    }
   }
 
   const recordPracticeReview = async (errorIds: readonly PracticeErrorId[]) => {
@@ -773,6 +820,8 @@ export default function App({
         <LearningReflectionForm
           key={progress.currentNodeId}
           onComplete={confirmCurrentUnit}
+          researchSaveStatus={completionResearchSave?.status}
+          onRetryResearchSave={retryCompletionResearchSave}
           recommendationOptions={getReflectionOptions(
             progress.currentNodeId, routeState.progress.completedNodeIds, routeState.progress.assumedNodeIds,
           )}

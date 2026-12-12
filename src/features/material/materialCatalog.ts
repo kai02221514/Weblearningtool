@@ -22,6 +22,10 @@ function isBlock(value: unknown): value is LearningMaterialBlock {
   if (!isRecord(value)) return false
 
   switch (value.kind) {
+    case 'example':
+      return hasText(value.title) && hasText(value.html) && hasText(value.observe)
+        && (value.css === undefined || (hasText(value.css) && !/<\/style[\s/>]/i.test(value.css)))
+        && (value.javascript === undefined || (hasText(value.javascript) && !/<\/script[\s/>]/i.test(value.javascript)))
     case 'paragraph':
       return hasText(value.content)
     case 'code':

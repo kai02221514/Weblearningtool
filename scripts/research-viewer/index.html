@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>研究ログ閲覧 | Weblearningtool</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <p class="product-name">Weblearningtool</p>
+      <h1>研究ログ閲覧</h1>
+      <p>推薦、履修、実践エラー、学習後アンケートを照合できます。</p>
+    </div>
+  </header>
+  <main class="container">
+    <section class="panel" aria-labelledby="import-heading">
+      <h2 id="import-heading">分析用CSVを読み込む</h2>
+      <p id="folder-help">管理コマンドで取得したフォルダーを1つ選びます。データはこのタブのメモリー上で扱い、再読み込みで消えます。撤回を反映するには最新の出力を使用してください。</p>
+      <div class="controls">
+        <button type="button" id="choose-folder" aria-describedby="folder-help">CSVフォルダーを選ぶ</button>
+        <input id="folder" type="file" webkitdirectory hidden>
+        <button type="button" id="clear" disabled>閲覧データを消去</button>
+      </div>
+      <p id="status" role="status"></p>
+      <p id="failure" role="alert" hidden></p>
+    </section>
+    <div id="results" hidden>
+      <section class="panel" aria-labelledby="overview-heading">
+        <h2 id="overview-heading">全体</h2>
+        <p id="manifest"></p>
+        <div class="controls">
+          <label class="field">アンケート版<select id="survey-version"></select></label>
+          <label class="field">推薦ルート版<select id="route-version"></select></label>
+          <label class="field">教材カタログ版<select id="catalog-version"></select></label>
+          <label class="field">エラーデータ版<select id="data-version"></select></label>
+        </div>
+        <dl id="totals" class="totals"></dl>
+      </section>
+      <section class="panel" aria-labelledby="questions-heading">
+        <h2 id="questions-heading">アンケート集計</h2>
+        <p>対象数には、数値回答、無回答、旧版の未体験、提出前を含めます。中央値と範囲は数値回答のみです。</p>
+        <div id="question-results"></div>
+      </section>
+      <section class="panel" aria-labelledby="participant-heading">
+        <h2 id="participant-heading">参加者別の照合</h2>
+        <label class="field">仮名参加者<select id="participant"></select></label>
+        <div id="participant-results"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

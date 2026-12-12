@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import appHtml from '../../index.html?raw'
 import { EXPERIMENT_NODE_IDS, experimentLearningNodes, type ExperimentNodeId } from '../domain/experimentCurriculum'
 import { getMvpLearningNodes, MVP_NODE_IDS, type MvpNodeId } from '../domain/mvpScope'
 import { getExperimentPracticeChallenge } from '../features/practice/experimentPracticeChallenges'
@@ -96,24 +97,51 @@ function confirmPreview(count: number) {
 
 afterEach(cleanup)
 
-it.each(['standard', 'experiment'] as const)('explains a locked related resource in the %s curriculum', curriculum => {
-  const onStartLearning = vi.fn()
-  const shared = { onComplete: vi.fn(), onDashboard: vi.fn(), onStartLearning, canStartLearning: () => false }
-  render(curriculum === 'standard' ? (
-    <PracticeChallenge nodeId="html-040" {...shared} />
-  ) : (
-    <ExperimentPractice challenge={getExperimentPracticeChallenge('js-830')!}
-      {...shared} onErrorCheck={vi.fn()} onDraftChange={vi.fn()} />
-  ))
+it('keeps the standard practice preview isolated and preserves offline markup', () => {
+  const source = '<!doctype html><a href="#contact">連絡先へ</a><h2 id="contact">連絡先</h2>'
+    + '<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAICTAEAOw==" alt="例の画像">'
+  render(<PracticeChallenge nodeId="html-022" initialCode={source} onComplete={vi.fn()} onDashboard={vi.fn()} />)
 
+  const frame = screen.getByTitle('Code Preview')
+  expect(frame.getAttribute('sandbox')).toBe('')
+  expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
+  const preview = new DOMParser().parseFromString(frame.getAttribute('srcdoc')!, 'text/html')
+  expect(preview.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe(
+    "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri about:",
+  )
+  expect(preview.querySelector('meta[name="referrer"]')?.getAttribute('content')).toBe('no-referrer')
+  expect(preview.querySelector('base')?.getAttribute('href')).toBe('about:srcdoc')
+  expect(preview.querySelector('a')?.getAttribute('href')).toBe('#contact')
+  expect(preview.querySelector('#contact')?.textContent).toBe('連絡先')
+  expect(preview.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/gif/)
+  expect(preview.querySelector('img')?.getAttribute('alt')).toBe('例の画像')
+})
+
+it('disallows separate documents in the app frames', () => {
+  const entry = new DOMParser().parseFromString(appHtml, 'text/html')
+  expect(entry.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe("frame-src 'none'")
+})
+
+it('explains a locked resource in the standard curriculum', () => {
+  const onStartLearning = vi.fn()
+  render(<PracticeChallenge nodeId="html-040" onComplete={vi.fn()} onDashboard={vi.fn()}
+    onStartLearning={onStartLearning} canStartLearning={() => false} />)
   const resources = screen.getByRole('region', { name: '関連リソース' })
   const summary = resources.querySelector('summary')!
-  expect(summary.textContent).toBeTruthy()
   fireEvent.click(summary)
   const disclosure = summary.closest('details')!
   expect(within(disclosure).getByText('前提単元を完了すると開けます。')).toBeTruthy()
   expect(within(disclosure).queryByRole('button', { name: 'この単元を復習する' })).toBeNull()
   expect(onStartLearning).not.toHaveBeenCalled()
+})
+
+it('omits locked resource entries in the experiment curriculum', () => {
+  render(<ExperimentPractice challenge={getExperimentPracticeChallenge('js-830')!}
+    onComplete={vi.fn()} onDashboard={vi.fn()} onStartLearning={vi.fn()} canStartLearning={() => false}
+    onErrorCheck={vi.fn()} onDraftChange={vi.fn()} />)
+  const resources = screen.getByRole('region', { name: '関連リソース' })
+  expect(resources.querySelector('summary')).toBeNull()
+  expect(within(resources).getByText('今開ける関連単元はありません。')).toBeTruthy()
 })
 
 describe('practice support in the standard curriculum', () => {
@@ -178,6 +206,12 @@ describe('practice support in the experimental curriculum', () => {
     expect(screen.getAllByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
       .every(checkbox => checkbox.disabled)).toBe(true)
     clickButton(previewLabel)
+    const frame = screen.getByTitle('実践課題のプレビュー')
+    const isJavaScript = nodeId.startsWith('js-')
+    expect(frame.getAttribute('sandbox')).toBe(isJavaScript ? 'allow-scripts allow-forms' : nodeId === 'html-880' ? 'allow-forms' : '')
+    expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
+    expect(frame.getAttribute('srcdoc')).toContain(isJavaScript ? "script-src 'unsafe-inline'" : "script-src 'none'")
+    expect(frame.getAttribute('srcdoc')).toContain("form-action 'none'")
     confirmPreview(challenge.completionConditions.filter(condition => condition.mode === 'display-only').length)
     expect(onComplete).toHaveBeenCalledTimes(1)
   })
@@ -200,4 +234,73 @@ describe('practice support in the experimental curriculum', () => {
     expect(completionButton().disabled).toBe(true)
     expect(onComplete).not.toHaveBeenCalled()
   })
+})
+
+it.each(EXPERIMENT_NODE_IDS)('checks markup structure outside the task rules for %s', nodeId => {
+  const challenge = getExperimentPracticeChallenge(nodeId)!
+  const onErrorDisplay = vi.fn()
+  const onComplete = vi.fn()
+  render(<ExperimentPractice
+    challenge={challenge}
+    onComplete={onComplete}
+    onDashboard={vi.fn()}
+    onDraftChange={vi.fn()}
+    onStartLearning={vi.fn()}
+    onErrorCheck={vi.fn()}
+    onErrorDisplay={onErrorDisplay}
+    canStartLearning={() => true}
+  />)
+
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+  const source = experimentSolutions[nodeId](challenge.initialCode)
+  const misplaced = '<section><strong>短い例</section>'
+  fireEvent.change(editor, { target: { value: source + '\n' + misplaced } })
+  clickButton(checkLabel)
+  clickButton(previewLabel)
+  const structure = screen.getByRole('region', { name: '基本コードチェック' })
+  const jump = within(structure).getByRole('button', { name: /行 .*列へ/ })
+  fireEvent.click(jump)
+  expect(document.activeElement).toBe(editor)
+  expect(editor.selectionStart).toBeGreaterThanOrEqual(source.length + 1)
+  expect(completionButton().disabled).toBe(true)
+  expect(onErrorDisplay).not.toHaveBeenCalled()
+
+  fireEvent.change(editor, { target: { value: source + '\n<section><strong>短い例</strong></section>' } })
+  expect(screen.queryByRole('region', { name: '基本コードチェック' })).toBeNull()
+  clickButton(checkLabel)
+  clickButton(previewLabel)
+  expect(screen.getByText('対象の構造・構文エラーと要素参照の問題は見つかりませんでした。')).toBeTruthy()
+  const options = screen.getAllByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
+  for (const option of options) fireEvent.click(option)
+  expect(completionButton().disabled).toBe(false)
+  clickButton(completeLabel)
+  expect(onComplete).toHaveBeenCalledOnce()
+})
+
+it('offers only startable related units when common CSS and JavaScript issues appear in an HTML task', () => {
+  const challenge = getExperimentPracticeChallenge('html-800')!
+  const onStartLearning = vi.fn()
+  const cssUnit = experimentLearningNodes.find(node => node.id === 'css-811')!
+  const jsUnit = experimentLearningNodes.find(node => node.id === 'js-810')!
+  render(<ExperimentPractice
+    challenge={challenge}
+    draftCode={experimentSolutions['html-800'](challenge.initialCode) + '\n'
+      + '<style>p { color: }</style>\n<script>document.getElementById("absent")</script>\n<script>const broken =</script>'}
+    onComplete={vi.fn()}
+    onDashboard={vi.fn()}
+    onDraftChange={vi.fn()}
+    onStartLearning={onStartLearning}
+    onErrorCheck={vi.fn()}
+    canStartLearning={nodeId => nodeId === 'css-811'}
+  />)
+
+  clickButton(checkLabel)
+  const results = screen.getByRole('region', { name: '基本コードチェック' })
+  expect(within(results).getByRole('heading', { name: 'CSS' })).toBeTruthy()
+  expect(within(results).getByRole('heading', { name: 'JavaScript' })).toBeTruthy()
+  expect(within(results).getByText(/absent/)).toBeTruthy()
+  expect(within(results).queryByText(new RegExp(jsUnit.title))).toBeNull()
+  expect(within(results).getAllByRole('button', { name: /行 .*列へ/ })).toHaveLength(3)
+  fireEvent.click(within(results).getByRole('button', { name: cssUnit.title + 'を復習' }))
+  expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('css-811')
 })

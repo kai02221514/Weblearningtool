@@ -1,0 +1,157 @@
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { csvExports, writeExport } from '../research-csv-export.mjs'
+import { parseResearchDataset } from './dataset.mjs'
+
+const exportedAt = '2026-12-12T19:26:45.123456+00:00'
+const questionText = 'HTMLの教材で、どこに「難しい」と感じましたか。\r\n見出し "と" 段落'
+const scale = [{ value: 1, label: '易しかった' }, { value: 5, label: '難しかった' }]
+
+function analysis(version = 'analysis/3') {
+  const surveyVersion = version === 'analysis/1' ? 'follow-up/1' : 'follow-up/2'
+  return {
+    manifest: [{ schema_version: version, exported_at: exportedAt }],
+    participants: [{ participant_id: 'participant-a' }, { participant_id: 'participant-b' }],
+    displays: [{ participant_id: 'participant-a', display_id: 'display-a', route_version: 'route-spec/1.2',
+      catalog_version: 'experiment-todo/v1', data_version: 'experiment-errors/v1', display_sequence: 1 }],
+    candidates: [{ participant_id: 'participant-a', display_id: 'display-a', node_id: 'html-800', position: 1,
+      startable: true, reason_codes: ['DIAGNOSIS_START'] }],
+    visits: [{ participant_id: 'participant-a', visit_id: 'visit-a', node_id: 'html-800', entry: 'recommendation',
+      display_id: 'display-a', completed: true, visit_sequence: 1,
+      material_version: 'experiment-lessons/v1', question_set_version: 'quiz-html-800/v1.0' }],
+    visit_stages: [{ participant_id: 'participant-a', visit_id: 'visit-a', stage: 'quiz' }],
+    errors: [{ participant_id: 'participant-a', error_id: 'error-a', visit_id: 'visit-a',
+      error_code: 'E_HTML_INVALID_NESTING', origin: 'natural', explanation_shown: true, review_shown: false }],
+    surveys: [{ participant_id: 'participant-a', survey_id: 'survey-a', survey_version: surveyVersion,
+      display_id: 'display-a', node_id: 'html-800', visit_id: 'visit-a', error_id: 'error-a', submitted: true },
+    { participant_id: 'participant-b', survey_id: 'survey-b', survey_version: 'follow-up/1', submitted: false }],
+    questions: [...new Set([surveyVersion, 'follow-up/1'])].map(survey_version => ({ survey_version,
+      question_id: 'question-x', position: 1, question_text: questionText, target: 'material_html', scale,
+      section: '教材・実践課題の難しさ' })),
+    answers: [{ participant_id: 'participant-a', survey_id: 'survey-a', survey_version: surveyVersion,
+      question_id: 'question-x', state: 'answered', score: 5, reference_visit_id: 'visit-a' },
+    { participant_id: 'participant-b', survey_id: 'survey-b', survey_version: 'follow-up/1',
+      question_id: 'question-x', state: 'unsubmitted' }],
+  }
+}
+
+async function exportedFiles(dataset) {
+  const temp = await mkdtemp(join(tmpdir(), 'research-viewer-'))
+  try {
+    const destination = join(temp, 'output')
+    await writeExport(destination, dataset, csvExports.export)
+    return new Map(await Promise.all((await readdir(destination)).map(async name => [
+      name, await readFile(join(destination, name), 'utf8'),
+    ])))
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+}
+
+describe('parseResearchDataset', () => {
+  it.each(['analysis/1', 'analysis/2', 'analysis/3'])('reads the real exporter format for %s', async version => {
+    const files = await exportedFiles(analysis(version))
+    const data = parseResearchDataset(files)
+    expect(data.version).toBe(version)
+    expect(data.exportedAt).toBe(exportedAt)
+    expect(data.tables.manifest).toEqual([{ schema_version: version, exported_at: exportedAt }])
+    expect(data.tables.questions[0]).toMatchObject({ question_text: questionText, scale: JSON.stringify(scale), position: '1' })
+    expect(data.tables.answers[0]).toMatchObject({ state: 'answered', score: '5' })
+    expect(data.tables.answers[1].score).toBe('')
+    expect(data.tables.visits[0].completed).toBe('true')
+    if (version === 'analysis/1') expect(data.tables.visit_stages).toBeUndefined()
+    else expect(data.tables.visit_stages[0]).toMatchObject({ visit_id: 'visit-a', stage: 'quiz' })
+    if (version === 'analysis/3') expect(data.tables.visits[0].material_version).toBe('experiment-lessons/v1')
+    else expect(data.tables.visits[0].material_version).toBeUndefined()
+  })
+
+  it.each(['analysis/1', 'analysis/2', 'analysis/3'])('accepts an empty approved dataset for %s', async version => {
+    const dataset = analysis(version)
+    for (const table of Object.keys(dataset)) if (table !== 'manifest') dataset[table] = []
+    expect(parseResearchDataset(await exportedFiles(dataset)).tables.participants).toEqual([])
+  })
+
+  it('accepts LF, a single UTF-8 BOM and a final line without a delimiter', async () => {
+    const files = await exportedFiles(analysis())
+    files.set('manifest.csv', '\ufeff' + files.get('manifest.csv').trimEnd().replaceAll('\r\n', '\n'))
+    expect(parseResearchDataset(files).exportedAt).toBe(exportedAt)
+  })
+
+  it('rejects a missing table, unexpected CSV, duplicate headers and a non-analysis manifest', async () => {
+    const files = await exportedFiles(analysis())
+    const visits = files.get('visits.csv')
+    files.delete('visits.csv')
+    expect(() => parseResearchDataset(files)).toThrow('visits.csv')
+    files.set('visits.csv', visits)
+    files.set('reflections.csv', 'note\n')
+    expect(() => parseResearchDataset(files)).toThrow('この出力版に含まれないファイル')
+    files.delete('reflections.csv')
+    files.set('visits.csv', visits.replace('node_id', 'visit_id'))
+    expect(() => parseResearchDataset(files)).toThrow(/visits\.csv 1行目.*ヘッダー/)
+    files.set('visits.csv', visits)
+    files.set('manifest.csv', files.get('manifest.csv').replace('analysis/3', 'reflections/1'))
+    expect(() => parseResearchDataset(files)).toThrow('対応する分析用出力版がありません')
+  })
+
+  it('rejects malformed CSV with a file and line', async () => {
+    const files = await exportedFiles(analysis())
+    files.set('participants.csv', 'participant_id\r\n"unterminated\r\n')
+    expect(() => parseResearchDataset(files)).toThrow(/participants\.csv 2行目.*閉じていません/)
+    files.set('participants.csv', 'participant_id\r\n"partial"continuation\r\n')
+    expect(() => parseResearchDataset(files)).toThrow(/participants\.csv 2行目.*引用符/)
+  })
+
+  it('requires a valid ISO time from the manifest', async () => {
+    const dataset = analysis()
+    dataset.manifest[0].exported_at = '2026-02-30T00:00:00Z'
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/manifest\.csv 2行目.*出力日時が不正/)
+  })
+
+  it('rejects duplicate keys with source row', async () => {
+    const dataset = analysis()
+    dataset.participants.push(dataset.participants[0])
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/participants\.csv 4行目.*重複/)
+  })
+
+  it('rejects a cross-participant reference even if the foreign visit exists', async () => {
+    const dataset = analysis()
+    dataset.answers[1].reference_visit_id = 'visit-a'
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/answers\.csv 3行目.*対応する行がありません/)
+  })
+
+  it('rejects an answer for a different registered survey version', async () => {
+    const dataset = analysis()
+    dataset.answers[0].survey_version = 'follow-up/1'
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/answers\.csv 2行目.*評価票の版が一致しません/)
+  })
+
+  it('rejects a shortened CSV even if every remaining answer has valid references', async () => {
+    const dataset = analysis()
+    dataset.answers.pop()
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/surveys\.csv 3行目.*回答行が不足/)
+  })
+
+  it('rejects duplicate scale entries, invalid state, and an answer outside its scale', async () => {
+    const duplicateScale = analysis()
+    duplicateScale.questions[0].scale = [scale[0], scale[0]]
+    const duplicateFiles = await exportedFiles(duplicateScale)
+    expect(() => parseResearchDataset(duplicateFiles)).toThrow(/questions\.csv 2行目.*尺度/)
+
+    const invalidState = analysis()
+    invalidState.answers[0].state = 'invalid'
+    const stateFiles = await exportedFiles(invalidState)
+    expect(() => parseResearchDataset(stateFiles)).toThrow(/answers\.csv 2行目.*提出状態/)
+
+    const invalidScore = analysis()
+    invalidScore.answers[0].score = 3
+    const scoreFiles = await exportedFiles(invalidScore)
+    expect(() => parseResearchDataset(scoreFiles)).toThrow(/answers\.csv 2行目.*数値/)
+  })
+})

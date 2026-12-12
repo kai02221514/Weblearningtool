@@ -36,6 +36,8 @@ interface LearningReflectionFormProps {
   savedReflection?: ReflectionAnswers
   metacognition?: { nodeId: LearningNodeId; saved?: MetacognitionRecord }
   recommendationOptions?: readonly { nodeId: string; label: string }[]
+  researchSaveStatus?: 'pending' | 'retrying' | 'saved'
+  onRetryResearchSave?: () => void
 }
 
 export function LearningReflectionForm({
@@ -48,6 +50,8 @@ export function LearningReflectionForm({
   savedReflection,
   metacognition,
   recommendationOptions,
+  researchSaveStatus,
+  onRetryResearchSave,
 }: LearningReflectionFormProps) {
   const [goalAttainment, setGoalAttainment] = useState<GoalAttainment | null>(savedReflection?.goalAttainment ?? null)
   const [difficulty, setDifficulty] = useState(savedReflection?.difficulty ?? '')
@@ -129,6 +133,24 @@ export function LearningReflectionForm({
                       : '単元の完了を保存しました。'
                     : '今回のセッションに単元の完了と、入力した振り返りを記録しました。'}
                 </p>
+                {(researchSaveStatus === 'pending' || researchSaveStatus === 'retrying') && (
+                  <div className="space-y-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950">
+                    <p role="status">
+                      {researchSaveStatus === 'pending'
+                        ? '研究用の学習記録が未送信です。再読み込み前にこの画面で再送できます。学習は続けられます。'
+                        : '研究用の学習記録を再送しています…'}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={onRetryResearchSave}
+                      disabled={researchSaveStatus === 'retrying'}
+                    >
+                      研究用の記録を再送する
+                    </Button>
+                  </div>
+                )}
+                {researchSaveStatus === 'saved' && <p role="status">研究用の学習記録も保存しました。</p>}
                 <Button onClick={onDashboard}>
                   学習一覧で次の推薦を見る <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
