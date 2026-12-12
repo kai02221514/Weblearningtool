@@ -355,7 +355,7 @@ it('records the experimental material and quiz editions next to the actual visit
     p_kind: 'start',
     p_data: {
       node_id: 'html-800', entry: 'recommendation', display_id: events[0].p_id,
-      material_version: 'experiment-lessons/v2', question_set_version: 'quiz-html-800/v1.0',
+      material_version: 'experiment-lessons/v3', question_set_version: 'quiz-html-800/v1.0',
     },
   })
 })

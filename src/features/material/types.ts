@@ -4,7 +4,17 @@ export const PILOT_MATERIAL_NODE_IDS = MVP_NODE_IDS
 
 export type PilotMaterialNodeId = (typeof PILOT_MATERIAL_NODE_IDS)[number]
 
+export interface LearningMaterialExample {
+  kind: 'example'
+  title: string
+  html: string
+  css?: string
+  javascript?: string
+  observe: string
+}
+
 export type LearningMaterialBlock =
+  | LearningMaterialExample
   | {
       kind: 'paragraph'
       content: string

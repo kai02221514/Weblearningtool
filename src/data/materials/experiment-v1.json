@@ -1,63 +1,112 @@
 {
-  "version": "experiment-lessons/v2",
+  "version": "experiment-lessons/v3",
   "materials": [
     {
       "nodeId": "html-800",
       "title": "HTMLで画面の骨組みを読む",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "従来のHTML導入を、Todoと投稿欄の見本に改稿しました。",
+      "statusNote": "構造・見た目・操作の担当を分け、見出しと段落を同じ語句で見比べます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "html-800",
       "sections": [
         {
           "sectionId": "html-800-roles",
-          "title": "構造・見た目・動きを見分ける",
+          "title": "ページの役割を三つに分ける",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "HTMLは、文や入力欄がどんな役割かを表します。CSSは配置や色を整えます。JavaScriptを使うと、入力を読んで一覧に項目を追加するなど、操作を受けて表示を変えられます。"
+              "content": "「今日のやること」を表示するページから、HTML・CSS・JavaScriptの役割を見分けます。どこを変えれば目的の表示や動きになるかを考えられると、ページを少しずつ作って確かめられます。"
             },
             {
-              "kind": "list",
-              "ordered": false,
-              "items": [
-                "「やること一覧」をページの見出しにするのはHTML。",
-                "項目の囲みや余白を指定するのはCSS。",
-                "追加ボタンの操作を受け、入力を表示する処理はJavaScript。"
+              "kind": "table",
+              "headers": [
+                "役割",
+                "言語",
+                "やることページでの例"
+              ],
+              "rows": [
+                [
+                  "情報の構造",
+                  "HTML",
+                  "題名を見出し、説明を段落にする"
+                ],
+                [
+                  "画面の見た目",
+                  "CSS",
+                  "文字の色や余白を整える"
+                ],
+                [
+                  "操作に応じた処理",
+                  "JavaScript",
+                  "「追加」を受けて入力を一覧に加える"
+                ]
               ]
             }
           ]
         },
         {
-          "sectionId": "html-800-preview",
-          "title": "見出しと段落を書き換える",
+          "sectionId": "html-800-elements",
+          "title": "タグで文章の役割を伝える",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<h1>今日のやること</h1>\n<p>終えたい用事を書き出しましょう。</p>"
+              "kind": "paragraph",
+              "content": "タグは、ブラウザーに文章の役割を伝える目印です。開始タグの <h1> と終了タグの </h1> で文字を囲むと、ページの主な見出しを表す要素になります。p は、ひとまとまりの文を表す段落です。"
+            },
+            {
+              "kind": "example",
+              "title": "同じ文字を違う要素に置く",
+              "html": "<h1>今日のやること</h1>\n<p>今日のやること</p>",
+              "observe": "上の行は主な見出し、下の行は段落です。文字が同じでも、ブラウザーの標準の見た目と文章の役割は変わります。"
             },
             {
               "kind": "paragraph",
-              "content": "h1はページの主見出し、pは段落です。実践では見出しの文章を自分で決め、プレビューで見出しと説明文を見分けてください。"
+              "content": "要素は文章の役割で選びます。段落の内容を大きく見せたいときも p を使い、文字の大きさはCSSで調整できます。"
+            }
+          ]
+        },
+        {
+          "sectionId": "html-800-reading",
+          "title": "コードから画面を予想する",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "見出しは話題を示し、段落はその話題を説明します。次のコードでは、どちらの文がページの題名として表示されるか、タグを手がかりに予想してください。"
+            },
+            {
+              "kind": "example",
+              "title": "題名と説明を分ける",
+              "html": "<h1>今週の用事</h1>\n<p>終わった用事を一つずつ記録します。</p>",
+              "observe": "「今週の用事」が主な見出しで、その下に使い方の説明が段落として表示されます。p の中の文章を差し替えると説明だけが変わります。"
             }
           ]
         },
         {
           "sectionId": "html-800-apply",
-          "title": "ミニ投稿画面に応用する",
+          "title": "自分で確かめて実践へ",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "同じ構造で主見出しを「今日のひとこと」に変えられます。完成するのは自分のブラウザー内の練習画面です。コードの例には架空の用事や短い見本文を使いましょう。"
+              "content": "「あとで見直すこと」という題名と、「思いついたことを1件ずつ書く」という説明を置くなら、どちらを h1 で囲むでしょうか。また、「追加」を操作したときに1件増やす処理はどの言語で書くでしょうか。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "題名を h1、説明を p で囲みます。操作に応じて一覧を更新するのはJavaScriptです。文字色を指定するのはCSSです。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "次の実践では、ひな形の h1 に好きな題名を入れ、プレビューで題名と説明を見分けます。"
             }
           ]
         }
       ],
       "references": [
         {
-          "label": "MDN — Basic HTML syntax",
+          "label": "MDN — HTMLの基本構文",
           "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Basic_HTML_syntax"
+        },
+        {
+          "label": "MDN — 最初のWebサイト",
+          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Your_first_website"
         }
       ]
     },
@@ -65,68 +114,109 @@
       "nodeId": "html-810",
       "title": "HTML文書の基本骨格",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "従来の骨格教材に、文字コード、表示領域、次の実践で使う要素の閉じ方を追加しました。",
+      "statusNote": "文書情報と本文を分け、入れ子を親子関係として読みます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "html-810",
       "sections": [
         {
-          "sectionId": "html-810-document",
-          "title": "ブラウザーに日本語のHTML文書を渡す",
+          "sectionId": "html-810-purpose",
+          "title": "文書情報と画面の本文を分ける",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"utf-8\">\n    <title>やることメモ</title>\n  </head>\n  <body>\n    <h1>今日のやること</h1>\n    <p>練習用のページです。</p>\n  </body>\n</html>"
+              "kind": "paragraph",
+              "content": "文書の中で、ブラウザーに伝える情報と、読み手に見せる内容をどこに置くかが分かるようになります。ページが増えても、題名や本文を置く場所を決められます。"
+            },
+            {
+              "kind": "table",
+              "headers": [
+                "場所",
+                "置く内容"
+              ],
+              "rows": [
+                [
+                  "head",
+                  "文字コードと、タブなどに使われる文書のタイトル"
+                ],
+                [
+                  "body",
+                  "画面に表示する見出し・段落・一覧・フォーム"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "sectionId": "html-810-document",
+          "title": "文書の全体を上から読む",
+          "blocks": [
+            {
+              "kind": "example",
+              "title": "文書のタイトルと本文の見出し",
+              "html": "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"utf-8\">\n    <title>用事メモ｜練習</title>\n  </head>\n  <body>\n    <h1>今日のやること</h1>\n    <p>予定を一つずつ確かめます。</p>\n  </body>\n</html>",
+              "observe": "プレビューに出るのは body の「今日のやること」と説明文です。「用事メモ｜練習」は文書のタイトルで、単独のページとして開くとブラウザーのタブなどに表示されます。"
             },
             {
               "kind": "list",
               "ordered": false,
               "items": [
-                "doctype は文書の先頭に置きます。html が文書全体を包み、lang=\"ja\" が主な言語を伝えます。",
-                "head には文字コードやタブのタイトルなどの文書情報を置きます。",
-                "body に見出し、段落、一覧、フォームなど、本文として表示する内容を置きます。"
+                "先頭の <!doctype html> は、標準の方法で表示するための宣言です。html が文書全体を包み、lang=\"ja\" で主な言語を示します。",
+                "head の meta charset で文字コードを指定します。UTF-8 を指定すると日本語を含む文書を同じ文字コードで扱えます。",
+                "head の title が文書のタイトルを決めます。画面内で読み手に話題を示す見出しには、body 内の h1 を使います。"
               ]
             }
           ]
         },
         {
           "sectionId": "html-810-close",
-          "title": "内側の要素から閉じる",
+          "title": "入れ子は内側から閉じる",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "この教材では、親子関係を追いやすくするために終了タグを書きます。たとえば body の中の p を閉じてから body を閉じます。改行と字下げも目印になります。"
+              "content": "ある要素が別の要素を包む構造を入れ子と呼びます。開始タグが外側から並ぶとき、終了タグは内側から逆の順に置きます。字下げを手がかりに、どこまでが一つの要素かを追えます。"
             },
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<body>\n  <p>はじめに<strong>見本</strong>を読みます。</p>\n</body>"
+              "kind": "example",
+              "title": "段落の一部を強調する",
+              "html": "<p>まず<strong>見本</strong>を読みます。</p>",
+              "observe": "「見本」だけが強調されます。strong を閉じてから残りの文を書き、最後に p を閉じると、この範囲になります。"
             },
             {
               "kind": "paragraph",
-              "content": "meta や input のように終了タグを持たない要素もあります。次のリストとフォームでも、親要素と中に入る要素の関係を読み取ります。"
+              "content": "この教材では親子関係を追いやすくするため、終了タグを書いて示します。meta や input のように終了タグを持たない種類もあります。"
             }
           ]
         },
         {
           "sectionId": "html-810-apply",
-          "title": "文書のタイトルと本文を区別する",
+          "title": "自分で確かめて実践へ",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "単独のページとして開くと title はブラウザーのタブなどに現れます。h1 は本文の主見出しです。アプリ内のプレビューで見えるのは本文なので、課題では head の title をコードで確かめ、body に書いた p をプレビューで確かめます。"
+              "content": "タブの「用事メモ｜練習」をそのままに、画面の「今日のやること」だけを「明日の準備」に変えるには、どこを編集しますか。段落の中で一部を強調する場合、strong と p はどちらから閉じますか。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "画面の見出しは body の h1 で変えます。段落の内側の strong を先に閉じ、そのあと p を閉じます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "次の実践では、空いている head に title を、body に p を書きます。title はコードで、p はプレビューで確かめます。"
             }
           ]
         }
       ],
       "references": [
         {
-          "label": "MDN — Basic HTML syntax",
+          "label": "MDN — HTMLの基本構文",
           "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Basic_HTML_syntax"
         },
         {
-          "label": "MDN — What’s in the head? Metadata in HTML",
+          "label": "MDN — headとページの文書情報",
           "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Webpage_metadata"
+        },
+        {
+          "label": "WHATWG — title要素",
+          "url": "https://html.spec.whatwg.org/multipage/semantics.html#the-title-element"
         }
       ]
     },
@@ -134,67 +224,92 @@
       "nodeId": "html-840",
       "title": "一覧をリストで表す",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "従来のリスト教材を、繰り返す項目と順番の選び方に絞りました。",
+      "statusNote": "項目ごとのHTML構造を読み、順番の意味でulとolを選びます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "html-840",
       "sections": [
         {
           "sectionId": "html-840-items",
-          "title": "ひとまとまりの項目を li に置く",
+          "title": "項目をひとまとまりにする",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<h2>今日の用事</h2>\n<ul id=\"task-list\">\n  <li>植物に水をやる</li>\n  <li>図書館で本を返す</li>\n</ul>"
+              "kind": "paragraph",
+              "content": "用事や手順をリストとして表し、項目を1件ずつ増やせるようになります。外側の要素が一覧をまとめ、内側の li が個別の項目の範囲を伝えます。"
+            },
+            {
+              "kind": "example",
+              "title": "箇条書きの用事一覧",
+              "html": "<h2>今日の用事</h2>\n<ul id=\"task-list\">\n  <li>水をやる</li>\n  <li>本を返す</li>\n</ul>",
+              "observe": "「水をやる」と「本を返す」が2件の箇条書きになります。見出しの h2 は一覧の外にあり、用事の件数には含まれません。"
             },
             {
               "kind": "paragraph",
-              "content": "ul は順不同の一覧を表し、li はその中の一項目です。項目を増やすときは一覧の内側に li を一つ足します。担当順や手順のように順番自体に意味があるときは ol を使います。"
+              "content": "一つの li の内側が1件分です。並べて表示したい項目ごとに li を作り、ul の開始タグと終了タグの間に置きます。"
             }
           ]
         },
         {
           "sectionId": "html-840-parent-child",
-          "title": "リストの親子関係を確認する",
+          "title": "順番に意味があるか考える",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<ol>\n  <li>内容を書く</li>\n  <li>表示を確かめる</li>\n</ol>"
+              "kind": "paragraph",
+              "content": "順番を替えても意味が保てる用事一覧には ul、順番を替えると意味が変わる作業手順には ol を使います。どちらも個々の項目には li を使います。"
             },
             {
-              "kind": "paragraph",
-              "content": "この見本ではブラウザーが番号を表示します。文の先頭に「1.」と書く場合とは構造が異なります。実践課題では ul の内側に li を1つ足し、見本と追加した項目が別々の箇条書きになることを確かめます。"
+              "kind": "example",
+              "title": "箇条書きと番号付きリスト",
+              "html": "<h2>用意するもの</h2>\n<ul>\n  <li>ノート</li>\n  <li>鉛筆</li>\n</ul>\n<h2>記録の手順</h2>\n<ol>\n  <li>今日の用事を書く</li>\n  <li>終わった用事を確かめる</li>\n</ol>",
+              "observe": "最初の一覧は箇条書き、二番目は番号付きです。番号はブラウザーが表示し、項目を間に増やしても順番に沿って振り直されます。"
             }
           ]
         },
         {
           "sectionId": "html-840-empty",
-          "title": "あとから項目が増える空の一覧",
+          "title": "追加する位置を読んでおく",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<ul id=\"task-list\"></ul>"
+              "kind": "paragraph",
+              "content": "新しい項目を末尾に足すときは、最後の li のあと、一覧を閉じる </ul> の手前に置きます。ToDoや投稿欄では、項目がないときから一覧を置いておくと、あとで同じ場所に追加できます。"
+            },
+            {
+              "kind": "example",
+              "title": "追加先がある空の一覧",
+              "html": "<h2>これからやること</h2>\n<p>追加した項目はこの下に並びます。</p>\n<ul id=\"task-list\"></ul>",
+              "observe": "今は li が0件なので、見出しと説明だけが見えます。id は、この文書内で追加先の一覧を見つけるための名前です。"
+            }
+          ]
+        },
+        {
+          "sectionId": "html-840-apply",
+          "title": "自分で確かめて実践へ",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "「机を片づける」を今日の用事に足すとき、どのタグで囲み、どこに置きますか。「ログインしてから記録を開く」のように前後関係のある手順には、どちらの一覧が向いていますか。"
             },
             {
               "kind": "paragraph",
-              "content": "Todoやミニ投稿画面では、最初に空の一覧を置き、操作を受けてJavaScriptで li を追加できます。id は文書内で重ならない名前にします。"
+              "content": "新しい用事は li で囲み、同じ ul の中に足します。前後に意味がある手順は ol で包みます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "次の実践では、見本の ul に用事を1件足し、プレビューで別々の項目になることを確認します。"
             }
           ]
         }
       ],
       "references": [
         {
-          "label": "MDN — ul",
+          "label": "MDN — ul要素",
           "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/ul"
         },
         {
-          "label": "MDN — ol",
+          "label": "MDN — ol要素",
           "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/ol"
         },
         {
-          "label": "MDN — li",
+          "label": "MDN — li要素",
           "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/li"
         }
       ]
@@ -203,72 +318,151 @@
       "nodeId": "html-880",
       "title": "入力フォームを作る",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "ラベル、入力名、送信ボタンを後続のJavaScriptで再利用します。",
+      "statusNote": "ラベル・入力欄・ボタンの関係と、id・name・valueの役割を学びます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "html-880",
       "sections": [
         {
-          "sectionId": "html-880-label",
-          "title": "入力欄にラベルと名前を付ける",
+          "sectionId": "html-880-purpose",
+          "title": "入力欄に使い方とデータの名前を付ける",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<form id=\"task-form\">\n  <label for=\"task-text\">やること</label>\n  <input id=\"task-text\" name=\"task\" type=\"text\" required>\n  <button id=\"task-submit\" type=\"submit\">追加</button>\n</form>\n<p id=\"task-message\" role=\"status\"></p>\n<ul id=\"task-list\"></ul>"
+              "kind": "paragraph",
+              "content": "用事を受け取るフォームを読めるようになります。フォームには「何を入力するか」の説明、文字を受け取る欄、入力を確定する操作をまとめます。"
             },
             {
-              "kind": "list",
-              "ordered": false,
-              "items": [
-                "form は入力欄と送信操作をまとめます。label の for と input の id をそろえると、ラベルを押して入力欄に移れます。",
-                "id は画面内の要素を区別する名前です。name は入力データを取り出す際のキーです。後で FormData.get(\"task\") が name を使います。",
-                "role=\"status\" の段落は、追加結果などの短いメッセージを読み上げでも伝えるために使用します。"
+              "kind": "table",
+              "headers": [
+                "要素",
+                "役割"
+              ],
+              "rows": [
+                [
+                  "form",
+                  "入力と送信の操作をまとめる"
+                ],
+                [
+                  "label",
+                  "入力欄の目的を伝える"
+                ],
+                [
+                  "input",
+                  "文字などの値を受け取る"
+                ],
+                [
+                  "button",
+                  "押して行う操作を用意する"
+                ]
               ]
             }
           ]
         },
         {
-          "sectionId": "html-880-submit",
-          "title": "送信ボタンと普通のボタンを区別する",
+          "sectionId": "html-880-label",
+          "title": "ラベルを入力欄と結び付ける",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<button id=\"task-submit\" type=\"submit\">追加</button>\n<button type=\"button\">見本を表示</button>"
+              "kind": "paragraph",
+              "content": "for や id のように開始タグの中に書く設定を属性と呼びます。label の for と input の id をそろえると、ラベルが指す欄をブラウザーが特定できます。同じ文書の各 id は区別できるように付けます。"
             },
             {
-              "kind": "paragraph",
-              "content": "追加は送信を開始します。入力欄から Enter でもフォームを送信できる場合があります。見本表示のようにフォーム送信と関係のないボタンは type=\"button\" にします。"
+              "kind": "example",
+              "title": "ラベルと入力欄",
+              "html": "<label for=\"task-text\">やること</label>\n<input type=\"text\" id=\"task-text\" name=\"task\">",
+              "observe": "「やること」を押して入力欄に移り、文字を入力できます。ラベルと欄の結び付きは、読み上げで欄の目的を把握するときにも役立ちます。"
             }
           ]
         },
         {
-          "sectionId": "html-880-validate",
-          "title": "入力欄を空にした場合を確認する",
+          "sectionId": "html-880-name",
+          "title": "要素の名前と入力データの名前を分ける",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "required の入力欄が空なら、ブラウザーは通常の送信を止めて入力を促します。空白だけの入力を除外する方法はJavaScriptの教材で学びます。"
+              "content": "id の task-text は文書の中で入力欄を見つけるための名前です。name の task は、フォームから値を取り出すときのキーです。入力した文そのものが値です。"
+            },
+            {
+              "kind": "table",
+              "headers": [
+                "例",
+                "意味"
+              ],
+              "rows": [
+                [
+                  "id=\"task-text\"",
+                  "ラベルやJavaScriptから要素を特定する"
+                ],
+                [
+                  "name=\"task\"",
+                  "フォームの中で入力データを見分ける"
+                ],
+                [
+                  "「本を返す」と入力",
+                  "その時点で欄に入っている値"
+                ]
+              ]
             },
             {
               "kind": "paragraph",
-              "content": "ラベルをクリックしたときに入力欄へフォーカスが移ることを確かめます。この時点では送信データを受け取る処理がまだありません。入力を一覧に追加する処理はイベントとフォーム取得の単元で作ります。"
+              "content": "この欄に「本を返す」と入力したあと、後続のJavaScriptで値を読むと、task というキーに対応する文字列として扱えます。"
+            }
+          ]
+        },
+        {
+          "sectionId": "html-880-submit",
+          "title": "送信と入力の確認を体験する",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "type=\"submit\" のボタンはフォームの送信を始めます。type=\"button\" は見本表示など、フォームの送信から独立した操作に使います。入力欄に required を付けると、ブラウザーが空欄の送信前に入力を促します。"
+            },
+            {
+              "kind": "example",
+              "title": "必須の入力欄と送信ボタン",
+              "html": "<form id=\"task-form\">\n  <label for=\"task-text\">やること</label>\n  <input type=\"text\" id=\"task-text\" name=\"task\" required>\n  <button type=\"submit\">追加</button>\n</form>",
+              "observe": "空欄のまま「追加」を押すと、ブラウザーが入力を促します。入力を一覧に加える動作は、後続単元でJavaScriptから作ります。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "この例のテキスト欄では、空白だけでも入力済みとして扱われます。空白だけを除く仕組みは、入力を扱う後続単元で学びます。"
+            }
+          ]
+        },
+        {
+          "sectionId": "html-880-apply",
+          "title": "自分で確かめて実践へ",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "入力欄の id を todo-text に変える場合、ラベル側のどの値を合わせますか。後続のJavaScriptで task というキーを使い続けるとき、入力欄のどの設定を保ちますか。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "ラベルの for も todo-text にします。入力データのキーは name で指定するため、name=\"task\" を保ちます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "次の実践では、入力データに名前を付け、ラベルと入力欄が結び付いていること、空欄で入力を促されることを確かめます。"
             }
           ]
         }
       ],
       "references": [
         {
-          "label": "MDN — Forms and buttons in HTML",
+          "label": "MDN — HTMLのフォームとボタン",
           "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/HTML_forms"
         },
         {
-          "label": "MDN — label",
+          "label": "MDN — label要素",
           "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/label"
         },
         {
-          "label": "MDN — required",
+          "label": "MDN — required属性",
           "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/required"
+        },
+        {
+          "label": "WHATWG — フォームの送信と入力データ",
+          "url": "https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-2"
         }
       ]
     },
@@ -276,79 +470,130 @@
       "nodeId": "css-811",
       "title": "CSSで一覧を読みやすくする",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "従来のセレクタ・宣言の内容に、クラスとキーボードフォーカスを追加しました。",
+      "statusNote": "同じHTMLでCSSの適用範囲と色・余白の違いを比較し、キーボードのフォーカス表示を確かめます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "css-811",
       "sections": [
         {
-          "sectionId": "css-811-rule",
-          "title": "セレクタと宣言を読む",
+          "sectionId": "css-811-purpose",
+          "title": "一覧の構造を使って見た目を整える",
           "blocks": [
             {
-              "kind": "code",
-              "language": "css",
-              "content": ".task {\n  color: navy;\n  padding: 0.5rem;\n}"
+              "kind": "paragraph",
+              "content": "CSSのルールを読み、HTMLのどの要素にどの指定が効くかを予想できるようになります。一覧の中で特定の項目を読み取りやすくし、キーボードで操作する場所も見分けられるようにします。"
             },
             {
-              "kind": "list",
-              "ordered": false,
-              "items": [
-                ".task はクラス名が task の要素を選びます。波括弧の中に複数の宣言を書けます。",
-                "color はプロパティ、navy は値です。コロンで両者を分け、セミコロンで色と余白の宣言を区切ります。",
-                "HTMLの head 内の style にCSSを書けば、短い練習ページの中で適用できます。"
-              ]
+              "kind": "example",
+              "title": "HTMLで表した一覧",
+              "html": "<ul>\n  <li class=\"task\">見本を読む</li>\n  <li>練習を始める</li>\n</ul>",
+              "observe": "どちらも同じ一覧の項目として表示されます。最初の li に付いた class=\"task\" を、次のルールで対象を選ぶ目印に使います。"
             }
           ]
         },
         {
           "sectionId": "css-811-class",
-          "title": "クラスで必要な範囲だけ整える",
+          "title": "クラスで対象を絞る",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<ul class=\"task-list\">\n  <li>作業を確認する</li>\n</ul>"
+              "kind": "paragraph",
+              "content": "CSSの「どの要素に効かせるか」を指定する部分をセレクターと呼びます。li は種類が li の要素を選び、.task は class に task を含む要素を選びます。クラス名を選ぶとき、CSS側で名前の前にドットを付けます。"
             },
             {
-              "kind": "code",
-              "language": "css",
-              "content": ".task-list {\n  padding: 0.75rem 1.75rem;\n  background-color: #eef4fb;\n}"
+              "kind": "example",
+              "title": "二つの項目のうち一つに指定する",
+              "html": "<ul>\n  <li class=\"task\">見本を読む</li>\n  <li>練習を始める</li>\n</ul>",
+              "css": ".task {\n  color: navy;\n  padding: 0.5rem;\n  background-color: #eef4fb;\n}",
+              "observe": "最初の項目に濃い青の文字色と内側の余白が付きます。淡い背景の端と文字の間を見ると、余白の広がりを確かめられます。"
             },
             {
               "kind": "paragraph",
-              "content": "HTMLの class=\"task-list\" に対して、CSSでは .task-list と書きます。背景と余白を使って一覧の範囲を見分けやすくします。"
+              "content": "padding は要素の内側、文字などの内容と端の間を空ける指定です。この例では背景を付けて、内側の範囲を見えるようにしています。"
+            }
+          ]
+        },
+        {
+          "sectionId": "css-811-rule",
+          "title": "宣言の組み立てを読む",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": ".task のあとに波括弧を置き、その中に指定を書きます。color のように変える項目をプロパティ、navy のような設定を値と呼びます。プロパティと値をコロンで結んだ一組が宣言です。"
+            },
+            {
+              "kind": "table",
+              "headers": [
+                "記号",
+                "役割"
+              ],
+              "rows": [
+                [
+                  "{ }",
+                  "同じ対象への宣言をまとめる"
+                ],
+                [
+                  ":",
+                  "一つのプロパティと値を結ぶ"
+                ],
+                [
+                  ";",
+                  "宣言と宣言を分ける"
+                ]
+              ]
+            },
+            {
+              "kind": "paragraph",
+              "content": "color と padding のような複数の宣言は、改行に加えてセミコロンで区切ります。あとから指定を追加しやすいよう、この教材では最後の宣言にもセミコロンを書きます。"
             }
           ]
         },
         {
           "sectionId": "css-811-focus",
-          "title": "キーボードでも入力位置を確認する",
+          "title": "キーボードで選んだ場所を見えるようにする",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" type=\"text\">\n<button type=\"button\">追加</button>"
+              "kind": "paragraph",
+              "content": "フォーカスとは、今キーボードで操作する対象です。入力欄やボタンをTabでたどるとき、枠があると現在地が分かります。:focus-visible はブラウザーが焦点を見せる必要があると判断したときに使える指定です。"
             },
             {
-              "kind": "code",
-              "language": "css",
-              "content": "input:focus-visible, button:focus-visible {\n  outline: 2px solid #1456a0;\n  outline-offset: 2px;\n}"
+              "kind": "example",
+              "title": "Tabで入力欄とボタンをたどる",
+              "html": "<label for=\"task-text\">やること</label>\n<input type=\"text\" id=\"task-text\">\n<button type=\"button\">追加</button>",
+              "css": "input:focus-visible,\nbutton:focus-visible {\n  outline: 2px solid #1456a0;\n  outline-offset: 2px;\n}",
+              "observe": "プレビュー側へ移り、Tabで入力欄とボタンを順に選びます。どの要素を操作できるか、青い枠で確かめられます。"
+            }
+          ]
+        },
+        {
+          "sectionId": "css-811-apply",
+          "title": "自分で確かめて実践へ",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "二つ目の li にも class=\"task\" を付けると、見た目はどこまで変わりますか。color と padding の宣言を続けるとき、何で区切りますか。"
             },
             {
               "kind": "paragraph",
-              "content": "フォーカスとは、今キーボードで操作できる場所のことです。この見本を試すときは、HTMLを body に、CSSを head の style に入れ、Tab で入力欄とボタンを順に選びます。枠で操作する場所を見分けられます。実践課題では、リストに文字色と余白を付けます。"
+              "content": "どちらの li も .task の対象になり、両方に見た目が適用されます。color と padding の間にはセミコロンを書きます。キーボード操作では、選んだ場所が見えるフォーカス表示を使います。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "次の実践では、ひな形の二つの宣言を区切り、クラスのある項目に色と余白が付くことをプレビューで確かめます。"
             }
           ]
         }
       ],
       "references": [
         {
-          "label": "MDN — What is CSS?",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics/What_is_CSS"
+          "label": "MDN — CSSの宣言とルール",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Syntax/Introduction"
         },
         {
-          "label": "MDN — Class selectors",
+          "label": "MDN — クラスセレクター",
           "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/Class_selectors"
+        },
+        {
+          "label": "MDN — padding",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/padding"
         },
         {
           "label": "MDN — :focus-visible",
@@ -360,60 +605,93 @@
       "nodeId": "js-810",
       "title": "JavaScriptで入力欄を参照する",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "要素と入力文字列を区別し、短いコードで参照を確かめます。",
+      "statusNote": "入力欄という要素と、そこに入っている文字列を区別します。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "js-810",
       "sections": [
         {
           "sectionId": "js-810-dom",
-          "title": "HTMLの要素をJavaScriptから選ぶ",
+          "title": "ページの中から要素を見つける",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" name=\"task\" type=\"text\" value=\"図書館へ行く\">\n<p id=\"task-preview\"></p>"
+              "kind": "paragraph",
+              "content": "ブラウザーはHTMLの見出し、段落、入力欄などを要素として扱います。ページの要素をJavaScriptから扱える形にしたものがDOMです。"
             },
             {
               "kind": "code",
               "language": "javascript",
-              "content": "const input = document.querySelector('#task-text');\nconst preview = document.querySelector('#task-preview');"
+              "content": "const nickname = document.querySelector('#nickname');"
             },
             {
               "kind": "paragraph",
-              "content": "DOMは、ページの要素をJavaScriptから参照できる形にしたものです。querySelector に # 付きの id を渡し、見つけた要素を名前付きの const に入れます。const で決めた名前に、あとから別のものを代入し直すことはできません。"
+              "content": "querySelector に渡した #nickname は「id が nickname の要素」を指します。見つかった入力欄を const nickname という名前で参照できます。const はその名前に別のものを代入し直せない宣言です。入力欄の中身は、使う人が引き続き編集できます。"
             }
           ]
         },
         {
           "sectionId": "js-810-value",
-          "title": "要素を選ぶことと、中身を読むこと",
+          "title": "入力欄から現在の文字を読み、段落に表示する",
           "blocks": [
             {
-              "kind": "code",
-              "language": "javascript",
-              "content": "if (input !== null && preview !== null) {\n  preview.textContent = input.value;\n}"
+              "kind": "paragraph",
+              "content": "nickname は入力欄の要素を指し、nickname.value は読み取った時点の入力文字列です。別の段落の textContent に文字列を代入すると、その段落の表示が更新されます。"
             },
             {
-              "kind": "list",
-              "ordered": false,
-              "items": [
-                "input は入力欄の要素です。input.value を読んだ時点の入力が文字列として得られます。HTMLに書いた初期値と、ユーザーが編集した現在値を区別できます。",
-                "preview.textContent に文字列を入れると、文章の表示が変わります。この例はページを開いたときに一度だけ動きます。実践のひな形ではボタンを押すたびに表示する処理が用意されています。セレクターを入力欄の id に合わせ、入力を変えて試します。"
-              ]
+              "kind": "example",
+              "title": "名札の表示を更新する",
+              "html": "<label for=\"nickname\">名札に出す名前</label>\n<input id=\"nickname\" name=\"badge\" value=\"みなと\">\n<button type=\"button\" id=\"show-badge\">表示する</button>\n<p id=\"badge-preview\" role=\"status\">まだ表示していません。</p>",
+              "javascript": "const nickname = document.querySelector('#nickname');\nconst preview = document.querySelector('#badge-preview');\nconst button = document.querySelector('#show-badge');\n\nfunction showNickname() {\n  const currentText = nickname.value;\n  preview.textContent = '表示する文字「' + currentText + '」';\n}\n\nbutton.addEventListener('click', showNickname);",
+              "observe": "「表示する」を押し、入力を「ひかり」に変えてからもう一度押します。入力している間とボタンを押した後で、段落が変わる時点を見比べましょう。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "最後の行は、ボタンを押したときに showNickname を動かす指定です。関数をいつ呼ぶかは次の単元で確認します。"
             }
           ]
         },
         {
           "sectionId": "js-810-null",
-          "title": "見つからないときは名前と実行順を調べる",
+          "title": "空の入力欄と、見つからない要素を区別する",
           "blocks": [
             {
-              "kind": "paragraph",
-              "content": "一致する要素がなければ querySelector は null を返します。# を忘れていないか、HTMLとidが一致しているか、要素を読み込む前にコードを実行していないかを確認します。"
+              "kind": "table",
+              "headers": [
+                "読み取るもの",
+                "結果"
+              ],
+              "rows": [
+                [
+                  "id が nickname の要素を選ぶ",
+                  "入力欄。中身を消しても要素は残ります。"
+                ],
+                [
+                  "中身を消した入力欄の value を読む",
+                  "長さが0の文字列。コードでは \"\" と書きます。"
+                ],
+                [
+                  "存在しない id の要素を選ぶ",
+                  "null。要素を参照できないので、その value は読めません。"
+                ]
+              ]
+            },
+            {
+              "kind": "code",
+              "language": "javascript",
+              "content": "const missing = document.querySelector('#nick-name');\nif (missing === null) {\n  // まずHTMLのidとセレクターを確かめる\n}"
             },
             {
               "kind": "paragraph",
-              "content": "短い例は、対象のHTMLより後ろに script を置くと動作を追いやすくなります。JavaScriptの例を続けて試すときは、同じ名前の const を一つのスクリプト内で重ねて宣言しないようにします。"
+              "content": "id のつづりや大文字・小文字、セレクターの # を確かめます。コードが要素より先に動いても見つからない場合があります。短い例では、対象となるHTMLの後ろに script を置くと実行順を追いやすくなります。"
+            }
+          ]
+        },
+        {
+          "sectionId": "js-810-transfer",
+          "title": "違う画面で読み取る対象を探す",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "検索欄で同じ表示を作るなら、入力欄を示すidと結果を出す段落のidはどれでしょうか。セレクター、入力の value、表示先の textContent を順に指さして説明してみましょう。"
             }
           ]
         }
@@ -421,15 +699,19 @@
       "references": [
         {
           "label": "MDN — Document.querySelector()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Document/querySelector"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/Document/querySelector"
         },
         {
           "label": "MDN — HTMLInputElement.value",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/value"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/HTMLInputElement/value"
+        },
+        {
+          "label": "MDN — Node.textContent",
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/Node/textContent"
         },
         {
           "label": "MDN — const",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/const"
+          "url": "https://developer.mozilla.org/ja/docs/Web/JavaScript/Reference/Statements/const"
         }
       ]
     },
@@ -437,162 +719,219 @@
       "nodeId": "js-820",
       "title": "イベントとイベントリスナー",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "クリック、入力、送信の違いとリスナーの登録を扱います。",
+      "statusNote": "操作が起きる場所を見分け、操作に応じて関数を動かします。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "js-820",
       "sections": [
         {
           "sectionId": "js-820-types",
-          "title": "いつ・どの要素でイベントが発生するか",
+          "title": "どこで、何が起きたかを見分ける",
           "blocks": [
             {
-              "kind": "list",
-              "ordered": false,
-              "items": [
-                "click はボタンを押したときなどに発生します。見本を表示するボタンのような単独操作に使えます。",
-                "input はユーザーが入力欄を書き換えるたびに発生します。入力中のプレビューに使えます。",
-                "submit は入力検証を通過してフォームの送信が始まるときに form で発生します。追加ボタンと Enter の送信を一つの処理で扱えます。"
+              "kind": "paragraph",
+              "content": "イベントは、入力内容が変わった、ボタンを押した、フォームが送信されるといった出来事です。JavaScriptでその出来事を受け取り、表示などを更新できます。"
+            },
+            {
+              "kind": "table",
+              "headers": [
+                "イベント",
+                "聞く相手",
+                "使う場面"
+              ],
+              "rows": [
+                [
+                  "input",
+                  "入力欄",
+                  "入力が変わるたびに表示を更新する。"
+                ],
+                [
+                  "click",
+                  "ボタンなど",
+                  "見本を示すなど、送信とは別の操作を受ける。"
+                ],
+                [
+                  "submit",
+                  "form",
+                  "送信ボタンと、入力欄でのEnterによる送信をまとめて扱う。"
+                ]
               ]
+            },
+            {
+              "kind": "paragraph",
+              "content": "送信ボタンは送信のきっかけを作り、submit はフォーム本体で発生します。フォームが入力の検証を通過できない場合は、submit が発生しません。"
             }
           ]
         },
         {
           "sectionId": "js-820-listener",
-          "title": "関数をリスナーとして登録する",
+          "title": "関数を登録し、イベントが起きたときに実行する",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" type=\"text\">\n<button id=\"show-example\" type=\"button\">見本を表示</button>\n<p id=\"task-message\" role=\"status\"></p>"
+              "kind": "paragraph",
+              "content": "addEventListener の最初の引数にはイベント名、次に実行を任せる関数を渡します。ブラウザーが適切な時点でその関数を呼びます。"
             },
             {
-              "kind": "code",
-              "language": "javascript",
-              "content": "const input = document.querySelector('#task-text');\nconst message = document.querySelector('#task-message');\nconst example = document.querySelector('#show-example');\n\nfunction showInput() {\n  message.textContent = input.value;\n}\n\ninput.addEventListener('input', showInput);\nexample.addEventListener('click', () => {\n  message.textContent = '見本：図書館で本を返す';\n});"
+              "kind": "table",
+              "headers": [
+                "書き方",
+                "実行される時点"
+              ],
+              "rows": [
+                [
+                  "button.addEventListener(\"click\", showGuide)",
+                  "登録した後、ボタンがクリックされたときに showGuide を実行する。"
+                ],
+                [
+                  "showGuide()",
+                  "この行を読み進めたその場で実行する。"
+                ]
+              ]
             },
             {
               "kind": "paragraph",
-              "content": "JavaScript は上のHTMLの後ろに script で置きます。文字を入力すると input のリスナーが現在の入力を表示し、見本ボタンを押すと click のリスナーが見本を表示します。showInput を渡すとイベントが起きたときに呼ばれます。showInput() と書くと、登録前にその場で呼び出してしまいます。"
+              "content": "登録の引数に showGuide() と書くと、その場で関数が呼ばれ、関数の戻り値が引数になります。イベント時に呼んでほしい関数は、かっこを付けずに渡します。"
             }
           ]
         },
         {
           "sectionId": "js-820-default",
-          "title": "標準のフォーム送信を止める",
+          "title": "送信が発生しても、表示中のページにとどまる",
           "blocks": [
             {
-              "kind": "code",
-              "language": "javascript",
-              "content": "const taskForm = document.querySelector('#task-form');\nconst submitButton = document.querySelector('#task-submit');\nconst taskMessage = document.querySelector('#task-message');\n\ntaskForm.addEventListener('submit', (event) => {\n  event.preventDefault();\n  taskMessage.textContent = '送信操作を受け取りました。';\n});"
+              "kind": "paragraph",
+              "content": "送信が始まると、ふつうはブラウザーがフォームの送信先を開きます。submit のハンドラーに渡された event に対して preventDefault() を呼ぶと、その既定動作を取り消せます。ハンドラーの続きは動くので、その場で結果を見せられます。"
+            },
+            {
+              "kind": "example",
+              "title": "来館時刻の確認でイベントを見分ける",
+              "html": "<form id=\"arrival-form\">\n  <label for=\"arrival-time\">来館時刻</label>\n  <input id=\"arrival-time\" required>\n  <button type=\"button\" id=\"show-guide\">試せる時刻</button>\n  <button type=\"submit\">確認する</button>\n</form>\n<p id=\"input-result\">入力イベントを待っています。</p>\n<p id=\"guide-result\">案内ボタンを待っています。</p>\n<p id=\"submit-result\" role=\"status\">送信イベントはまだ0回です。</p>",
+              "javascript": "const form = document.querySelector('#arrival-form');\nconst time = document.querySelector('#arrival-time');\nconst guide = document.querySelector('#show-guide');\nconst inputResult = document.querySelector('#input-result');\nconst guideResult = document.querySelector('#guide-result');\nconst submitResult = document.querySelector('#submit-result');\nlet submissions = 0;\n\nfunction showGuide() {\n  guideResult.textContent = 'click で案内を表示。見本は午後2時です。';\n}\n\nfunction confirmArrival(event) {\n  event.preventDefault();\n  submissions += 1;\n  submitResult.textContent = 'submit を受けた回数 ' + submissions + '回';\n}\n\ntime.addEventListener('input', () => {\n  inputResult.textContent = 'input を受けたときの文字「' + time.value + '」';\n});\nguide.addEventListener('click', showGuide);\nform.addEventListener('submit', confirmArrival);",
+              "observe": "文字を入力し、「試せる時刻」を押した後、「確認する」とEnterで送信を1回ずつ試します。送信の回数は1回ずつ増えます。入力欄を空にして送信すると、必須欄の検証で回数が増えません。"
             },
             {
               "kind": "paragraph",
-              "content": "ブラウザーはイベントの情報を引数 event として渡します。preventDefault() はこのイベントの標準動作を止めます。処理はその後も続くので、ページを移動せず表示を更新できます。送信ボタンはフォームを送信しますが、上のコードでリスナーを付ける相手は taskForm です。フォームの標準検証で空欄が止められた場合には、submit リスナーも呼ばれません。"
-            },
+              "content": "submissions は送信が発生した回数です。回数は変わるので let で宣言します。例は時刻を送信先に送らず、このプレビュー内だけで表示を更新します。"
+            }
+          ]
+        },
+        {
+          "sectionId": "js-820-transfer",
+          "title": "次の画面で、どの操作を受けるか決める",
+          "blocks": [
             {
               "kind": "paragraph",
-              "content": "文字を入力して追加ボタンを押すとメッセージが出ます。プレビューを実行し直してメッセージを消し、もう一度文字を入力して Enter を押します。同じメッセージが出ることを確かめます。どちらでもページは移動しません。click と submit の両方で同じ追加処理を登録すると、二重追加の原因になります。"
+              "content": "アンケートの「記入例を見る」と「回答を確認する」では、どちらが独立したボタンの操作で、どちらがフォーム全体の操作でしょうか。フォームの送信処理を1か所で受けると、送信のたびに同じ処理が1回ずつ動くことを確かめやすくなります。"
             }
           ]
         }
       ],
       "references": [
         {
-          "label": "MDN — Introduction to events",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Events"
-        },
-        {
           "label": "MDN — EventTarget.addEventListener()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/EventTarget/addEventListener"
         },
         {
-          "label": "MDN — input event",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Element/input_event"
+          "label": "MDN — input イベント",
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/Element/input_event"
         },
         {
-          "label": "MDN — submit event",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLFormElement/submit_event"
+          "label": "MDN — submit イベント",
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/HTMLFormElement/submit_event"
         },
         {
           "label": "MDN — Event.preventDefault()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Event/preventDefault"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/Event/preventDefault"
         }
       ]
     },
     {
       "nodeId": "js-830",
-      "title": "フォームの入力を一覧に追加する",
+      "title": "フォームの入力を取り出して文字として追加する",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "入力、検証、一覧への表示をブラウザー内でつなぎます。",
+      "statusNote": "フォームから名前で読む方法と、文字を新しい要素に表示する方法をつなぎます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "js-830",
       "sections": [
         {
           "sectionId": "js-830-form-data",
-          "title": "フォーム情報を name で取得する",
+          "title": "フォームの入力を name で取り出す",
           "blocks": [
             {
-              "kind": "code",
-              "language": "html",
-              "content": "<form id=\"task-form\">\n  <label for=\"task-text\">やること</label>\n  <input id=\"task-text\" name=\"task\" type=\"text\" required>\n  <button id=\"task-submit\" type=\"submit\">追加</button>\n</form>\n<ul id=\"task-list\"></ul>"
+              "kind": "paragraph",
+              "content": "new FormData(form) は、その時点のフォームの値を名前と組にして集めます。入力欄の name を get に渡すと、対応する値を取得できます。id はページ内で要素を見つけるときに使います。"
             },
             {
-              "kind": "code",
-              "language": "javascript",
-              "content": "const data = new FormData(taskForm);\nconst title = data.get('task');"
+              "kind": "example",
+              "title": "展示ラベルの下書きを調べる",
+              "html": "<form id=\"label-form\">\n  <label for=\"exhibit-label\">展示ラベル</label>\n  <input id=\"exhibit-label\" name=\"label\">\n  <button type=\"submit\">内容を調べる</button>\n</form>\n<div role=\"status\">\n  <p id=\"label-by-name\"></p>\n  <p id=\"label-by-id\"></p>\n  <p id=\"label-verdict\"></p>\n</div>",
+              "javascript": "const form = document.querySelector('#label-form');\nconst byName = document.querySelector('#label-by-name');\nconst byId = document.querySelector('#label-by-id');\nconst verdict = document.querySelector('#label-verdict');\n\nfunction inspectLabel(event) {\n  event.preventDefault();\n  const data = new FormData(form);\n  const value = data.get('label');\n  const missing = data.get('exhibit-label');\n\n  byName.textContent = 'name で取得した内容「' + value + '」';\n  byId.textContent = 'id をキーにした結果 ' + missing;\n\n  if (typeof value !== 'string') return;\n  const label = value.trim();\n  verdict.textContent = label === ''\n    ? 'ラベルに使える文字がありません。'\n    : '前後の空白を除いた結果「' + label + '」';\n}\n\nform.addEventListener('submit', inspectLabel);",
+              "observe": "「月 の 石」の前後に空白を入れ、「内容を調べる」を押します。name と id で取得した値を見比べます。次に入力を全部消すか、空白だけにして同じボタンを押します。"
             },
             {
               "kind": "paragraph",
-              "content": "上の2行は、taskForm にフォームの要素を代入したあとで使います。new FormData(taskForm) はフォームから現在値を集めます。get(\"task\") のキーは id ではなく name です。対応するキーがなければ null になります。単独の入力欄は .value、複数の欄を名前ごとに扱うときはFormDataが便利です。"
+              "content": "このフォームでは label が登録されている名前です。存在しないキーの結果は null です。名前がある入力欄を空にした場合は、存在するキーから空文字が返ります。"
+            }
+          ]
+        },
+        {
+          "sectionId": "js-830-trim",
+          "title": "空白だけの入力を見分ける",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "trim() は文字列の前後の空白を取り除きます。前後を取り除いても文章の途中の空白は残ります。空欄と空白だけの入力は、どちらも trim() の後で空文字になります。"
+            },
+            {
+              "kind": "table",
+              "headers": [
+                "入力した内容",
+                "trim() 後"
+              ],
+              "rows": [
+                [
+                  "「 月 の 石 」",
+                  "「月 の 石」。途中の空白が残ります。"
+                ],
+                [
+                  "「   」",
+                  "「」。表示する文字がありません。"
+                ]
+              ]
+            },
+            {
+              "kind": "paragraph",
+              "content": "null には trim() がありません。フォームに対応する名前があるか、取得した値が文字列かを確かめてから文字列の操作を行います。"
             }
           ]
         },
         {
           "sectionId": "js-830-add",
-          "title": "文字列を確かめて1件だけ追加する",
+          "title": "新しい要素を作り、文字を入れ、ページに置く",
           "blocks": [
             {
-              "kind": "code",
-              "language": "javascript",
-              "content": "const taskForm = document.querySelector('#task-form');\nconst taskList = document.querySelector('#task-list');\n\ntaskForm.addEventListener('submit', (event) => {\n  event.preventDefault();\n\n  const title = new FormData(taskForm).get('task');\n  if (typeof title !== 'string' || title.trim() === '') return;\n\n  const item = document.createElement('li');\n  item.textContent = title.trim();\n  taskList.append(item);\n  taskForm.reset();\n});"
+              "kind": "paragraph",
+              "content": "createElement は新しい要素を作ります。textContent を使うと、山かっこを含む入力もそのまま文字として入ります。作った要素をページに表示するときは、表示先に append します。"
             },
             {
-              "kind": "list",
-              "ordered": false,
-              "items": [
-                "typeof で文字列か確かめてから trim() を使います。trim() は文字列の前後の空白を除きます。return で、この1回の処理を終えます。",
-                "createElement(\"li\") で作った項目に textContent で文字列を入れ、append() で一覧の末尾に加えます。",
-                "taskForm.reset() はフォームを初期値に戻します。この例では初期値がないので、追加に成功したあとで入力欄が空になります。"
-              ]
+              "kind": "example",
+              "title": "展示エリアに文字ラベルを置く",
+              "html": "<p>HTMLで作った見本 <em>星</em></p>\n<label for=\"card-text\">置く文字</label>\n<input id=\"card-text\" value=\"&lt;em&gt;星&lt;/em&gt;\">\n<button type=\"button\" id=\"place-card\">文字ラベルを置く</button>\n<div id=\"noticeboard\" aria-label=\"文字ラベルの展示場所\" role=\"region\"></div>",
+              "javascript": "const textField = document.querySelector('#card-text');\nconst button = document.querySelector('#place-card');\nconst noticeboard = document.querySelector('#noticeboard');\n\nfunction placeCard() {\n  const card = document.createElement('p');\n  card.textContent = textField.value;\n  noticeboard.append(card);\n}\n\nbutton.addEventListener('click', placeCard);",
+              "observe": "最初の見本を変えずに「文字ラベルを置く」を押します。もとからある斜体の「星」と、入力された山かっこを含む文字列を見比べます。別の言葉を入力して押すと、段落がもう一つ増えます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "innerHTML は文字列をHTMLとして解釈する指定です。利用する人が入力した文章を表示するときは textContent を使います。ページに追加した表示は、このプレビューを開いている間にだけ残ります。"
             }
           ]
         },
         {
-          "sectionId": "js-830-try",
-          "title": "ボタン、Enter、空白を試す",
-          "blocks": [
-            {
-              "kind": "list",
-              "ordered": true,
-              "items": [
-                "「水をやる」と入力してボタンで追加し、次の用事は Enter で追加します。操作1回につき1件ずつ増えることを確かめます。",
-                "空欄と空白だけの入力を試し、どちらも一覧に追加されないことを確かめます。",
-                "「A < B」や「<b>見本</b>」を入力し、記号やタグが文字のまま表示されることを確認します。"
-              ]
-            }
-          ]
-        },
-        {
-          "sectionId": "js-830-post",
-          "title": "ミニ投稿画面への応用",
+          "sectionId": "js-830-transfer",
+          "title": "表示先に合う要素を選ぶ",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "見出しを「今日のひとこと」、ボタンの表示を「投稿」に変えます。入力欄を textarea に変え、name=\"post\" と get(\"post\") をそろえると、文章を同じ仕組みで一覧に出せます。ラベルの for と新しい入力欄の id もそろえます。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "この教材の一覧はブラウザーの表示にだけ追加され、ページを読み直すと消えます。本物のSNSで必要となる送信先、アカウント、他人との共有や保存は別の機能です。"
+              "content": "展示先を箇条書きに変えるなら、1件分の要素は p と li のどちらが適切でしょうか。投稿画面で書いた文章を表示するときも、取り出す名前、空白の扱い、1件分の要素を順に考えられます。"
             }
           ]
         }
@@ -600,27 +939,27 @@
       "references": [
         {
           "label": "MDN — FormData()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/FormData/FormData"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/FormData/FormData"
         },
         {
           "label": "MDN — FormData.get()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/FormData/get"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/FormData/get"
+        },
+        {
+          "label": "MDN — String.prototype.trim()",
+          "url": "https://developer.mozilla.org/ja/docs/Web/JavaScript/Reference/Global_Objects/String/trim"
         },
         {
           "label": "MDN — Document.createElement()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Document/createElement"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/Document/createElement"
         },
         {
           "label": "MDN — Node.textContent",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/Node/textContent"
         },
         {
           "label": "MDN — Element.append()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Element/append"
-        },
-        {
-          "label": "MDN — HTMLFormElement.reset()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLFormElement/reset"
+          "url": "https://developer.mozilla.org/ja/docs/Web/API/Element/append"
         }
       ]
     }
