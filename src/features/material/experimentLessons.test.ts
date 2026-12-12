@@ -25,7 +25,7 @@ afterEach(() => document.body.replaceChildren())
 it.each(EXPERIMENT_NODE_IDS)('publishes concept-led material with valid preview examples for %s', nodeId => {
   const material = resolveLearningMaterial(nodeId)!
   const examples = examplesFor(nodeId)
-  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v4')
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v5')
   expect(material.sections.length).toBeGreaterThanOrEqual(4)
   expect(material.sections[0].title).toBe('今回学ぶこと')
   expect(material.sections[0].blocks[0].kind).toBe('paragraph')
