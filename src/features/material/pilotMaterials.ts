@@ -22,6 +22,15 @@ export function resolvePilotLearningMaterial(
 const experimentCatalog = createMaterialCatalog(experimentMaterialData, EXPERIMENT_NODE_IDS)
 export const EXPERIMENT_MATERIAL_VERSION = experimentCatalog.version
 
+export function resolveLearningMaterialWithVersion(nodeId: string): {
+  material: LearningMaterialDefinition
+  version: string
+} | null {
+  const catalog = experimentCatalog.byNodeId.has(nodeId) ? experimentCatalog : activeCatalog
+  const material = catalog.byNodeId.get(nodeId)
+  return material ? { material, version: catalog.version } : null
+}
+
 export function resolveLearningMaterial(nodeId: string): LearningMaterialDefinition | null {
-  return experimentCatalog.byNodeId.get(nodeId) ?? resolvePilotLearningMaterial(nodeId)
+  return resolveLearningMaterialWithVersion(nodeId)?.material ?? null
 }

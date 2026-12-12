@@ -291,7 +291,7 @@ describe('authenticated diagnosis flow', () => {
     await user.click(screen.getByRole('button', { name: '保存を確認せず学習一覧へ戻る' }))
 
     const unit = await screen.findByTestId('learning-node-html-010')
-    await user.click(within(unit).getByRole('button', { name: '続ける' }))
+    await user.click(within(unit).getByRole('button', { name: '教材から開く' }))
     await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
     await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
     await user.click(screen.getByRole('button', { name: '合格済み：実践課題へ進む' }))
@@ -319,7 +319,7 @@ describe('authenticated diagnosis flow', () => {
 
     await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
     const unit = await screen.findByTestId('learning-node-html-010')
-    await user.click(within(unit).getByRole('button', { name: '続ける' }))
+    await user.click(within(unit).getByRole('button', { name: '教材から開く' }))
     await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
     await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
     await user.click(screen.getByRole('button', { name: '合格済み：実践課題へ進む' }))
@@ -485,13 +485,14 @@ describe('authenticated diagnosis flow', () => {
     expect(mockedSignin).not.toHaveBeenCalled()
   })
 
-  it('signs the participant in immediately after a signup without email confirmation', async () => {
+  it.each([true, false])('handles automatic sign-in after signup without email confirmation (success: %s)', async success => {
     const user = userEvent.setup()
     mockedSignup.mockResolvedValue({
       success: true, emailConfirmationRequired: false, userId: 'synthetic-user',
       displayName: '合成参加者', email: 'participant@example.invalid',
     })
-    mockedGetDiagnosis.mockResolvedValueOnce({ status: 'incomplete', reason: 'missing' })
+    const signinResult = deferred<Awaited<ReturnType<typeof signin>>>()
+    mockedSignin.mockReturnValueOnce(signinResult.promise)
     render(<App experimentMode experimentSignupEnabled />)
 
     await user.click(screen.getByRole('button', { name: '新規アカウントを作成する' }))
@@ -500,10 +501,29 @@ describe('authenticated diagnosis flow', () => {
     await user.type(screen.getByLabelText('パスワード'), 'test-password')
     await user.click(screen.getByRole('button', { name: 'アカウントを作成する' }))
 
-    expect(await screen.findByRole('heading', { name: '初回診断（必須）' })).not.toBeNull()
+    expect((await screen.findByRole<HTMLButtonElement>('button', {
+      name: '作成したアカウントでログインしています…',
+    })).disabled).toBe(true)
+    expect(screen.getByRole('heading', { name: 'アカウント作成' })).toBeTruthy()
+    expect(screen.queryByText(/アカウントを作成しました。.*ログインしてください/)).toBeNull()
     expect(mockedSignin).toHaveBeenCalledWith({
       email: 'participant@example.invalid', password: 'test-password',
     })
+
+    if (success) {
+      mockedGetDiagnosis.mockResolvedValueOnce({ status: 'incomplete', reason: 'missing' })
+      await act(async () => signinResult.resolve({
+        success: true, accessToken: 'synthetic-access-token', userId: 'synthetic-user',
+        email: 'participant@example.invalid', displayName: '合成参加者',
+      }))
+      expect(await screen.findByRole('heading', { name: '初回診断（必須）' })).toBeTruthy()
+    } else {
+      await act(async () => signinResult.reject(new Error('ログインを確認できませんでした。')))
+      expect(await screen.findByRole('heading', { name: 'ログイン' })).toBeTruthy()
+      expect(screen.getByText(/アカウントを作成しました。.*ログインしてください/)).toBeTruthy()
+      expect(screen.getByLabelText<HTMLInputElement>('メールアドレス').value).toBe('participant@example.invalid')
+      expect(screen.getByLabelText<HTMLInputElement>('パスワード').value).toBe('')
+    }
   })
 
   it('returns to manual sign-in after email confirmation and clears the token fragment', () => {

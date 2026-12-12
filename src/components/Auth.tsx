@@ -32,7 +32,8 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
   const [notice, setNotice] = useState(signupConfirmed
     ? 'メールアドレスを確認しました。ログインしてください。'
     : '')
-  const [isLoading, setIsLoading] = useState(false)
+  const [submissionStatus, setSubmissionStatus] = useState<'pending' | 'automatic-signin' | null>(null)
+  const isLoading = submissionStatus !== null
   const accountNameLabel = participantSignup ? 'ユーザネーム' : '表示名（ニックネーム可）'
   const signupDescription = participantSignup
     ? '学習用のアカウントを作成してください。'
@@ -50,27 +51,31 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
     e.preventDefault()
     setError('')
     setNotice('')
-    setIsLoading(true)
+    setSubmissionStatus('pending')
     const address = email.trim()
+
+    const returnToLogin = (message: string) => {
+      setIsSignup(false)
+      setEmail(address)
+      setPassword('')
+      setNotice(message)
+    }
 
     try {
       if (isSignup) {
         // バリデーション
         if (!displayName || !address || !password) {
           setError('すべてのフィールドを入力してください')
-          setIsLoading(false)
           return
         }
         if (password.length < 6) {
           setError('パスワードは6文字以上で入力してください')
-          setIsLoading(false)
           return
         }
 
         const displayNameValidation = validateDisplayName(displayName)
         if (!displayNameValidation.success) {
           setError(`${participantSignup ? 'ユーザネーム' : '表示名'}は改行・制御文字を含まない1〜50文字で入力してください`)
-          setIsLoading(false)
           return
         }
 
@@ -80,21 +85,24 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
           password,
           displayName: displayNameValidation.displayName,
         })
-        setIsSignup(false)
-        setEmail(address)
-        setPassword('')
-        setNotice(result.emailConfirmationRequired
+        if (participantSignup && !result.emailConfirmationRequired) {
+          setSubmissionStatus('automatic-signin')
+          try {
+            const session = await signin({ email: address, password })
+            await onSigninSuccess(address, session.displayName, session.accessToken, session.userId)
+          } catch (error) {
+            returnToLogin('アカウントを作成しました。入力したメールアドレスとパスワードでログインしてください。')
+            throw error
+          }
+          return
+        }
+        returnToLogin(result.emailConfirmationRequired
           ? '入力したメールアドレスの受信箱を確認してください。確認メールのリンクを開いたあと、ログインしてください。'
           : 'アカウントを作成しました。ログインしてください。')
-        if (participantSignup && !result.emailConfirmationRequired) {
-          const session = await signin({ email: address, password })
-          await onSigninSuccess(address, session.displayName, session.accessToken, session.userId)
-        }
       } else {
         // サインイン処理
         if (!address || !password) {
           setError('メールアドレスとパスワードを入力してください')
-          setIsLoading(false)
           return
         }
 
@@ -104,7 +112,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'エラーが発生しました。もう一度お試しください。')
     } finally {
-      setIsLoading(false)
+      setSubmissionStatus(null)
     }
   }
 
@@ -205,7 +213,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
                 size="lg"
                 disabled={isLoading}
               >
-                {isLoading
+                {submissionStatus === 'automatic-signin' ? '作成したアカウントでログインしています…' : isLoading
                   ? (isSignup ? 'アカウントを作成しています...' : 'ログインしています...')
                   : (isSignup ? 'アカウントを作成する' : 'ログインする')}
               </Button>

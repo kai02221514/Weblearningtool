@@ -91,9 +91,32 @@ describe('research CSV version compatibility', () => {
     expect(await readFile(join(destination, 'manifest.csv'), 'utf8')).toContain('"analysis/2"')
   })
 
+  it('writes the edition metadata for actual visits and leaves older visits without inferred editions', async () => {
+    const destination = join(directory, 'editions')
+    const bundle = {
+      ...analysis('analysis/3'),
+      visit_stages: [],
+      visits: [{
+        participant_id: 'participant-test', visit_id: 'visit-latest', node_id: 'js-820',
+        entry: 'list', display_id: null, completed: false, visit_sequence: 1,
+        material_version: 'experiment-lessons/v2', question_set_version: 'quiz-js-820/v1.0',
+      }, {
+        participant_id: 'participant-test', visit_id: 'visit-legacy', node_id: 'js-820',
+        entry: 'list', display_id: null, completed: false, visit_sequence: 2,
+        material_version: null, question_set_version: null,
+      }],
+    }
+    await writeExport(destination, bundle, csvExports.export)
+    expect(await readFile(join(destination, 'visits.csv'), 'utf8'))
+      .toBe('participant_id,visit_id,node_id,entry,display_id,completed,visit_sequence,material_version,question_set_version\r\n'
+        + '"participant-test","visit-latest","js-820","list",,"false","1","experiment-lessons/v2","quiz-js-820/v1.0"\r\n'
+        + '"participant-test","visit-legacy","js-820","list",,"false","2",,\r\n')
+    expect(await readFile(join(destination, 'manifest.csv'), 'utf8')).toContain('"analysis/3"')
+  })
+
   it('leaves no partial directory for an unsupported or incomplete bundle', async () => {
     const destination = join(directory, 'invalid')
-    for (const version of ['analysis/2', 'analysis/3', 'reflections/1']) {
+    for (const version of ['analysis/2', 'analysis/3', 'analysis/4', 'reflections/1']) {
       await expect(writeExport(destination, analysis(version), csvExports.export))
         .rejects.toThrow('管理APIの出力形式が対応版と一致しません。')
     }

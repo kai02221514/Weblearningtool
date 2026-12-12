@@ -15,6 +15,8 @@ import { LearningReflections } from './components/LearningReflections'
 import { LearningReflectionForm } from './components/LearningReflectionForm'
 import { getMvpLearningNodes, isLearningNodeId, type LearningNode } from './domain/mvpScope'
 import type { QuizAttemptResult } from './features/quiz/attempts'
+import { resolveQuizByNodeId } from './features/quiz/quizUiModel'
+import { resolveLearningMaterialWithVersion } from './features/material/pilotMaterials'
 import {
   applyDiagnosis,
   completeRouteNode,
@@ -33,7 +35,7 @@ import { getDiagnosis, saveDiagnosis } from './utils/auth'
 import { completeExperimentUnit, ExperimentAccessError, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
 import {
   finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
-  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyLearningStage,
+  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyAnswers, type SurveyLearningStage,
 } from './utils/experimentSurvey'
 import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
 import {
@@ -125,6 +127,7 @@ export default function App({
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
+  const [surveyDraftAnswers, setSurveyDraftAnswers] = useState<SurveyAnswers>({})
   const [surveyError, setSurveyError] = useState('')
   const [surveyOperation, setSurveyOperation] = useState<SurveyOperation | null>(null)
   const [logoutSaveFailed, setLogoutSaveFailed] = useState(false)
@@ -164,6 +167,7 @@ export default function App({
   const clearResearchAccess = useCallback(() => {
     setResearchActive(false)
     setEvaluationSurvey(null)
+    setSurveyDraftAnswers({})
     surveyEvents.current = null
     recommendationDisplayId.current = null
     pendingVisit.current = null
@@ -386,11 +390,14 @@ export default function App({
     const displayId = entry === 'recommendation' ? recommendationDisplayId.current : undefined
     if (displayId === null) return
     void withSurveyEvents({ kind: 'start', nodeId, entry }, async session => {
-      const key = JSON.stringify([nodeId, entry, displayId])
+      const materialVersion = resolveLearningMaterialWithVersion(nodeId)?.version
+      const questionSetVersion = resolveQuizByNodeId(nodeId)?.questionSetVersion
+      const key = JSON.stringify([nodeId, entry, displayId, materialVersion, questionSetVersion])
       const visit = pendingVisit.current?.key === key ? pendingVisit.current : { key, id: crypto.randomUUID() }
       pendingVisit.current = visit
       await logSurveyEvent(session, { kind: 'start', id: visit.id, data: {
         node_id: nodeId, entry, display_id: displayId,
+        material_version: materialVersion, question_set_version: questionSetVersion,
       } })
       if (activeSession.current !== session) return
       pendingVisit.current = null
@@ -792,6 +799,8 @@ export default function App({
         <PostLearningSurvey
           key={evaluationSurvey.id}
           survey={evaluationSurvey}
+          draftAnswers={surveyDraftAnswers}
+          onDraftChange={setSurveyDraftAnswers}
           onLogout={handleReturnToLogin}
           onDashboard={handleDashboard}
           onSubmit={async answers => {
@@ -799,7 +808,10 @@ export default function App({
             if (!token) throw new Error('ログインし直してください。')
             try {
               const saved = await submitExperimentSurvey(token, evaluationSurvey.id, answers)
-              if (activeSession.current === token) setEvaluationSurvey(saved)
+              if (activeSession.current === token) {
+                setEvaluationSurvey(saved)
+                setSurveyDraftAnswers({})
+              }
             } catch (error) {
               if (!isResearchAccessDenied(error)) throw error
               if (activeSession.current === token) {

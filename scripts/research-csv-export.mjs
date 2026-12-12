@@ -22,10 +22,15 @@ const analysisV2Columns = {
   answers: [...analysisV1Columns.answers, 'reference_visit_id'],
 }
 
+const analysisV3Columns = {
+  ...analysisV2Columns,
+  visits: [...analysisV2Columns.visits, 'material_version', 'question_set_version'],
+}
+
 export const csvExports = {
   export: {
     rpc: 'export_experiment_analysis',
-    versions: { 'analysis/1': analysisV1Columns, 'analysis/2': analysisV2Columns },
+    versions: { 'analysis/1': analysisV1Columns, 'analysis/2': analysisV2Columns, 'analysis/3': analysisV3Columns },
   },
   'export-reflections': {
     rpc: 'export_experiment_reflections',

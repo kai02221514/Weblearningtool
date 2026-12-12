@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { EXPERIMENT_CURRICULUM } from './domain/experimentCurriculum'
 import { getDiagnosis } from './utils/auth'
 import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
@@ -62,9 +63,9 @@ function progressResponse(completedNodeIds: string[] = [], surveyStageTracking =
   })
 }
 
-async function signIn() {
+async function signIn(curriculum?: typeof EXPERIMENT_CURRICULUM) {
   const user = userEvent.setup()
-  render(<App experimentMode experimentSurveyEnabled />)
+  render(<App experimentMode experimentSurveyEnabled curriculum={curriculum} />)
   await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
   await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
   await user.click(screen.getByRole('button', { name: 'ログインする' }))
@@ -116,7 +117,7 @@ describe('experiment participant access and logout', () => {
 
     expect(await screen.findByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
     expect((await screen.findByRole('alert')).textContent).toContain('学習は続けられます')
-    expect(screen.queryByRole('button', { name: '学習を終了する' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '学習を終えてアンケートへ' })).toBeNull()
     expect(request.mock.calls.map(([url]) => url)).toEqual([
       'https://supabase.example.invalid/rest/v1/rpc/get_experiment_survey',
       'https://supabase.example.invalid/rest/v1/rpc/get_experiment_progress',
@@ -255,7 +256,10 @@ it('opens the next recommendation after one click while its display is saving an
   await act(async () => { nextDisplay.resolve(saved()) })
   expect(events()[4]).toMatchObject({
     p_kind: 'start',
-    p_data: { node_id: 'html-021', entry: 'recommendation', display_id: events()[3].p_id },
+    p_data: {
+      node_id: 'html-021', entry: 'recommendation', display_id: events()[3].p_id,
+      material_version: 'mvp-lessons/v1', question_set_version: 'quiz-html-021/v0.2',
+    },
   })
   expect(waitingButton.getAttribute('aria-busy')).toBe('true')
   await act(async () => { nextVisit.resolve(saved()) })
@@ -271,9 +275,34 @@ it('opens the next recommendation after one click while its display is saving an
   expect(events()[5].p_id).not.toBe(events()[3].p_id)
   expect(events()[6]).toMatchObject({
     p_kind: 'start',
-    p_data: { node_id: 'html-021', entry: 'recommendation', display_id: events()[5].p_id },
+    p_data: {
+      node_id: 'html-021', entry: 'recommendation', display_id: events()[5].p_id,
+      material_version: 'mvp-lessons/v1', question_set_version: 'quiz-html-021/v0.2',
+    },
   })
   expect(events()[6].p_id).not.toBe(events()[4].p_id)
+})
+
+it('records the experimental material and quiz editions next to the actual visit', async () => {
+  localStorage.clear()
+  const saved = () => new Response(null, { status: 204 })
+  const request = stubExperimentResponses(Response.json(null), progressResponse(), saved(), saved())
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+
+  const card = await screen.findByTestId('route-recommendation-html-800')
+  await user.click(within(card).getByRole('button', { name: 'この単元を始める' }))
+  await screen.findByRole('tab', { name: 'テキスト形式' })
+
+  const events = request.mock.calls.filter(([url]) => String(url).endsWith('/log_experiment_survey_event'))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  expect(events).toHaveLength(2)
+  expect(events[1]).toMatchObject({
+    p_kind: 'start',
+    p_data: {
+      node_id: 'html-800', entry: 'recommendation', display_id: events[0].p_id,
+      material_version: 'experiment-lessons/v1', question_set_version: 'quiz-html-800/v1.0',
+    },
+  })
 })
 
 it('sends only reached stages for the active research visit, deduplicates resumption and flushes before issuing the survey', async () => {
@@ -284,7 +313,11 @@ it('sends only reached stages for the active research visit, deduplicates resump
   const request = stubExperimentResponses(
     Response.json(null), progressResponse(['html-000', 'html-010'], true),
     saved(), saved(), quizResponse.promise, saved(), saved(), reflectionResponse.promise, saved(),
-    Response.json({ id: 'synthetic-issued-survey', version: 'follow-up/2', questions: [], scale: [], answers: null }),
+    Response.json({
+      id: 'synthetic-issued-survey', version: 'follow-up/2',
+      questions: [{ id: 'next_clarity', text: '次の学習内容は明確でしたか？', available: true }],
+      scale: [{ value: 5, label: 'とてもそう思う' }], answers: null,
+    }),
   )
   const events = () => request.mock.calls
     .filter(([url]) => String(url).endsWith('/log_experiment_survey_event'))
@@ -317,7 +350,7 @@ it('sends only reached stages for the active research visit, deduplicates resump
     { p_kind: 'stage', p_id: visitId, p_data: { stage: 'reflection' } },
   ])
   await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
-  await user.click(screen.getByRole('button', { name: '学習を終了する' }))
+  await user.click(screen.getByRole('button', { name: '学習を終えてアンケートへ' }))
   await user.click(screen.getByRole('button', { name: '終了してアンケートへ' }))
   expect(issued()).toBe(false)
   await act(async () => { reflectionResponse.resolve(saved()) })
@@ -325,4 +358,10 @@ it('sends only reached stages for the active research visit, deduplicates resump
   expect(issued()).toBe(true)
   expect(stages()).toHaveLength(3)
   expect(events().some(event => event.p_kind === 'complete')).toBe(false)
+
+  await user.click(screen.getByRole('radio', { name: 'とてもそう思う' }))
+  await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
+  await user.click(screen.getByRole('button', { name: '学習後アンケート' }))
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'とてもそう思う' }).checked).toBe(true)
+  expect(request.mock.calls.some(([url]) => String(url).endsWith('/submit_experiment_survey'))).toBe(false)
 })

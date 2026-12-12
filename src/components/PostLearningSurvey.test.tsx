@@ -2,8 +2,9 @@
 
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ExperimentSurvey } from '../utils/experimentSurvey'
+import type { ExperimentSurvey, SurveyAnswers } from '../utils/experimentSurvey'
 import { PostLearningSurvey } from './PostLearningSurvey'
 
 afterEach(cleanup)
@@ -22,6 +23,20 @@ const legacySurvey: ExperimentSurvey = {
   ],
   answers: null,
   recommendation_node_id: 'html-000',
+}
+
+function SurveyWithDraft({ survey, onSubmit }: {
+  survey: ExperimentSurvey
+  onSubmit: (answers: SurveyAnswers) => Promise<void>
+}) {
+  const [draftAnswers, setDraftAnswers] = useState<SurveyAnswers>({})
+  return <PostLearningSurvey
+    survey={survey}
+    draftAnswers={draftAnswers}
+    onDraftChange={setDraftAnswers}
+    onSubmit={onSubmit}
+    onLogout={() => undefined}
+  />
 }
 
 it('groups available questions in definition order and submits each authored option value', async () => {
@@ -48,7 +63,7 @@ it('groups available questions in definition order and submits each authored opt
   }
   const onSubmit = vi.fn(async () => undefined)
   const user = userEvent.setup()
-  render(<PostLearningSurvey survey={survey} onSubmit={onSubmit} onLogout={() => undefined} />)
+  render(<SurveyWithDraft survey={survey} onSubmit={onSubmit} />)
 
   expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
     .toEqual(['推薦', '教材の難しさ', '利用の継続'])
@@ -57,24 +72,34 @@ it('groups available questions in definition order and submits each authored opt
   expect(difficulty.getByText(/HTML文書の基本骨格/)).toBeTruthy()
   expect(difficulty.queryByRole('radio', { name: 'あてはまる' })).toBeNull()
   await user.click(difficulty.getByRole('radio', { name: 'やややさしかった' }))
-  await user.click(within(screen.getByRole('group', { name: recommendation.text }))
-    .getByRole('radio', { name: '見ていない・体験していない' }))
+  expect(screen.queryByRole('radio', { name: '見ていない・体験していない' })).toBeNull()
+  expect(screen.queryByRole('radio', { name: '回答しない' })).toBeNull()
+  const recommendationQuestion = within(screen.getByRole('group', { name: recommendation.text }))
+  const selection = recommendationQuestion.getByRole<HTMLInputElement>('radio', { name: 'あてはまる' })
+  await user.click(selection)
+  expect(selection.checked).toBe(true)
+  await user.click(recommendationQuestion.getByRole('button', { name: '選択を取り消す' }))
+  expect(selection.checked).toBe(false)
+  expect(document.activeElement).toBe(recommendationQuestion.getByRole('radio', { name: 'あてはまらない' }))
   await user.click(screen.getByRole('button', { name: '回答を保存する' }))
-  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ html_difficulty: 2, next_clarity: 'unseen' })
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ html_difficulty: 2 })
 })
 
 it('restores a saved v1 survey with its original scale and read-only answers', () => {
-  render(<PostLearningSurvey
-    survey={{ ...legacySurvey, answers: { next_clarity: 'unanswered' } }}
+  render(<SurveyWithDraft
+    survey={{
+      ...legacySurvey,
+      questions: [...legacySurvey.questions, { id: 'error_support', text: '支援を理解できましたか？', available: true }],
+      answers: { next_clarity: 'unanswered', error_support: 'unseen' },
+    }}
     onSubmit={async () => undefined}
-    onLogout={() => undefined}
   />)
 
   expect(screen.getByRole('status').textContent).toBe('回答を保存しました。')
   expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
-  expect(screen.getByRole('radio', { name: 'あてはまる' })).toBeTruthy()
-  const answer = screen.getByRole<HTMLInputElement>('radio', { name: '回答しない' })
-  expect(answer.checked).toBe(true)
-  expect(answer.matches(':disabled')).toBe(true)
+  expect(screen.getByText('未回答')).toBeTruthy()
+  expect(screen.getByText('未体験')).toBeTruthy()
+  expect(screen.getAllByRole<HTMLInputElement>('radio').every(answer => !answer.checked && answer.matches(':disabled'))).toBe(true)
+  expect(screen.queryByRole('button', { name: '選択を取り消す' })).toBeNull()
   expect(screen.queryByRole('button', { name: '回答を保存する' })).toBeNull()
 })
