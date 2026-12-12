@@ -1,5 +1,5 @@
 {
-  "version": "experiment-lessons/v1",
+  "version": "experiment-lessons/v2",
   "materials": [
     {
       "nodeId": "html-800",
@@ -95,7 +95,7 @@
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "開いた要素と閉じる要素を対にします。たとえば body の中の p を閉じてから body を閉じます。改行と字下げで親子関係を追ってください。"
+              "content": "この教材では、親子関係を追いやすくするために終了タグを書きます。たとえば body の中の p を閉じてから body を閉じます。改行と字下げも目印になります。"
             },
             {
               "kind": "code",
@@ -110,11 +110,11 @@
         },
         {
           "sectionId": "html-810-apply",
-          "title": "タブ名と画面内の見出しを確認する",
+          "title": "文書のタイトルと本文を区別する",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "title はブラウザーのタブなどに現れ、h1 は本文の主見出しです。課題のひな形で title と本文の段落を埋め、2つの役割を説明できるか確かめます。"
+              "content": "単独のページとして開くと title はブラウザーのタブなどに現れます。h1 は本文の主見出しです。アプリ内のプレビューで見えるのは本文なので、課題では head の title をコードで確かめ、body に書いた p をプレビューで確かめます。"
             }
           ]
         }
@@ -164,7 +164,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "番号はブラウザーが表示します。文の先頭に手入力した「1.」とは構造が異なります。ol で作る課題では、2つの li が ol の直下に並ぶことと、プレビューの番号を確認してください。"
+              "content": "この見本ではブラウザーが番号を表示します。文の先頭に「1.」と書く場合とは構造が異なります。実践課題では ul の内側に li を1つ足し、見本と追加した項目が別々の箇条書きになることを確かめます。"
             }
           ]
         },
@@ -326,12 +326,17 @@
           "blocks": [
             {
               "kind": "code",
+              "language": "html",
+              "content": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" type=\"text\">\n<button type=\"button\">追加</button>"
+            },
+            {
+              "kind": "code",
               "language": "css",
               "content": "input:focus-visible, button:focus-visible {\n  outline: 2px solid #1456a0;\n  outline-offset: 2px;\n}"
             },
             {
               "kind": "paragraph",
-              "content": "Tab で入力欄とボタンをたどり、操作の対象が見えるか確かめます。CSSの配色や余白は操作する場所を見つける助けになります。フォームの動作は後続のJavaScriptで追加します。"
+              "content": "フォーカスとは、今キーボードで操作できる場所のことです。この見本を試すときは、HTMLを body に、CSSを head の style に入れ、Tab で入力欄とボタンを順に選びます。枠で操作する場所を見分けられます。実践課題では、リストに文字色と余白を付けます。"
             }
           ]
         }
@@ -366,7 +371,7 @@
             {
               "kind": "code",
               "language": "html",
-              "content": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" name=\"task\" type=\"text\" value=\"図書館へ行く\">\n<button id=\"show-task\" type=\"button\">入力を表示</button>\n<p id=\"task-preview\"></p>"
+              "content": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" name=\"task\" type=\"text\" value=\"図書館へ行く\">\n<p id=\"task-preview\"></p>"
             },
             {
               "kind": "code",
@@ -393,7 +398,7 @@
               "ordered": false,
               "items": [
                 "input は入力欄の要素です。input.value を読んだ時点の入力が文字列として得られます。HTMLに書いた初期値と、ユーザーが編集した現在値を区別できます。",
-                "preview.textContent に文字列を入れると、文章の表示が変わります。この例は一度だけ動きます。実践では、ひな形のボタン処理が呼ばれたときに、入力した内容を表示する行を完成させます。"
+                "preview.textContent に文字列を入れると、文章の表示が変わります。この例はページを開いたときに一度だけ動きます。実践のひな形ではボタンを押すたびに表示する処理が用意されています。セレクターを入力欄の id に合わせ、入力を変えて試します。"
               ]
             }
           ]
@@ -457,12 +462,17 @@
           "blocks": [
             {
               "kind": "code",
+              "language": "html",
+              "content": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" type=\"text\">\n<button id=\"show-example\" type=\"button\">見本を表示</button>\n<p id=\"task-message\" role=\"status\"></p>"
+            },
+            {
+              "kind": "code",
               "language": "javascript",
               "content": "const input = document.querySelector('#task-text');\nconst message = document.querySelector('#task-message');\nconst example = document.querySelector('#show-example');\n\nfunction showInput() {\n  message.textContent = input.value;\n}\n\ninput.addEventListener('input', showInput);\nexample.addEventListener('click', () => {\n  message.textContent = '見本：図書館で本を返す';\n});"
             },
             {
               "kind": "paragraph",
-              "content": "この例は #task-text、#task-message、および type=\"button\" の #show-example を読み込んでから実行します。showInput を渡すとイベントが起きたときに呼ばれます。showInput() と書くと、登録前にその場で関数を呼ぶため、リスナーを渡せません。"
+              "content": "JavaScript は上のHTMLの後ろに script で置きます。文字を入力すると input のリスナーが現在の入力を表示し、見本ボタンを押すと click のリスナーが見本を表示します。showInput を渡すとイベントが起きたときに呼ばれます。showInput() と書くと、登録前にその場で呼び出してしまいます。"
             }
           ]
         },
@@ -481,7 +491,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "架空の入力でボタンと Enter を比べ、1回の送信でメッセージが1回更新され、ページが切り替わらないことを確かめます。click と submit の両方で同じ追加処理を登録すると、二重追加の原因になります。"
+              "content": "文字を入力して追加ボタンを押すとメッセージが出ます。プレビューを実行し直してメッセージを消し、もう一度文字を入力して Enter を押します。同じメッセージが出ることを確かめます。どちらでもページは移動しません。click と submit の両方で同じ追加処理を登録すると、二重追加の原因になります。"
             }
           ]
         }

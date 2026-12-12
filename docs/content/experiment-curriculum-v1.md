@@ -39,7 +39,9 @@
 
 ## 設定と版
 
-`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v1` は、教材 `experiment-lessons/v1`、確認テスト `quiz-<単元ID>/v1.0`、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.1`。研究用の推薦表示には既存の版フィールドでカタログと推薦データを記録する。
+`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v1` は、教材 `experiment-lessons/v2`、確認テスト `quiz-<単元ID>/v1.0`、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.2`。研究用の推薦表示にはカタログと推薦データの版を記録し、履修には実際に開いた教材と問題集合の版を記録する。
+
+`experiment-lessons/v2` では、HTML文書・リストの案内を実践と照合し、CSSのフォーカスとJavaScriptのイベントを試せるHTMLを補った。DOM参照、ボタン・Enter、安全な文字表示を試す手順をひな形とそろえた。単元ID、確認テスト、エラー対応の版は従来どおり。旧本文 `experiment-lessons/v1` はコミット `788759d4` の同じパスで参照できる。
 
 保存を有効にする環境では、D-044の振り返りマイグレーションと実験版の登録マイグレーションの適用を先に確認する。アンケートの回答文面や研究参加・同意の設定に変更はない。同一アカウントで評価を発行済みの場合は、発行済みの回答対象が保持される。旧版の研究ログがあるアカウントを引き継ぐと、未発行のアンケートも旧版の推薦・エラーを参照する場合がある。新しい評価では旧版の研究履歴がないアカウントか分離した研究環境を使う。切り戻しは同じ実装で `VITE_LEARNING_CURRICULUM` を空欄にしてビルドし、実験版IDを読み取れない以前のビルドへの直接切り戻しを避ける。
 
