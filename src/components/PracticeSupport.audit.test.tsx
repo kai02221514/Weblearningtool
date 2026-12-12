@@ -295,6 +295,66 @@ describe('practice support in the experimental curriculum', () => {
   })
 })
 
+describe('worked JavaScript solutions in the experimental curriculum', () => {
+  // jsdom does not run iframe srcdoc. Load only our own solved templates in a fresh document.
+  function loadSolution(nodeId: 'js-810' | 'js-820' | 'js-830') {
+    const { container } = render(<iframe />)
+    const doc = container.querySelector('iframe')!.contentDocument!
+    const challenge = getExperimentPracticeChallenge(nodeId)!
+    doc.open()
+    doc.write(experimentSolutions[nodeId](challenge.initialCode))
+    doc.close()
+    return { doc, field: doc.querySelector('input')!, button: doc.querySelector('button')! }
+  }
+
+  it('js-810 replaces the previous text only when the button is pressed again', () => {
+    const { doc, field, button } = loadSolution('js-810')
+    const preview = doc.querySelector('#task-preview')!
+    fireEvent.input(field, { target: { value: '本を返す' } })
+    button.click()
+    expect(preview.textContent).toBe('本を返す')
+    fireEvent.input(field, { target: { value: '水をやる' } })
+    expect(preview.textContent).toBe('本を返す')
+    button.click()
+    expect(preview.textContent).toBe('水をやる')
+  })
+
+  it('js-820 handles a button click and a direct form submission, cancelling each default action', () => {
+    const { doc, field, button } = loadSolution('js-820')
+    const form = doc.querySelector('form')!
+    const message = doc.querySelector('#task-message')!
+    const cancelled: boolean[] = []
+    form.addEventListener('submit', event => cancelled.push(event.defaultPrevented))
+    field.value = '読む'
+    button.click()
+    expect(message.textContent).toBe('送信イベントを受け取りました')
+    message.textContent = ''
+    form.requestSubmit()
+    expect(message.textContent).toBe('送信イベントを受け取りました')
+    expect(cancelled).toEqual([true, true])
+  })
+
+  it('js-830 appends literal text, resets on success and leaves empty or whitespace submissions unchanged', () => {
+    const { doc, field, button } = loadSolution('js-830')
+    const items = () => [...doc.querySelectorAll('#task-list > li')].map(item => item.textContent)
+    field.value = ' 本を返す '
+    button.click()
+    expect(items()).toEqual(['本を返す'])
+    expect(field.value).toBe('')
+    field.value = '<b>見本</b>'
+    button.click()
+    expect(items()).toEqual(['本を返す', '<b>見本</b>'])
+    expect(doc.querySelector('#task-list b')).toBeNull()
+    expect(field.value).toBe('')
+    for (const blank of ['', ' 　']) {
+      field.value = blank
+      button.click()
+      expect(items()).toEqual(['本を返す', '<b>見本</b>'])
+      expect(field.value).toBe(blank)
+    }
+  })
+})
+
 it.each(EXPERIMENT_NODE_IDS)('checks markup structure outside the task rules for %s', nodeId => {
   const challenge = getExperimentPracticeChallenge(nodeId)!
   const onErrorDisplay = vi.fn()
