@@ -39,7 +39,7 @@
 
 ## 設定と版
 
-`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v1` は、教材 `experiment-lessons/v2`、確認テスト `quiz-<単元ID>/v1.0`、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.2`。研究用の推薦表示にはカタログと推薦データの版を記録し、履修には実際に開いた教材と問題集合の版を記録する。
+`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v1` は、教材 `experiment-lessons/v3`、確認テスト `quiz-<単元ID>/v1.0`、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.2`。研究用の推薦表示にはカタログと推薦データの版を記録し、履修には実際に開いた教材と問題集合の版を記録する。
 
 `experiment-lessons/v2` では、HTML文書・リストの案内を実践と照合し、CSSのフォーカスとJavaScriptのイベントを試せるHTMLを補った。DOM参照、ボタン・Enter、安全な文字表示を試す手順をひな形とそろえた。単元ID、確認テスト、エラー対応の版は従来どおり。旧本文 `experiment-lessons/v1` はコミット `788759d4` の同じパスで参照できる。
 
@@ -50,3 +50,10 @@
 HTMLのフォームと入力欄は、label、input、buttonおよびHTML標準の制約を参照した。 [MDN Forms and buttons](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/HTML_forms)
 
 DOM参照、イベントの種類、フォームの既定処理、文字列表示はAPIの仕様から例を作成した。 [MDN querySelector](https://developer.mozilla.org/en-US/docs/Web/API/Document/querySelector) · [MDN addEventListener](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener) · [MDN submit](https://developer.mozilla.org/en-US/docs/Web/API/HTMLFormElement/submit_event) · [MDN preventDefault](https://developer.mozilla.org/en-US/docs/Web/API/Event/preventDefault) · [MDN FormData.get](https://developer.mozilla.org/en-US/docs/Web/API/FormData/get) · [MDN textContent](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
+
+
+## 教材を先に読む構成（D-050）
+
+`experiment-lessons/v3` は、何を学ぶか、どのように働くか、コードから何が予想できるかを先に説明する。HTMLの構造、CSSの適用範囲、JavaScriptの値・イベント・表示を小さな見本で比較し、節末で理解を確かめて実践へ進む。HTML・CSS・JavaScriptのコードと動く見本は共通の教材データから生成する。テキスト形式には目次と節の区切りを設けた。直前の `experiment-lessons/v2` はコミット `fd235117` で参照できる。
+
+実践の「条件を確認」は、課題固有の判定に加えて、HTMLタグの対応、CSSの宣言と構文、JavaScriptの構文と静的な要素参照を調べる。実行エラーは分離されたプレビューで観測できたものを表示する。復習先は当人が開始可能な単元だけを示す。基本チェックはエディタ内の案内で、保存や推薦の根拠に使うエラーの範囲はD-041と既存対応表に従う。CSSのすべての値の妥当性、動的なJavaScriptの参照先や実行されなかった経路のエラーを保証する機能ではない。 [HTML構文](https://html.spec.whatwg.org/multipage/syntax.html) · [CSS構文](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Syntax/Introduction) · [JavaScriptエラー](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors)

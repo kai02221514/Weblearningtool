@@ -2,7 +2,7 @@
 
 ## 環境
 
-案内されたループバック上の合成アプリと、手元の合成アカウント票を開く。参加者募集用のVercel環境では実施しない。対象は教材 `experiment-lessons/v2`、カタログ `experiment-todo/v1`、推薦 `route-spec/1.2`、エラーデータ `experiment-errors/v1`、アンケート `follow-up/2`。
+案内されたループバック上の合成アプリと、手元の合成アカウント票を開く。参加者募集用のVercel環境では実施しない。対象は教材 `experiment-lessons/v3`、カタログ `experiment-todo/v1`、推薦 `route-spec/1.2`、エラーデータ `experiment-errors/v1`、アンケート `follow-up/2`。
 
 起動し直す場合は、[新規DBの運用](supabase-setup.md)に沿って合成専用のローカルSupabaseを起動する。ローカルAuthでサインアップを許可し、メール確認を無効にする。ローカルURLと公開用キーを `VITE_SUPABASE_URL` と `VITE_SUPABASE_PUBLISHABLE_KEY` に設定する。`VITE_ENABLE_EXPERIMENT_PROGRESS=1`、`VITE_ENABLE_EXPERIMENT_SURVEY=1`、`VITE_ENABLE_EXPERIMENT_SIGNUP=1`、`VITE_LEARNING_CURRICULUM=experiment-v1` を渡して `npm run build` を実行し、`npm run preview -- --host 127.0.0.1` で起動する。DBでは `follow-up/2` を有効化し、合成参加者に `follow-up-consent/2` を付ける。振り返りの研究保存を照合する場合は `metacognition-consent/1` も付ける。
 
@@ -15,6 +15,12 @@
 | 3 | 最初のHTML教材を開き、確認テストを不合格にする。ホームに戻って再開し、再ログイン後の再開案内も見る。 | 不合格と、同一セッション・再ログイン後の再開位置を確認できる。 |
 | 4 | 実践を直して「プレビューを実行」「条件を確認」を行う。振り返りで概念を選び、任意の合成メモを入れる。 | ホームの「学習記録」で単元ごとの記録を見返せる。研究ログの保存に失敗した場合は、その場で保存状態と再試行が分かる。 |
 | 5 | 撤回済みの合成アカウントでログインし、本人用の学習と学習記録を開く。 | 本人用の学習は可能。新たな研究用アンケートと研究ログへのアクセスは停止する。 |
+
+## 教材とコードチェックを確認する
+
+- 教材を開いて最初に概念と用途が読み取れるか確認する。テキスト形式の目次から節へ移動し、HTMLの要素、CSSの適用範囲、JavaScriptの入力と表示をコードとプレビューで見比べる。狭い画面ではページ全体が横に動かず、行の長いコードは枠の中だけ横に動く。
+- 実践で、例として `<section><strong>例</section>`、`<style>p { color: }</style>`、`<script>const text = ;</script>` をそれぞれごく短い合成コードとして入力し、「条件を確認」を押す。行・列へ移動でき、開ける関連単元だけが表示される。誤りを取り除き、課題のひな形を整えてから完了する。
+- JavaScript単元では、プレビューを実行して表示やボタンを試す。構文を通っても存在しない変数や値を操作した場合は、実行時の案内が出る。
 
 ## 全8単元とアンケートを確認する
 
