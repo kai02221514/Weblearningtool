@@ -1,0 +1,161 @@
+.post-survey-page {
+  min-height: 100vh;
+  background: #f5f7fa;
+  padding: clamp(0.75rem, 4vw, 2rem) 0.75rem;
+}
+
+.post-survey {
+  max-width: 53rem;
+  margin-inline: auto;
+  background: #fff;
+  color: #172943;
+}
+
+.post-survey-header {
+  display: grid;
+  gap: 0.75rem;
+  padding-inline: clamp(0.875rem, 4vw, 1.5rem);
+}
+
+.post-survey-header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.post-survey-header p,
+.post-survey-context,
+.post-survey-reference {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.post-survey-context,
+.post-survey-saved {
+  border: 1px solid #d6e6f8;
+  border-radius: 0.625rem;
+  background: #edf5ff;
+  padding: 0.625rem 0.75rem;
+}
+
+.post-survey-context {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.post-survey-context dt {
+  color: #234a78;
+  font-weight: 650;
+}
+
+.post-survey-content {
+  padding-inline: clamp(0.875rem, 4vw, 1.5rem);
+}
+
+.post-survey-form,
+.post-survey-section {
+  display: grid;
+  gap: 1.125rem;
+}
+
+.post-survey-section h2 {
+  margin-top: 0.375rem;
+  border-bottom: 1px solid #d7e1ee;
+  padding-block: 0.25rem 0.5rem;
+  color: #213a59;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.post-survey-question {
+  min-width: 0;
+  border: 1px solid #d7e1ee;
+  border-radius: 0.625rem;
+  padding: 0.375rem 0.75rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.post-survey-question legend {
+  max-width: 100%;
+  padding-inline: 0.3125rem;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.post-survey-reference {
+  margin-bottom: 0.5rem;
+  color: #3a536e;
+}
+
+.post-survey-reference strong {
+  color: #234a78;
+}
+
+.post-survey-scale,
+.post-survey-alternatives {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.post-survey-alternatives {
+  margin-top: 0.5rem;
+  border-top: 1px solid #d7e1ee;
+  padding-top: 0.5rem;
+}
+
+.post-survey-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  min-width: 0;
+  border: 1px solid #d7e1ee;
+  border-radius: 0.5rem;
+  background: #fff;
+  padding: 0.375rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.post-survey-question:not(:disabled) .post-survey-option {
+  cursor: pointer;
+}
+
+.post-survey-option input {
+  flex: 0 0 auto;
+  accent-color: #24598e;
+}
+
+.post-survey-option:has(input:checked) {
+  border-color: #5683be;
+  background: #edf5ff;
+}
+
+.post-survey-option:focus-within {
+  outline: 2px solid #24598e;
+  outline-offset: 2px;
+}
+
+.post-survey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.post-survey-actions button {
+  min-height: 2.75rem;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
+@media (min-width: 48rem) {
+  .post-survey-scale {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+
+  .post-survey-alternatives {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

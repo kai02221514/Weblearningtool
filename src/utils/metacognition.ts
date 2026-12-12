@@ -1,5 +1,5 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config/supabase'
-import { isMvpNodeId, type MvpNodeId } from '../domain/mvpScope'
+import { isLearningNodeId, type LearningNodeId } from '../domain/mvpScope'
 import type { MetacognitionAnswers, MetacognitionRecord } from '../features/learning/metacognition'
 
 async function request(accessToken: string, path: string, body?: object): Promise<unknown> {
@@ -26,7 +26,7 @@ async function request(accessToken: string, path: string, body?: object): Promis
 
 function parseRecord(data: unknown): MetacognitionRecord {
   if (!data || typeof data !== 'object' || !('node_id' in data) || typeof data.node_id !== 'string'
-    || !isMvpNodeId(data.node_id) || !('version' in data) || typeof data.version !== 'string'
+    || !isLearningNodeId(data.node_id) || !('version' in data) || typeof data.version !== 'string'
     || !('concept_ids' in data) || !Array.isArray(data.concept_ids)
     || !data.concept_ids.every(id => typeof id === 'string')
     || !('note' in data) || typeof data.note !== 'string'
@@ -51,7 +51,7 @@ export async function loadMetacognition(accessToken: string): Promise<Metacognit
 }
 
 export async function completeUnitWithMetacognition(
-  accessToken: string, nodeId: MvpNodeId, version: string, answers: MetacognitionAnswers,
+  accessToken: string, nodeId: LearningNodeId, version: string, answers: MetacognitionAnswers,
 ): Promise<MetacognitionRecord | null> {
   const row = await request(accessToken, 'rpc/complete_unit_with_metacognition', {
     p_node_id: nodeId,

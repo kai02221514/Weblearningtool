@@ -1,4 +1,4 @@
-import { MVP_NODE_IDS } from '../../domain/mvpScope'
+import { MVP_NODE_IDS, type LearningNodeId } from '../../domain/mvpScope'
 
 export const PILOT_MATERIAL_NODE_IDS = MVP_NODE_IDS
 
@@ -11,7 +11,7 @@ export type LearningMaterialBlock =
     }
   | {
       kind: 'code'
-      language: 'html' | 'css'
+      language: 'html' | 'css' | 'javascript'
       content: string
     }
   | {
@@ -35,14 +35,16 @@ export const MATERIAL_REVIEW_STATUSES = [
   '研究者レビュー済み・予備試行前',
   '提出版草案・研究者内容レビュー待ち',
   '研究者内容レビュー済み',
+  '実験教材案・研究者最終確認待ち',
 ] as const
 
 export interface LearningMaterialDefinition {
-  nodeId: PilotMaterialNodeId
+  nodeId: LearningNodeId
   title: string
   reviewStatus: (typeof MATERIAL_REVIEW_STATUSES)[number]
   statusNote: string
   sourceDocumentPath: string
   sourceSection: string
+  references?: readonly { label: string; url: string }[]
   sections: readonly LearningMaterialSection[]
 }

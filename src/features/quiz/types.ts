@@ -1,7 +1,7 @@
-import type { MvpNodeId } from '../../domain/mvpScope'
+import type { LearningNodeId } from '../../domain/mvpScope'
 
 export type QuizQuestionType = 'single-choice' | 'code-completion'
-export type QuizId = `quiz-${MvpNodeId}`
+export type QuizId = `quiz-${LearningNodeId}`
 export type QuestionSetVersion = `${QuizId}/v${number}.${number}`
 export type CodeCompletionCaseNormalizationScope =
   | 'html-element-or-explicit-tag-name'
@@ -22,15 +22,15 @@ export interface QuizChoice {
 
 interface BaseQuizQuestion {
   questionId: string
-  nodeId: MvpNodeId
+  nodeId: LearningNodeId
   sourceReference: string
   type: QuizQuestionType
   difficulty: string
   prompt: string
   correctAnswer: string
   explanation: string
-  mainReviewNodeId: MvpNodeId
-  relatedPrerequisiteNodeIds: readonly MvpNodeId[]
+  mainReviewNodeId: LearningNodeId
+  relatedPrerequisiteNodeIds: readonly LearningNodeId[]
   researchMetadata: QuizQuestionResearchMetadata
 }
 
@@ -64,7 +64,7 @@ export type QuizQuestion = SingleChoiceQuestion | CodeCompletionQuestion
 
 export interface QuizDefinition {
   quizId: QuizId
-  nodeId: MvpNodeId
+  nodeId: LearningNodeId
   questionSetVersion: QuestionSetVersion
   passScore: number
   maxScore: number

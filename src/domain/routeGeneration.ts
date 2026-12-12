@@ -1,10 +1,10 @@
 // 学習ノード定義からカタログの版番号を取得する。
 import learningNodesData from "../data/learningNodes";
 // MVP対象のノード一覧と、そのIDだけを許可する型を利用する。
-import { getMvpLearningNodes, type MvpNodeId } from "./mvpScope";
+import { getMvpLearningNodes, type LearningNodeId } from "./mvpScope";
 
 // このファイルが従うルート生成仕様の版。as constで一般的なstringではなく、この文字列に型を固定する。
-export const ROUTE_SPEC_VERSION = "route-spec/1.1" as const;
+export const ROUTE_SPEC_VERSION = "route-spec/1.2" as const;
 
 // 診断で受け付ける回答値を、質問ごとの文字列の候補として定義する。
 export type ProgrammingExperience = "yes" | "no";
@@ -41,9 +41,9 @@ export type DiagnosisWarning = "DIAGNOSIS_INCOMPLETE" | "DIAGNOSIS_MISSING";
 // 診断判定の結果。開始位置だけでなく、判断根拠と警告も後から確認できる形で返す。
 export interface StartNodeDecision {
   // MVPで開始位置として選べるのは、HTMLの最初または2番目のノードだけ。
-  startNodeId: "html-000" | "html-010";
+  startNodeId: "html-000" | "html-010" | "html-800" | "html-810";
   // 診断により理解済みと仮定するノード。実際の完了履歴とは分けて扱う。
-  assumedNodeIds: MvpNodeId[];
+  assumedNodeIds: LearningNodeId[];
   // どの判定ルールが適用されたかを記録する。
   matchedRuleId: StartNodeRuleId;
   // 判定に利用できた回答だけを質問IDと値の組で保存する。
@@ -107,6 +107,14 @@ export interface ReflectionEntry {
   submittedAt: string;
 }
 
+// 確定された概念を指導単元へ対応付けた、セッション内の復習入力。
+export interface ConceptReflectionReview {
+  sourceNodeId: LearningNodeId;
+  nodeId: LearningNodeId;
+  conceptIds: readonly string[];
+  submittedAt: string;
+}
+
 // routeGeneratorへまとめて渡す入力スナップショット。
 export interface RouteGenerationInput {
   catalog: RouteCatalog;
@@ -121,6 +129,7 @@ export interface RouteGenerationInput {
   quizResults: QuizResult[];
   errorHistory: ErrorHistoryEntry[];
   reflections: ReflectionEntry[];
+  conceptReviews?: readonly ConceptReflectionReview[];
   maxRecommendations: MaxRecommendations;
 }
 
@@ -152,9 +161,13 @@ export interface RecommendationReason {
     kind: RecommendationEvidenceKind;
     refId: string;
     detail?: string;
+    reflectionConcepts?: {
+      sourceNodeId: LearningNodeId;
+      conceptIds: readonly string[];
+    };
   };
   // 前提学習として挿入した場合は、どのノードのために必要だったかも記録する。
-  prerequisiteFor?: MvpNodeId;
+  prerequisiteFor?: LearningNodeId;
 }
 
 // ルート生成の終了状態。正常時も、学習中・完了・入力不足を分けて返す。
@@ -177,10 +190,12 @@ export interface RouteGenerationResult {
   catalogVersion: string;
   dataVersion: string;
   status: RouteGenerationStatus;
-  nextNodeId: MvpNodeId | null;
+  nextNodeId: LearningNodeId | null;
+  // 前提判定に利用できる習得仮定。診断時の仮定から、学習中の観測で反証されたものを除く。
+  effectiveAssumedNodeIds: readonly LearningNodeId[];
   // 推薦する全ノードを順番・理由とともに保持する。
   route: {
-    nodeId: MvpNodeId;
+    nodeId: LearningNodeId;
     order: number;
     reasons: RecommendationReason[];
   }[];

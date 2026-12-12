@@ -1,3 +1,5 @@
+import experimentMaterialData from '../../data/materials/experiment-v1.json'
+import { EXPERIMENT_NODE_IDS } from '../../domain/experimentCurriculum'
 import activeMaterialData from '../../data/materials/active.json'
 import { createMaterialCatalog } from './materialCatalog'
 import type { LearningMaterialDefinition } from './types'
@@ -15,4 +17,11 @@ export function resolvePilotLearningMaterial(
   nodeId: string,
 ): LearningMaterialDefinition | null {
   return activeCatalog.byNodeId.get(nodeId) ?? null
+}
+
+const experimentCatalog = createMaterialCatalog(experimentMaterialData, EXPERIMENT_NODE_IDS)
+export const EXPERIMENT_MATERIAL_VERSION = experimentCatalog.version
+
+export function resolveLearningMaterial(nodeId: string): LearningMaterialDefinition | null {
+  return experimentCatalog.byNodeId.get(nodeId) ?? resolvePilotLearningMaterial(nodeId)
 }

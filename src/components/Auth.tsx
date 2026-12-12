@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from './ui/card'
 import { Alert, AlertDescription } from './ui/alert'
 import { Lock, Mail, User, AlertCircle } from 'lucide-react'
 import { signup, signin } from '../utils/auth'
@@ -34,11 +34,6 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
     : '')
   const [isLoading, setIsLoading] = useState(false)
   const accountNameLabel = participantSignup ? 'ユーザネーム' : '表示名（ニックネーム可）'
-  const signinDescription = participantSignup
-    ? 'アカウントを作成するか、登録済みのメールアドレスでログインして学習を始められます。'
-    : allowSignup
-      ? 'アカウントにログインしてください'
-      : '研究担当者から案内されたアカウントでログインしてください。'
   const signupDescription = participantSignup
     ? '学習用のアカウントを作成してください。'
     : 'プログラミング学習を始めましょう'
@@ -121,12 +116,12 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
             <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
               {isSignup ? <User className="w-8 h-8 text-primary" /> : <Lock className="w-8 h-8 text-primary" />}
             </div>
-            <CardTitle className="text-2xl">
-              {isSignup ? 'アカウント作成' : 'ログイン'}
-            </CardTitle>
-            <CardDescription>
-              {isSignup ? signupDescription : signinDescription}
-            </CardDescription>
+            <h1 className="text-2xl">{isSignup ? 'アカウント作成' : 'ログイン'}</h1>
+            {(isSignup || !allowSignup) && (
+              <CardDescription>
+                {isSignup ? signupDescription : '研究担当者から案内されたアカウントでログインしてください。'}
+              </CardDescription>
+            )}
           </CardHeader>
           
           <CardContent>

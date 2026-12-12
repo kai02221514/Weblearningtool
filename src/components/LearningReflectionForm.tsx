@@ -5,7 +5,7 @@ import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
 import { Textarea } from './ui/textarea'
 import { LearningFlowProgress } from './LearningFlowProgress'
-import type { MvpNodeId } from '../domain/mvpScope'
+import type { LearningNodeId } from '../domain/mvpScope'
 import {
   MAX_METACOGNITION_NOTE_LENGTH,
   METACOGNITION_CONCEPTS,
@@ -26,6 +26,7 @@ interface LearningReflectionFormProps {
     answers: ReflectionAnswers,
     selection?: readonly string[],
     metacognition?: MetacognitionAnswers,
+    freshConceptIds?: readonly string[],
   ) => Promise<void> | void
   onDashboard: () => void
   persistentProgress?: boolean
@@ -33,7 +34,7 @@ interface LearningReflectionFormProps {
   currentNodeName: string
   learningObjective: string
   savedReflection?: ReflectionAnswers
-  metacognition?: { nodeId: MvpNodeId; saved?: MetacognitionRecord }
+  metacognition?: { nodeId: LearningNodeId; saved?: MetacognitionRecord }
   recommendationOptions?: readonly { nodeId: string; label: string }[]
 }
 
@@ -51,7 +52,10 @@ export function LearningReflectionForm({
   const [goalAttainment, setGoalAttainment] = useState<GoalAttainment | null>(savedReflection?.goalAttainment ?? null)
   const [difficulty, setDifficulty] = useState(savedReflection?.difficulty ?? '')
   const [nextAction, setNextAction] = useState(savedReflection?.nextAction ?? '')
-  const [conceptIds, setConceptIds] = useState(metacognition?.saved?.conceptIds ?? [])
+  const [{ conceptIds, freshConceptIds }, setConceptSelection] = useState(() => ({
+    conceptIds: metacognition?.saved?.conceptIds ?? [],
+    freshConceptIds: [] as readonly string[],
+  }))
   const [note, setNote] = useState(metacognition?.saved?.note ?? '')
   const [recommendationSelection, setRecommendationSelection] = useState<string[] | undefined>()
   const [isComplete, setIsComplete] = useState(false)
@@ -63,11 +67,15 @@ export function LearningReflectionForm({
     || hasReflection({ goalAttainment, difficulty, nextAction })
 
   function selectConcept(id: string, checked: boolean) {
-    setConceptIds(current => {
+    const update = (current: readonly string[]) => {
       if (!checked) return current.filter(selected => selected !== id)
       if (id === METACOGNITION_NONE) return [METACOGNITION_NONE]
-      return [...current.filter(selected => selected !== METACOGNITION_NONE), id]
-    })
+      return [...current.filter(selected => selected !== METACOGNITION_NONE && selected !== id), id]
+    }
+    setConceptSelection(current => ({
+      conceptIds: update(current.conceptIds),
+      freshConceptIds: update(current.freshConceptIds),
+    }))
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -76,9 +84,18 @@ export function LearningReflectionForm({
     setIsSaving(true)
     try {
       const answers = { goalAttainment, difficulty: difficulty.trim(), nextAction: nextAction.trim() }
-      if (metacognition) await onComplete(answers, recommendationSelection, { conceptIds, note: note.trim() })
-      else if (recommendationSelection === undefined) await onComplete(answers)
-      else await onComplete(answers, recommendationSelection)
+      if (metacognition) {
+        await onComplete(
+          answers,
+          recommendationSelection,
+          { conceptIds, note: note.trim() },
+          freshConceptIds.length > 0 ? freshConceptIds : undefined,
+        )
+      } else if (recommendationSelection === undefined) {
+        await onComplete(answers)
+      } else {
+        await onComplete(answers, recommendationSelection)
+      }
       setIsComplete(true)
     } catch (error) {
       setCompletionError(error instanceof Error ? error.message : '単元の完了を保存できませんでした。')
@@ -127,7 +144,8 @@ export function LearningReflectionForm({
                     <fieldset className="space-y-2" disabled={isSaving}>
                       <legend className="font-medium">この単元でつまずいた概念はどれですか？</legend>
                       <p className="text-sm text-muted-foreground">
-                        回答は任意です。複数選択でき、選ばずに進むこともできます。
+                        回答は任意です。複数選べます。新しく選んだ概念だけ、今回の学習中の復習推薦に反映します。
+                        「{METACOGNITION_NONE_LABEL}」を選んで確定すると、この単元のつまずきに基づく推薦を解除します。
                       </p>
                       {[...METACOGNITION_CONCEPTS[metacognition.nodeId], {
                         id: METACOGNITION_NONE,
@@ -197,7 +215,7 @@ export function LearningReflectionForm({
                   />
                 </div>
                 </>}
-                {recommendationOptions && (
+                {recommendationOptions && recommendationOptions.length > 0 && (
                   <fieldset className="space-y-2" disabled={isSaving}>
                     <legend className="font-medium">次に確認したい関連単元（任意・最大2件）</legend>
                     <p className="text-sm text-muted-foreground">

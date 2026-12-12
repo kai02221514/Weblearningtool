@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   BookOpen,
   FileText,
   Home,
   Play,
-  Target,
 } from 'lucide-react'
 
 import {
-  resolvePilotLearningMaterial,
+  resolveLearningMaterial,
 } from '../features/material/pilotMaterials'
 import {
   getLearningShortcutAction,
@@ -33,7 +32,6 @@ interface LearningModuleProps {
   includeReflection?: boolean
 }
 
-type LearningPhase = 'introduction' | 'input'
 type LearningFormat = 'slides' | 'text'
 
 function isLearningFormat(value: string): value is LearningFormat {
@@ -112,24 +110,12 @@ export function LearningModule({
   currentNodeName,
   includeReflection,
 }: LearningModuleProps) {
-  const material = resolvePilotLearningMaterial(currentNodeId)
-  const [currentPhase, setCurrentPhase] = useState<LearningPhase>('introduction')
+  const material = resolveLearningMaterial(currentNodeId)
   const [activeTab, setActiveTab] = useState<LearningFormat>('slides')
   const [slideIndex, setSlideIndex] = useState(0)
 
-  const handlePhaseComplete = useCallback(() => {
-    if (!material) return
-
-    if (currentPhase === 'introduction') {
-      setCurrentPhase('input')
-      return
-    }
-
-    onComplete()
-  }, [currentPhase, material, onComplete])
-
   useEffect(() => {
-    if (!material || currentPhase !== 'input' || activeTab !== 'slides') return
+    if (!material || activeTab !== 'slides') return
 
     const handleKeyDown = (event: KeyboardEvent) => {
       const action = getLearningShortcutAction({
@@ -152,14 +138,14 @@ export function LearningModule({
       }
 
       if (action === 'complete') {
-        handlePhaseComplete()
+        onComplete()
         event.preventDefault()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [activeTab, currentPhase, handlePhaseComplete, material, slideIndex])
+  }, [activeTab, material, onComplete, slideIndex])
 
   if (!material) {
     return (
@@ -209,117 +195,110 @@ export function LearningModule({
         <div className="mb-6">
           <LearningFlowProgress currentStep="learning" includeReflection={includeReflection} />
         </div>
-        {currentPhase === 'introduction' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Target className="h-5 w-5" />
-                {material.title}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="text-center">
-                <Button onClick={handlePhaseComplete} size="lg">
-                  <BookOpen className="mr-2 h-4 w-4" />
-                  教材を開始する
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5" />
+              {material.title}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Tabs
+              value={activeTab}
+              onValueChange={value => {
+                if (isLearningFormat(value)) setActiveTab(value)
+              }}
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="slides" className="flex items-center gap-2">
+                  <Play className="h-4 w-4" />
+                  スライド形式
+                </TabsTrigger>
+                <TabsTrigger value="text" className="flex items-center gap-2">
+                  <FileText className="h-4 w-4" />
+                  テキスト形式
+                </TabsTrigger>
+              </TabsList>
 
-        {currentPhase === 'input' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5" />
-                {material.title}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Tabs
-                value={activeTab}
-                onValueChange={value => {
-                  if (isLearningFormat(value)) setActiveTab(value)
-                }}
-              >
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="slides" className="flex items-center gap-2">
-                    <Play className="h-4 w-4" />
-                    スライド形式
-                  </TabsTrigger>
-                  <TabsTrigger value="text" className="flex items-center gap-2">
-                    <FileText className="h-4 w-4" />
-                    テキスト形式
-                  </TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="slides" className="mt-6">
-                  <Card>
-                    <CardHeader>
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <span className="text-sm text-muted-foreground">教材のページ</span>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setSlideIndex(current => Math.max(0, current - 1))}
-                            disabled={slideIndex === 0}
-                          >
-                            前へ
-                          </Button>
-                          <span className="text-sm text-muted-foreground" aria-live="polite">
-                            {slideIndex + 1} / {material.sections.length}
-                          </span>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setSlideIndex(current => (
-                              Math.min(material.sections.length - 1, current + 1)
-                            ))}
-                            disabled={slideIndex === material.sections.length - 1}
-                          >
-                            次へ
-                          </Button>
-                        </div>
+              <TabsContent value="slides" className="mt-6">
+                <Card>
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-sm text-muted-foreground">教材のページ</span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSlideIndex(current => Math.max(0, current - 1))}
+                          disabled={slideIndex === 0}
+                        >
+                          前へ
+                        </Button>
+                        <span className="text-sm text-muted-foreground" aria-live="polite">
+                          {slideIndex + 1} / {material.sections.length}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSlideIndex(current => (
+                            Math.min(material.sections.length - 1, current + 1)
+                          ))}
+                          disabled={slideIndex === material.sections.length - 1}
+                        >
+                          次へ
+                        </Button>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        キーボード操作: ← → で移動 / Enter で次へ
-                      </p>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                      <MaterialSection section={currentSection} />
-                      {slideIndex === material.sections.length - 1 && (
-                        <div className="text-center">
-                          <Button onClick={handlePhaseComplete}>
-                            教材を完了して確認テストへ
-                            <ArrowRight className="ml-2 h-4 w-4" />
-                          </Button>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-
-                <TabsContent value="text" className="mt-6">
-                  <Card>
-                    <CardContent className="space-y-8 pt-6">
-                      {material.sections.map(section => (
-                        <MaterialSection key={section.sectionId} section={section} />
-                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      キーボード操作: ← → で移動 / Enter で次へ
+                    </p>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <MaterialSection section={currentSection} />
+                    {slideIndex === material.sections.length - 1 && (
                       <div className="text-center">
-                        <Button onClick={handlePhaseComplete}>
+                        <Button onClick={onComplete}>
                           教材を完了して確認テストへ
                           <ArrowRight className="ml-2 h-4 w-4" />
                         </Button>
                       </div>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
-        )}
+                    )}
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="text" className="mt-6">
+                <Card>
+                  <CardContent className="space-y-8 pt-6">
+                    {material.sections.map(section => (
+                      <MaterialSection key={section.sectionId} section={section} />
+                    ))}
+                    <div className="text-center">
+                      <Button onClick={onComplete}>
+                        教材を完了して確認テストへ
+                        <ArrowRight className="ml-2 h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            </Tabs>
+            {material.references?.length ? (
+              <details className="mt-5 text-sm">
+                <summary className="cursor-pointer">出典・さらに読む</summary>
+                <ul className="mt-2 list-disc space-y-1 pl-6">
+                  {material.references.map(reference => (
+                    <li key={reference.url}>
+                      <a className="text-blue-700 underline" href={reference.url} target="_blank" rel="noreferrer">
+                        {reference.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </CardContent>
+        </Card>
       </main>
     </div>
   )

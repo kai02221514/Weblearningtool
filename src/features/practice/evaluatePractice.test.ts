@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
-import { evaluatePracticeCode } from './evaluatePractice'
+import { evaluatePracticeCode, hasImageWithoutAlt, hasInvalidListChild } from './evaluatePractice'
 import { pilotPracticeChallenges } from './pilotPracticeChallenges'
+
+it('finds an invalid direct list child after a valid item without rejecting content nested inside li', () => {
+  expect(hasInvalidListChild(pilotPracticeChallenges['html-040'].initialCode)).toBe(true)
+  expect(hasInvalidListChild('<ol><li><p>許容する内容</p></li><li>2件目</li></ol>')).toBe(false)
+  expect(hasInvalidListChild('<ul><!-- <p>説明</p> --><li>項目</li></ul>')).toBe(false)
+})
+
+it('recognizes real image alt attributes and ignores tag-shaped text in comments or attributes', () => {
+  expect(hasImageWithoutAlt('<img src="example.png" alt = "山 > 雲">')).toBe(false)
+  expect(hasImageWithoutAlt('<IMG ALT="" src="decoration.png">')).toBe(false)
+  expect(hasImageWithoutAlt('<img data-alt="説明" src="example.png">')).toBe(true)
+  expect(hasImageWithoutAlt('<img title="alt=example" src="example.png">')).toBe(true)
+  expect(hasImageWithoutAlt('<!-- <img src="example.png"> -->')).toBe(false)
+  expect(hasImageWithoutAlt('<span title="Sample <img src=example.png>">説明</span>')).toBe(false)
+})
 
 describe('evaluatePracticeCode', () => {
   it('requires actual heading text in the html-000 practice', () => {

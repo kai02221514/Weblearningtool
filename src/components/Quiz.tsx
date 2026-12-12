@@ -24,7 +24,7 @@ import {
   gradeQuizUiAnswerState,
   isQuizQuestionAnswered,
   isQuizReadyToSubmit,
-  resolvePilotQuizByNodeId,
+  resolveQuizByNodeId,
   setQuizQuestionAnswer,
   type QuizUiAnswerState,
 } from '../features/quiz/quizUiModel'
@@ -52,7 +52,7 @@ export function Quiz({
   attemptHistory,
   includeReflection,
 }: QuizProps) {
-  const quiz = resolvePilotQuizByNodeId(nodeId)
+  const quiz = resolveQuizByNodeId(nodeId)
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [answers, setAnswers] = useState<QuizUiAnswerState>(() =>
     quiz === null ? {} : createEmptyQuizAnswerState(quiz)
