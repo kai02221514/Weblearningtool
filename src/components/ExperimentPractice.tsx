@@ -7,18 +7,12 @@ import {
 } from '../features/practice/experimentErrorChecks'
 import { evaluateExperimentPracticeCode, type ExperimentPracticeChallengeDefinition } from '../features/practice/experimentPracticeChallenges'
 import { canCompletePractice } from '../features/practice/practiceCompletionGate'
+import { createPracticePreviewDocument } from '../features/practice/previewDocument'
 import type { PracticeEvaluationResult } from '../features/practice/types'
 import type { PracticeErrorDisplay } from '../utils/experimentSurvey'
 import { PracticeCodeEditor, PracticeRelatedResources, PracticeWorkspace } from './PracticeWorkspace'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
-
-const previewPolicy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
-
-function previewDocument(code: string): string {
-  // The browser processes this policy before any learner markup.
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${previewPolicy}"><meta charset="utf-8">${code}`
-}
 
 interface Props {
   challenge: ExperimentPracticeChallengeDefinition
@@ -48,6 +42,10 @@ export function ExperimentPractice({
   const observed = useRef(new Map<ExperimentPracticeErrorId, ExperimentPracticeErrorCheck['status']>())
   const delivered = useRef(new Set<string>())
   const isJavaScript = challenge.nodeId.startsWith('js-')
+  // The form exercises still need the browser's validation and submit event.
+  let previewSandbox = ''
+  if (isJavaScript) previewSandbox = 'allow-scripts allow-forms'
+  else if (challenge.nodeId === 'html-880') previewSandbox = 'allow-forms'
   const currentNode = experimentLearningNodes.find(node => node.id === challenge.nodeId)
   const resourceNodes = experimentLearningNodes.filter(node => currentNode?.prerequisites.includes(node.id))
   const detected = checks.filter(error => error.status === 'detected')
@@ -195,9 +193,9 @@ export function ExperimentPractice({
                 key={preview.revision}
                 title="実践課題のプレビュー"
                 className="practice-preview-frame"
-                sandbox={isJavaScript ? 'allow-scripts allow-forms' : 'allow-forms'}
+                sandbox={previewSandbox}
                 referrerPolicy="no-referrer"
-                srcDoc={previewDocument(preview.code)}
+                srcDoc={createPracticePreviewDocument(preview.code, isJavaScript)}
               />
             ) : (
               <div className="practice-preview-placeholder">
