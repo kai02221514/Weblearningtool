@@ -79,6 +79,7 @@ export function ExperimentPractice({
         || message.channel !== runtimeChannel.current || typeof message.name !== 'string'
         || !Number.isInteger(message.line) || !Number.isInteger(message.column)) return
       setRuntimeIssue({ name: message.name, missingValue: message.missingValue === true, line: message.line, column: message.column })
+      setConfirmed([])
     }
     window.addEventListener('message', receiveRuntimeIssue)
     return () => window.removeEventListener('message', receiveRuntimeIssue)
@@ -125,7 +126,8 @@ export function ExperimentPractice({
   function initializePreview() {
     const channel = isJavaScript ? crypto.randomUUID() : undefined
     runtimeChannel.current = channel
-    setRuntimeIssue(null)
+    // Restarting unchanged code can hide errors that occur only after an interaction.
+    // Keep the issue until edit() invalidates this code and its preview.
     setPreview(previous => ({ code, revision: (previous?.revision ?? 0) + 1, channel }))
     setConfirmed([])
   }
@@ -138,11 +140,15 @@ export function ExperimentPractice({
   const aboveSourceLimit = code.length > HTML_STRUCTURE_MAX_LENGTH
   const basicChecksPassed = !aboveSourceLimit && !sourceDiagnostics.some(issue => issue.blocksCompletion)
   const autoConditionPassed = Boolean(evaluation?.automaticChecksPassed)
-  const canConfirmPreview = !navigationPending && edited && showPreview && autoConditionPassed && basicChecksPassed && detected.length === 0
+  const canConfirmPreview = !navigationPending && edited && showPreview && !runtimeIssue
+    && autoConditionPassed && basicChecksPassed && detected.length === 0
   const checked = canConfirmPreview && canCompletePractice(evaluation, confirmed)
+  const previewPrompt = runtimeIssue ? '' : 'プレビューで動作を確かめてください。'
 
   let completionHint = 'コードを編集して「条件を確認」を押し、「プレビューを実行」で動作を確かめます。'
-  if (evaluation) {
+  if (runtimeIssue) {
+    completionHint = 'JavaScriptの実行エラーを直して「条件を確認」を押し、もう一度「プレビューを実行」で動作を確かめてください。'
+  } else if (evaluation) {
     if (!edited) {
       completionHint = 'ひな形を課題の指示に沿って編集してください。'
     } else if (!basicChecksPassed) {
@@ -323,10 +329,10 @@ export function ExperimentPractice({
             )}
             {evaluation && checks.length > 0 && <h3 className="font-medium">課題固有のチェック</h3>}
             {evaluation && checks.length > 0 && detected.length === 0 && !hasIndeterminateChecks && (
-              <p className="text-muted-foreground">この課題の対象エラーは見つかりませんでした。プレビューで動作を確かめてください。</p>
+              <p className="text-muted-foreground">この課題の対象エラーは見つかりませんでした。{previewPrompt}</p>
             )}
             {hasIndeterminateChecks && (
-              <p className="text-muted-foreground">自動チェックで判定できない項目があります。プレビューで動作を確かめてください。</p>
+              <p className="text-muted-foreground">自動チェックで判定できない項目があります。{previewPrompt}</p>
             )}
             {detected.map(error => {
               const direct = reviewLink(error.directNodeId)

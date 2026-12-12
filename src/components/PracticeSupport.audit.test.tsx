@@ -216,6 +216,65 @@ describe('practice support in the experimental curriculum', () => {
     expect(onComplete).toHaveBeenCalledTimes(1)
   })
 
+  it('revokes visual confirmation on a runtime error and requires a corrected preview', () => {
+    const challenge = getExperimentPracticeChallenge('js-810')!
+    const solution = experimentSolutions['js-810'](challenge.initialCode)
+    const onComplete = vi.fn()
+    const onErrorCheck = vi.fn()
+    const onErrorDisplay = vi.fn()
+    render(<ExperimentPractice challenge={challenge} onComplete={onComplete} onDashboard={vi.fn()}
+      draftCode={solution.replace('taskInput.value', 'taskInpt.value')}
+      onStartLearning={vi.fn()} canStartLearning={() => true} onDraftChange={vi.fn()}
+      onErrorCheck={onErrorCheck} onErrorDisplay={onErrorDisplay} />)
+
+    function previewIdentity() {
+      const frame = screen.getByTitle<HTMLIFrameElement>('実践課題のプレビュー')
+      const channel = /channel: "([^"]+)"/.exec(frame.srcdoc)?.[1]
+      expect(channel).toBeTruthy()
+      return { source: frame.contentWindow, channel }
+    }
+
+    function report({ source, channel }: ReturnType<typeof previewIdentity>) {
+      fireEvent(window, new MessageEvent('message', {
+        origin: 'null', source,
+        data: { type: 'practice-preview-error', channel, name: 'ReferenceError', line: 18, column: 9 },
+      }))
+    }
+
+    clickButton(checkLabel)
+    clickButton(previewLabel)
+    const first = previewIdentity()
+    const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
+    fireEvent.click(checkbox)
+    expect(completionButton().disabled).toBe(false)
+    onErrorCheck.mockClear()
+    report(first)
+    expect(checkbox.checked).toBe(false)
+    expect(checkbox.disabled).toBe(true)
+    expect(completionButton().disabled).toBe(true)
+    expect(screen.getByText(/実行エラーを直して/)).toBeTruthy()
+    expect(onErrorCheck).not.toHaveBeenCalled()
+    expect(onErrorDisplay).not.toHaveBeenCalled()
+
+    clickButton(checkLabel)
+    clickButton(previewLabel)
+    expect(checkbox.disabled).toBe(true)
+    clickButton(completeLabel)
+    expect(onComplete).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: solution } })
+    clickButton(checkLabel)
+    expect(checkbox.disabled).toBe(true)
+    clickButton(previewLabel)
+    const corrected = previewIdentity()
+    report({ ...corrected, source: first.source })
+    report({ ...corrected, channel: first.channel })
+    expect(screen.queryByRole('region', { name: 'JavaScriptの実行エラー' })).toBeNull()
+    expect(checkbox.checked).toBe(false)
+    confirmPreview(1)
+    expect(onComplete).toHaveBeenCalledOnce()
+  })
+
   it.each(['', '  \n', '<space-only-edit>'])('blocks empty and superficial edits %j in a manual task', draft => {
     const challenge = getExperimentPracticeChallenge('html-840')!
     const onComplete = vi.fn()
