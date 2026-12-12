@@ -60,7 +60,7 @@ function emptyPrerequisiteCatalog(): RouteCatalog {
 }
 
 // ノードの位置を0始まりで取得する。見つからない場合は-1が返る。
-function routeIndex(route: readonly { nodeId: MvpNodeId }[], nodeId: MvpNodeId): number {
+function routeIndex(route: readonly { nodeId: string }[], nodeId: MvpNodeId): number {
   return route.findIndex(item => item.nodeId === nodeId)
 }
 
@@ -410,7 +410,7 @@ describe('KAI-36 auxiliary error review', () => {
     expect(input).toEqual(snapshot)
     const ids = result.route.map(item => item.nodeId)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids.every(id => MVP_NODE_IDS.includes(id))).toBe(true)
+    expect(ids.every(id => new Set<string>(MVP_NODE_IDS).has(id))).toBe(true)
     expect(result.route.map(item => item.order)).toEqual(ids.map((_, index) => index + 1))
     expect(result.route.find(item => item.nodeId === 'html-040')?.reasons
       .map(reason => reason.reasonCode))

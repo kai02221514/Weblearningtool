@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 
 import {
-  resolvePilotLearningMaterial,
+  resolveLearningMaterial,
 } from '../features/material/pilotMaterials'
 import {
   getLearningShortcutAction,
@@ -112,7 +112,7 @@ export function LearningModule({
   currentNodeName,
   includeReflection,
 }: LearningModuleProps) {
-  const material = resolvePilotLearningMaterial(currentNodeId)
+  const material = resolveLearningMaterial(currentNodeId)
   const [currentPhase, setCurrentPhase] = useState<LearningPhase>('introduction')
   const [activeTab, setActiveTab] = useState<LearningFormat>('slides')
   const [slideIndex, setSlideIndex] = useState(0)
@@ -317,6 +317,20 @@ export function LearningModule({
                   </Card>
                 </TabsContent>
               </Tabs>
+              {material.references?.length ? (
+                <details className="mt-5 text-sm">
+                  <summary className="cursor-pointer">出典・さらに読む</summary>
+                  <ul className="mt-2 list-disc space-y-1 pl-6">
+                    {material.references.map(reference => (
+                      <li key={reference.url}>
+                        <a className="text-blue-700 underline" href={reference.url} target="_blank" rel="noreferrer">
+                          {reference.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
             </CardContent>
           </Card>
         )}

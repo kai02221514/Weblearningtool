@@ -14,6 +14,7 @@ import {
 import {
   PILOT_MATERIAL_NODE_IDS,
   type LearningMaterialDefinition,
+  type PilotMaterialNodeId,
 } from './types'
 
 interface DisplayToken {
@@ -110,6 +111,12 @@ function getSourceSection(
     start + startHeading.length,
   )
   return normalizedSourceDocument.slice(start, nextSection < 0 ? undefined : nextSection)
+}
+
+function requirePilotNodeId(nodeId: string): PilotMaterialNodeId {
+  const knownId = PILOT_MATERIAL_NODE_IDS.find(id => id === nodeId)
+  if (!knownId) throw new Error(`Unknown pilot material: ${nodeId}`)
+  return knownId
 }
 
 function getSourceDisplayTokens(
@@ -333,7 +340,7 @@ describe('pilot learning material catalog', () => {
   testOriginalEdition('matches every displayed value to the corresponding reviewed source section in order', () => {
     for (const material of getPilotLearningMaterials()) {
       expect(getMaterialDisplayTokens(material)).toEqual(
-        getSourceDisplayTokens(sourceDocument, material.nodeId),
+        getSourceDisplayTokens(sourceDocument, requirePilotNodeId(material.nodeId)),
       )
     }
   })
@@ -354,7 +361,7 @@ describe('pilot learning material catalog', () => {
     if (!material) throw new Error('Missing pilot material: html-010')
 
     expect(getMaterialDisplayTokens(changeFirstCodeIndentation(material))).not.toEqual(
-      getSourceDisplayTokens(sourceDocument, material.nodeId),
+      getSourceDisplayTokens(sourceDocument, requirePilotNodeId(material.nodeId)),
     )
   })
 

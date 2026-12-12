@@ -1,5 +1,5 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config/supabase'
-import { isMvpNodeId, type MvpNodeId } from '../domain/mvpScope'
+import { isLearningNodeId, type LearningNodeId } from '../domain/mvpScope'
 
 const completionsUrl = `${SUPABASE_URL}/rest/v1/user_learning_completions`
 
@@ -11,7 +11,7 @@ function headers(accessToken: string) {
   return { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${accessToken}` }
 }
 
-export async function loadCompletedNodes(accessToken: string): Promise<MvpNodeId[]> {
+export async function loadCompletedNodes(accessToken: string): Promise<LearningNodeId[]> {
   const message = '保存済みの学習進捗を読み込めませんでした。時間をおいて、もう一度確認してください。'
   try {
     const response = await fetch(`${completionsUrl}?select=node_id`, { headers: headers(accessToken) })
@@ -20,7 +20,7 @@ export async function loadCompletedNodes(accessToken: string): Promise<MvpNodeId
     if (!Array.isArray(rows)) throw new Error(message)
     return rows.map(row => {
       const nodeId: unknown = row?.node_id
-      if (typeof nodeId !== 'string' || !isMvpNodeId(nodeId)) throw new Error(message)
+      if (typeof nodeId !== 'string' || !isLearningNodeId(nodeId)) throw new Error(message)
       return nodeId
     })
   } catch {

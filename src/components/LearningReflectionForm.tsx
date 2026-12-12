@@ -5,7 +5,7 @@ import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
 import { Textarea } from './ui/textarea'
 import { LearningFlowProgress } from './LearningFlowProgress'
-import type { MvpNodeId } from '../domain/mvpScope'
+import type { LearningNodeId } from '../domain/mvpScope'
 import {
   MAX_METACOGNITION_NOTE_LENGTH,
   METACOGNITION_CONCEPTS,
@@ -33,7 +33,7 @@ interface LearningReflectionFormProps {
   currentNodeName: string
   learningObjective: string
   savedReflection?: ReflectionAnswers
-  metacognition?: { nodeId: MvpNodeId; saved?: MetacognitionRecord }
+  metacognition?: { nodeId: LearningNodeId; saved?: MetacognitionRecord }
   recommendationOptions?: readonly { nodeId: string; label: string }[]
 }
 
@@ -197,7 +197,7 @@ export function LearningReflectionForm({
                   />
                 </div>
                 </>}
-                {recommendationOptions && (
+                {recommendationOptions && recommendationOptions.length > 0 && (
                   <fieldset className="space-y-2" disabled={isSaving}>
                     <legend className="font-medium">次に確認したい関連単元（任意・最大2件）</legend>
                     <p className="text-sm text-muted-foreground">

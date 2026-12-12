@@ -1,4 +1,6 @@
-import { isMvpNodeId, type MvpNodeId } from '../../domain/mvpScope'
+import { isExperimentNodeId } from '../../domain/experimentCurriculum'
+import { resolveExperimentQuiz } from './experimentQuizCatalog'
+import { isMvpNodeId, type LearningNodeId } from '../../domain/mvpScope'
 import {
   gradeQuizSubmission,
   type QuizGradingResult,
@@ -25,9 +27,13 @@ export type QuizSubmissionGrader = (
   submission: QuizSubmission,
 ) => QuizGradingResult
 
-const pilotQuizByNodeId = new Map<MvpNodeId, QuizDefinition>(
+const pilotQuizByNodeId = new Map<LearningNodeId, QuizDefinition>(
   getPilotQuizDefinitions().map(quiz => [quiz.nodeId, quiz])
 )
+
+export function resolveQuizByNodeId(nodeId: string): QuizDefinition | null {
+  return isExperimentNodeId(nodeId) ? resolveExperimentQuiz(nodeId) : resolvePilotQuizByNodeId(nodeId)
+}
 
 export function resolvePilotQuizByNodeId(nodeId: string): QuizDefinition | null {
   if (!isMvpNodeId(nodeId)) return null

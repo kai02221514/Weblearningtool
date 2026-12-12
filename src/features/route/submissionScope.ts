@@ -1,4 +1,4 @@
-import { getMvpLearningNodes, type MvpNodeId } from '../../domain/mvpScope'
+import { getLearningNodes, type MvpNodeId } from '../../domain/mvpScope'
 import type { RouteProgressState } from './routeRuntime'
 
 export const SUBMISSION_NODE_IDS = [
@@ -6,8 +6,8 @@ export const SUBMISSION_NODE_IDS = [
 ] as const satisfies readonly MvpNodeId[]
 
 const submissionNodes = new Set<string>(SUBMISSION_NODE_IDS)
-const mvpNodesById = new Map<string, ReturnType<typeof getMvpLearningNodes>[number]>(
-  getMvpLearningNodes().map(node => [node.id, node]),
+const learningNodesById = new Map<string, ReturnType<typeof getLearningNodes>[number]>(
+  getLearningNodes().map(node => [node.id, node]),
 )
 
 export function isSubmissionNode(nodeId: string): boolean {
@@ -18,7 +18,7 @@ export function getUnmetPrerequisites(
   nodeId: string,
   progress: Pick<RouteProgressState, 'completedNodeIds' | 'assumedNodeIds'>,
 ): string[] {
-  return (mvpNodesById.get(nodeId)?.prerequisites ?? []).filter(id => (
+  return (learningNodesById.get(nodeId)?.prerequisites ?? []).filter(id => (
     !progress.completedNodeIds.includes(id) && !progress.assumedNodeIds.includes(id)
   ))
 }

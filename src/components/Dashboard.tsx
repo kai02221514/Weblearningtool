@@ -20,7 +20,7 @@ import {
   Lightbulb,
   LogOut,
 } from 'lucide-react'
-import { getMvpLearningNodes } from '../domain/mvpScope'
+import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
 import { getUnmetPrerequisites, isSubmissionNode, SUBMISSION_NODE_IDS } from '../features/route/submissionScope'
 import {
@@ -58,9 +58,10 @@ interface DashboardProps {
   notice: 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
   submissionMode?: boolean
   persistentProgress?: boolean
+  nodes?: readonly LearningNode[]
 }
 
-const learningNodesArray = getMvpLearningNodes()
+const defaultNodes = getMvpLearningNodes()
 
 export function Dashboard({
   onStartLearning,
@@ -81,6 +82,7 @@ export function Dashboard({
   notice,
   submissionMode = false,
   persistentProgress = false,
+  nodes: learningNodesArray = defaultNodes,
 }: DashboardProps) {
   const overallProgress = (progress.completedNodeIds.length / progress.totalNodes) * 100
   const averageQuizScore = progress.quizScores.length > 0 
@@ -142,7 +144,10 @@ export function Dashboard({
   const submissionComplete = submissionMode && SUBMISSION_NODE_IDS.every(id => progress.completedNodeIds.includes(id))
   const mvpComplete = !submissionMode && visibleNodes.every(node => progress.completedNodeIds.includes(node.id))
   const completionMessage = submissionComplete ? '提出版のHTML基礎4単元をすべて完了しました。'
-    : mvpComplete ? 'MVPの12単元をすべて完了しました。' : null
+    : mvpComplete ? learningNodesArray === defaultNodes
+      ? 'MVPの12単元をすべて完了しました。'
+      : `実験教材の${visibleNodes.length}単元をすべて完了しました。`
+      : null
   const routeStatusMessage = routeResult.status === 'error'
     ? getRouteStatusMessage(routeResult.status)
     : completionMessage ?? (submissionMode && recommendations.length === 0
@@ -163,7 +168,9 @@ export function Dashboard({
               </Avatar>
               <div>
                 <h1 className="text-2xl">おかえりなさい、{userData?.displayName || 'ユーザー'}さん！</h1>
-                <p className="text-muted-foreground">今日も学習を続けましょう</p>
+                <p className="text-muted-foreground">
+                  {learningNodesArray === defaultNodes ? '今日も学習を続けましょう' : '実験教材 · ToDoと投稿フォーム'}
+                </p>
               </div>
             </div>
             <div className="dashboard-header-actions flex flex-wrap gap-2">

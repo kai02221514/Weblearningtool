@@ -1,5 +1,5 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config/supabase'
-import { isMvpNodeId, type MvpNodeId } from '../domain/mvpScope'
+import { isLearningNodeId, type LearningNodeId } from '../domain/mvpScope'
 import {
   isGoalAttainment,
   isPracticeErrorId,
@@ -44,7 +44,7 @@ export async function loadLearningRecords(accessToken: string): Promise<{
     if (!Array.isArray(reflections) || !Array.isArray(practiceReviews)) throw new Error()
     return {
       reflections: reflections.map(row => {
-        if (!row || !isMvpNodeId(row.node_id)
+        if (!row || !isLearningNodeId(row.node_id)
           || !(row.goal_attainment === null || isGoalAttainment(row.goal_attainment))
           || typeof row.difficulty !== 'string' || typeof row.next_action !== 'string'
           || typeof row.updated_at !== 'string' || !Number.isFinite(Date.parse(row.updated_at))) throw new Error()
@@ -57,7 +57,7 @@ export async function loadLearningRecords(accessToken: string): Promise<{
         }
       }),
       practiceReviews: practiceReviews.map(row => {
-        if (!row || !isMvpNodeId(row.node_id)
+        if (!row || !isLearningNodeId(row.node_id)
           || !Array.isArray(row.error_ids) || !row.error_ids.every(isPracticeErrorId)) throw new Error()
         return { nodeId: row.node_id, errorIds: row.error_ids }
       }),
@@ -67,14 +67,14 @@ export async function loadLearningRecords(accessToken: string): Promise<{
   }
 }
 
-export async function savePracticeReview(accessToken: string, nodeId: MvpNodeId, errorIds: readonly PracticeErrorId[]) {
+export async function savePracticeReview(accessToken: string, nodeId: LearningNodeId, errorIds: readonly PracticeErrorId[]) {
   await request(accessToken, 'rpc/save_practice_review', 'コードチェックを保存できませんでした。もう一度「条件を確認」を押してください。', {
     p_node_id: nodeId,
     p_error_ids: errorIds,
   })
 }
 
-export async function completeUnitWithReflection(accessToken: string, nodeId: MvpNodeId, answers: ReflectionAnswers) {
+export async function completeUnitWithReflection(accessToken: string, nodeId: LearningNodeId, answers: ReflectionAnswers) {
   await request(accessToken, 'rpc/complete_unit_with_reflection', '単元の完了と振り返りを保存できませんでした。入力を残したまま再試行できます。', {
     p_node_id: nodeId,
     p_goal_attainment: answers.goalAttainment,

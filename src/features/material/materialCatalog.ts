@@ -1,4 +1,4 @@
-import { isMvpNodeId, MVP_NODE_IDS } from '../../domain/mvpScope'
+import { isLearningNodeId, MVP_NODE_IDS, type LearningNodeId } from '../../domain/mvpScope'
 import {
   MATERIAL_REVIEW_STATUSES,
   type LearningMaterialBlock,
@@ -25,7 +25,7 @@ function isBlock(value: unknown): value is LearningMaterialBlock {
     case 'paragraph':
       return hasText(value.content)
     case 'code':
-      return (value.language === 'html' || value.language === 'css') && hasText(value.content)
+      return (value.language === 'html' || value.language === 'css' || value.language === 'javascript') && hasText(value.content)
     case 'list':
       return typeof value.ordered === 'boolean' && isNonemptyStringArray(value.items)
     case 'table': {
@@ -44,16 +44,19 @@ function isSection(value: unknown): value is LearningMaterialSection {
 }
 
 function isMaterial(value: unknown): value is LearningMaterialDefinition {
-  if (!isRecord(value) || typeof value.nodeId !== 'string' || !isMvpNodeId(value.nodeId)) return false
+  if (!isRecord(value) || typeof value.nodeId !== 'string' || !isLearningNodeId(value.nodeId)) return false
 
-  const { title, reviewStatus, statusNote, sourceDocumentPath, sourceSection, sections } = value
+  const { title, reviewStatus, statusNote, sourceDocumentPath, sourceSection, sections, references } = value
   return hasText(title) && MATERIAL_REVIEW_STATUSES.some(status => status === reviewStatus)
     && hasText(statusNote) && hasText(sourceDocumentPath) && hasText(sourceSection)
     && Array.isArray(sections) && sections.length > 0 && sections.every(isSection)
     && new Set(sections.map(section => section.sectionId)).size === sections.length
+    && (references === undefined || (Array.isArray(references) && references.every(reference =>
+      isRecord(reference) && hasText(reference.label) && typeof reference.url === 'string' && /^https:\/\//.test(reference.url),
+    )))
 }
 
-export function createMaterialCatalog(data: unknown): {
+export function createMaterialCatalog(data: unknown, nodeIds: readonly LearningNodeId[] = MVP_NODE_IDS): {
   version: string
   materials: readonly LearningMaterialDefinition[]
   byNodeId: ReadonlyMap<string, LearningMaterialDefinition>
@@ -69,6 +72,9 @@ export function createMaterialCatalog(data: unknown): {
       const label = isRecord(material) && hasText(material.nodeId) ? material.nodeId : index + 1
       throw new Error(`Invalid learning material in ${version}: ${label}`)
     }
+    if (!nodeIds.includes(material.nodeId)) {
+      throw new Error(`Invalid learning material in ${version}: ${material.nodeId}`)
+    }
     if (byNodeId.has(material.nodeId)) {
       throw new Error(`Duplicate learning material in ${version}: ${material.nodeId}`)
     }
@@ -77,7 +83,7 @@ export function createMaterialCatalog(data: unknown): {
 
   return {
     version,
-    materials: MVP_NODE_IDS.map(nodeId => {
+    materials: nodeIds.map(nodeId => {
       const material = byNodeId.get(nodeId)
       if (!material) throw new Error(`Missing learning material in ${version}: ${nodeId}`)
       return material

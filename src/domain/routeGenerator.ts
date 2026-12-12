@@ -1,6 +1,7 @@
 // エラーIDから復習候補ノードへ結び付ける参照データを読み込む。
 import errorMappingsData from "../data/errorMappings";
-import { isMvpNodeId, MVP_NODE_IDS, type MvpNodeId } from "./mvpScope";
+import { isLearningNodeId, type LearningNodeId } from "./mvpScope";
+import { EXPERIMENT_CATALOG_VERSION, EXPERIMENT_ERROR_DATA_VERSION } from "./experimentCurriculum";
 import {
   ROUTE_SPEC_VERSION,
   type RecommendationReason,
@@ -40,7 +41,7 @@ function createErrorResult(
   return {
     specVersion: ROUTE_SPEC_VERSION,
     catalogVersion: input.catalog.catalogVersion,
-    dataVersion: ROUTE_DATA_VERSION,
+    dataVersion: input.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_ERROR_DATA_VERSION : ROUTE_DATA_VERSION,
     status: "error",
     nextNodeId: null,
     route: [],
@@ -74,25 +75,28 @@ export function routeGenerator(
   const completedNodeIds = normalizeNodeIds(
     input.progress.completedNodeIds,
     warnings,
+    catalog,
   );
   const progressAssumedNodeIds = normalizeNodeIds(
     input.progress.assumedNodeIds,
     warnings,
+    catalog,
   );
   const diagnosisAssumedNodeIds = normalizeNodeIds(
     input.diagnosis?.assumedNodeIds ?? [],
     warnings,
+    catalog,
   );
   // 入力された進捗と今回の診断にある習得仮定を、重複のない1つの集合へ統合する。
-  const assumedNodeIds = new Set<MvpNodeId>([
+  const assumedNodeIds = new Set<LearningNodeId>([
     ...progressAssumedNodeIds,
     ...diagnosisAssumedNodeIds,
   ]);
 
   // 学習中ノードもMVP内のIDだけを採用し、未知なら推薦には使わない。
-  let inProgressNodeId: MvpNodeId | null = null;
+  let inProgressNodeId: LearningNodeId | null = null;
   if (input.progress.inProgressNodeId !== null) {
-    if (isMvpNodeId(input.progress.inProgressNodeId)) {
+    if (isLearningNodeId(input.progress.inProgressNodeId) && catalog.prerequisitesByNodeId.has(input.progress.inProgressNodeId)) {
       inProgressNodeId = input.progress.inProgressNodeId;
     } else {
       addUnknownWarning(warnings, input.progress.inProgressNodeId);
@@ -100,19 +104,19 @@ export function routeGenerator(
   }
 
   // 履歴ごとに最新の有効状態だけを選び、現在も有効な不合格・未解消エラーを取り出す。
-  const quizzes = currentQuizResults(input.quizResults, warnings);
+  const quizzes = currentQuizResults(input.quizResults, warnings, catalog);
   const activeQuizFailures = quizzes.current.filter((result) => !result.passed);
-  const errors = currentErrorStates(input.errorHistory, warnings);
+  const errors = currentErrorStates(input.errorHistory, warnings, catalog);
   const activeErrors = errors.current.filter((state) => !state.entry.resolved);
   // 振り返りは有効な記録のうち最新の1件を利用する。
-  const reflection = currentReflection(input.reflections, warnings);
+  const reflection = currentReflection(input.reflections, warnings, catalog);
 
   // 不合格になったノードを集め、習得仮定を取り消す対象として後で利用する。
-  const failedNodeIds = new Set<MvpNodeId>(
-    activeQuizFailures.map((result) => result.nodeId).filter(isMvpNodeId),
+  const failedNodeIds = new Set<LearningNodeId>(
+    activeQuizFailures.map((result) => result.nodeId).filter(isLearningNodeId),
   );
   // 未解消エラーが直接指している主推薦ノードも、習得仮定を取り消す対象にする。
-  const primaryErrorNodeIds = new Set<MvpNodeId>();
+  const primaryErrorNodeIds = new Set<LearningNodeId>();
   for (const { mapping } of activeErrors) {
     for (const nodeRef of mapping.nodeRefs) {
       if (nodeRef.priority === 1) primaryErrorNodeIds.add(nodeRef.nodeId);
@@ -120,26 +124,26 @@ export function routeGenerator(
   }
 
   // 元の習得仮定をコピーし、テストやエラーで反証されたノードだけを取り除く。
-  const effectiveAssumedNodeIds = new Set<MvpNodeId>(assumedNodeIds);
+  const effectiveAssumedNodeIds = new Set<LearningNodeId>(assumedNodeIds);
   primaryErrorNodeIds.forEach((nodeId) =>
     effectiveAssumedNodeIds.delete(nodeId),
   );
   failedNodeIds.forEach((nodeId) => effectiveAssumedNodeIds.delete(nodeId));
 
   // 完了済みまたは習得仮定のノードは、新規学習候補から除外するための基準にする。
-  const baseSatisfiedNodeIds = new Set<MvpNodeId>(completedNodeIds);
+  const baseSatisfiedNodeIds = new Set<LearningNodeId>(completedNodeIds);
   assumedNodeIds.forEach((nodeId) => baseSatisfiedNodeIds.add(nodeId));
   // 前提充足の判定では、反証された習得仮定を除外する。
   // これにより、必要ならそのノードが前提学習としてルートへ戻る。
-  const prerequisiteSatisfiedNodeIds = new Set<MvpNodeId>(completedNodeIds);
+  const prerequisiteSatisfiedNodeIds = new Set<LearningNodeId>(completedNodeIds);
   effectiveAssumedNodeIds.forEach((nodeId) =>
     prerequisiteSatisfiedNodeIds.add(nodeId),
   );
 
   // 同じノードが複数の理由で推薦されるため、ノードIDごとに推薦シグナルをまとめる。
-  const signalsByNodeId = new Map<MvpNodeId, CandidateSignal[]>();
+  const signalsByNodeId = new Map<LearningNodeId, CandidateSignal[]>();
   // シグナルには優先度・理由・日時・回数・候補として有効かを保持する。
-  const addSignal = (nodeId: MvpNodeId, signal: CandidateSignal): void => {
+  const addSignal = (nodeId: LearningNodeId, signal: CandidateSignal): void => {
     const signals = signalsByNodeId.get(nodeId) ?? [];
     signals.push(signal);
     signalsByNodeId.set(nodeId, signals);
@@ -178,7 +182,7 @@ export function routeGenerator(
 
   // P3/P4: 最新の不合格から受験単元と誤答に対応する前提単元を候補にする。
   for (const result of activeQuizFailures) {
-    if (!isMvpNodeId(result.nodeId)) continue;
+    if (!isLearningNodeId(result.nodeId)) continue;
     addSignal(result.nodeId, {
       priority: 3,
       reason: quizReason(result),
@@ -186,7 +190,7 @@ export function routeGenerator(
       repetition: result.attempt,
       eligible: true,
     });
-    for (const { nodeId, signal } of auxiliaryQuizSignals(result, warnings)) {
+    for (const { nodeId, signal } of auxiliaryQuizSignals(result, warnings, catalog)) {
       addSignal(nodeId, signal);
     }
   }
@@ -214,10 +218,10 @@ export function routeGenerator(
   }
 
   // 診断がない場合はDG-RULE-4相当としてhtml-000を開始位置にする。
-  const diagnosisStartNodeId = input.diagnosis?.startNodeId ?? "html-000";
+  const diagnosisStartNodeId = input.diagnosis?.startNodeId ?? catalog.nodeIds[0];
   const diagnosisRuleId = input.diagnosis?.matchedRuleId ?? "DG-RULE-4";
   // P6: ここまで理由が付かず、完了・習得仮定でもないノードを新規学習候補にする。
-  for (const nodeId of MVP_NODE_IDS) {
+  for (const nodeId of catalog.nodeIds) {
     if (baseSatisfiedNodeIds.has(nodeId) || signalsByNodeId.has(nodeId))
       continue;
     addSignal(nodeId, {
@@ -240,7 +244,7 @@ export function routeGenerator(
   }
 
   // ノード単位の最終候補を作り、複数のシグナルを1ノードへ集約する。
-  const candidates = new Map<MvpNodeId, Candidate>();
+  const candidates = new Map<LearningNodeId, Candidate>();
   for (const [nodeId, signals] of signalsByNodeId) {
     // そのノードに有効なシグナルが一つもなければ、候補には採用しない。
     if (!signals.some((signal) => signal.eligible)) continue;
@@ -286,8 +290,8 @@ export function routeGenerator(
 
   // 対象ノードまでの未充足前提を再帰的にたどり、すべて候補へ追加する。
   const addPrerequisites = (
-    nodeId: MvpNodeId,
-    originalNodeId: MvpNodeId,
+    nodeId: LearningNodeId,
+    originalNodeId: LearningNodeId,
     inheritedPriority: Priority,
   ): void => {
     const prerequisites = catalog.prerequisitesByNodeId.get(nodeId) ?? [];
@@ -344,7 +348,7 @@ export function routeGenerator(
 
   // 前提関係を守りながら候補を一つずつ取り出す、トポロジカルソートを行う。
   const remainingNodeIds = new Set(candidates.keys());
-  const emittedNodeIds = new Set<MvpNodeId>();
+  const emittedNodeIds = new Set<LearningNodeId>();
   const orderedCandidates: Candidate[] = [];
   while (remainingNodeIds.size > 0) {
     // 前提が完了済み、習得仮定、またはすでに出力済みの候補だけを「準備完了」とする。
@@ -377,7 +381,7 @@ export function routeGenerator(
   }
 
   // 内部処理の防御として、MVP外のノードが出力へ混入していないか最終確認する。
-  if (orderedCandidates.some((candidate) => !isMvpNodeId(candidate.nodeId))) {
+  if (orderedCandidates.some((candidate) => !catalog.prerequisitesByNodeId.has(candidate.nodeId))) {
     warnings.add("NON_MVP_OUTPUT");
     return createErrorResult(input, warnings);
   }
@@ -397,7 +401,7 @@ export function routeGenerator(
     errors.validInputCount > 0 ||
     reflection.validInputCount > 0;
   // 12ノードすべてが実際の完了集合に入っているかを確認する。
-  const allNodesCompleted = MVP_NODE_IDS.every((nodeId) =>
+  const allNodesCompleted = catalog.nodeIds.every((nodeId) =>
     completedNodeIds.has(nodeId),
   );
   // 空ルートかつ全完了ならcompleted、診断も進捗もなければinsufficient-input、それ以外はactive。
@@ -412,7 +416,7 @@ export function routeGenerator(
   return {
     specVersion: ROUTE_SPEC_VERSION,
     catalogVersion: input.catalog.catalogVersion,
-    dataVersion: ROUTE_DATA_VERSION,
+    dataVersion: input.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_ERROR_DATA_VERSION : ROUTE_DATA_VERSION,
     status,
     // 完了時は次ノードなし。それ以外はルート先頭を次の学習候補とする。
     nextNodeId: status === "completed" ? null : (route[0]?.nodeId ?? null),

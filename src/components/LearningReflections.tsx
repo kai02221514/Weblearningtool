@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
-import { getMvpLearningNodes } from '../domain/mvpScope'
+import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
 import {
   GOAL_ATTAINMENT,
   getPracticeErrorMappings,
@@ -16,9 +16,10 @@ import {
   type MetacognitionRecord,
 } from '../features/learning/metacognition'
 
-const nodes = getMvpLearningNodes()
+const defaultNodes = getMvpLearningNodes()
 
 interface LearningReflectionsProps {
+  nodes?: readonly LearningNode[]
   onDashboard: () => void
   onStartLearning: (nodeId: string) => void
   canStartLearning: (nodeId: string) => boolean
@@ -28,6 +29,7 @@ interface LearningReflectionsProps {
 }
 
 export function LearningReflections({
+  nodes = defaultNodes,
   onDashboard,
   onStartLearning,
   canStartLearning,

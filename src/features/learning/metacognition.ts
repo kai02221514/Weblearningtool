@@ -1,5 +1,6 @@
-import type { MvpNodeId } from '../../domain/mvpScope'
+import type { LearningNodeId, MvpNodeId } from '../../domain/mvpScope'
 
+export const EXPERIMENT_METACOGNITION_VERSION = 'metacognition/experiment-v1'
 export const METACOGNITION_VERSION = 'metacognition/1'
 export const METACOGNITION_NONE = 'none'
 export const MAX_METACOGNITION_NOTE_LENGTH = 500
@@ -11,7 +12,7 @@ export interface MetacognitionAnswers {
 }
 
 export interface MetacognitionRecord extends MetacognitionAnswers {
-  nodeId: MvpNodeId
+  nodeId: LearningNodeId
   version: string
   updatedAt: string
 }
@@ -21,7 +22,7 @@ interface MetacognitionConcept {
   label: string
 }
 
-export const METACOGNITION_CONCEPTS = {
+const legacyConcepts = {
   'html-000': [
     { id: 'html-structure', label: 'HTMLで見出しや段落などの構造を表す' },
     { id: 'css-appearance', label: 'CSSで文字色などの見た目を整える' },
@@ -85,3 +86,31 @@ export const METACOGNITION_CONCEPTS = {
     { id: 'margin', label: 'marginは枠の外側にある余白' },
   ],
 } satisfies Record<MvpNodeId, readonly MetacognitionConcept[]>
+
+export const METACOGNITION_CONCEPTS = {
+  ...legacyConcepts,
+  'html-800': legacyConcepts['html-000'],
+  'html-810': legacyConcepts['html-010'],
+  'html-840': legacyConcepts['html-040'],
+  'css-811': legacyConcepts['css-011'],
+  'html-880': [
+    { id: 'label-link', label: 'labelのforと入力欄のidを結び付ける' },
+    { id: 'field-name', label: '入力欄のnameがフォームデータのキーになる' },
+    { id: 'submit-button', label: '送信ボタンをフォームの中に置く' },
+  ],
+  'js-810': [
+    { id: 'select-by-id', label: 'idとセレクタを対応させて要素を見つける' },
+    { id: 'current-value', label: '入力欄のvalueから現在の文字を読む' },
+    { id: 'missing-element', label: '要素が見つからない場合のnullを扱う' },
+  ],
+  'js-820': [
+    { id: 'event-kind', label: '入力時とフォーム送信時でイベントを使い分ける' },
+    { id: 'callback', label: '呼び出し結果でなく、関数をリスナーに渡す' },
+    { id: 'default-action', label: 'preventDefaultでブラウザーの既定動作を止める' },
+  ],
+  'js-830': [
+    { id: 'form-data', label: 'FormDataからnameをキーにして取り出す' },
+    { id: 'validate-text', label: '空文字や空白だけの入力を除く' },
+    { id: 'append-text', label: '要素を作り、textContentで文字を入れて一覧に加える' },
+  ],
+} satisfies Record<LearningNodeId, readonly MetacognitionConcept[]>

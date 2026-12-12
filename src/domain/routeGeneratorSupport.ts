@@ -1,9 +1,8 @@
 // エラーIDに対応する教材ノードと優先度を参照する。
-import {
-  getMvpErrorMapping,
-  type MvpErrorMapping,
-} from "../data/errorMappings";
-import { isMvpNodeId, MVP_NODE_IDS, type MvpNodeId } from "./mvpScope";
+import { getMvpErrorMapping } from "../data/errorMappings";
+import { EXPERIMENT_CATALOG_VERSION, EXPERIMENT_NODE_IDS } from "./experimentCurriculum";
+import { EXPERIMENT_PRACTICE_ERRORS } from "../features/practice/experimentErrorChecks";
+import { isLearningNodeId, MVP_NODE_IDS, type LearningNodeId } from "./mvpScope";
 import type {
   ErrorHistoryEntry,
   QuizResult,
@@ -19,7 +18,8 @@ export type Priority = 1 | 2 | 3 | 4 | 5 | 6;
 
 // 検証済みカタログは、ノードIDから前提ノードをすぐ引けるMapとして扱う。
 export interface ValidCatalog {
-  prerequisitesByNodeId: Map<MvpNodeId, MvpNodeId[]>;
+  prerequisitesByNodeId: Map<LearningNodeId, LearningNodeId[]>;
+  nodeIds: readonly LearningNodeId[];
 }
 
 // 1つの入力事実から生まれた推薦シグナル。
@@ -35,7 +35,7 @@ export interface CandidateSignal {
 
 // 1つの教材ノードに集約された推薦候補。複数のシグナルと理由を持てる。
 export interface Candidate {
-  nodeId: MvpNodeId;
+  nodeId: LearningNodeId;
   signals: CandidateSignal[];
   reasons: RecommendationReason[];
 }
@@ -43,22 +43,22 @@ export interface Candidate {
 // 検証済みエラー履歴と、対応する教材ノード定義を組にする。
 interface ValidErrorState {
   entry: ErrorHistoryEntry;
-  mapping: MvpErrorMapping;
+  mapping: { nodeRefs: readonly { nodeId: LearningNodeId; priority: number }[] };
 }
 
 // 不明なノードIDを除去した後の振り返りデータ。
 interface ValidReflectionState {
-  nodeId: MvpNodeId;
-  struggledNodeIds: MvpNodeId[];
+  nodeId: LearningNodeId;
+  struggledNodeIds: LearningNodeId[];
   submittedAt: string;
 }
 
 // MVP_NODE_IDS内の位置を保持し、同点時に正式な教材順で並べられるようにする。
 const catalogOrder = new Map<string, number>(
-  MVP_NODE_IDS.map((nodeId, index) => [nodeId, index]),
+  [...MVP_NODE_IDS, ...EXPERIMENT_NODE_IDS].map((nodeId, index) => [nodeId, index]),
 );
 // 各MVPノードに対応する正規の確認テストIDを、検索しやすいSetにする。
-const knownQuizIds = new Set(MVP_NODE_IDS.map((nodeId) => `quiz-${nodeId}`));
+const knownQuizIds = new Set([...MVP_NODE_IDS, ...EXPERIMENT_NODE_IDS].map((nodeId) => `quiz-${nodeId}`));
 
 // 1ノード内に複数の理由がある場合の、理由表示の固定順。
 const reasonOrder: Record<RecommendationReasonCode, number> = {
@@ -86,7 +86,7 @@ function compareNumbersDescending(left: number, right: number): number {
 }
 
 // ノードIDの文字列順ではなく、MVPカタログに定義された学習順で比較する。
-function compareCatalogOrder(left: MvpNodeId, right: MvpNodeId): number {
+function compareCatalogOrder(left: LearningNodeId, right: LearningNodeId): number {
   return (
     (catalogOrder.get(left) ?? Number.MAX_SAFE_INTEGER) -
     (catalogOrder.get(right) ?? Number.MAX_SAFE_INTEGER)
@@ -102,27 +102,28 @@ export function warningList(
 
 // カタログがMVPの完全な前提グラフとして使えるか検査し、使えなければnullを返す。
 export function validateCatalog(catalog: RouteCatalog): ValidCatalog | null {
+  const nodeIds = catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_NODE_IDS : MVP_NODE_IDS;
   // 版番号が空、またはノード数がMVPの12件と一致しなければ無効。
   if (
     catalog.catalogVersion.trim().length === 0 ||
-    catalog.nodes.length !== MVP_NODE_IDS.length
+    catalog.nodes.length !== nodeIds.length
   ) {
     return null;
   }
 
   // 各ノードを検査しながら、後続処理で使いやすい「ノードID → 前提一覧」へ変換する。
-  const prerequisitesByNodeId = new Map<MvpNodeId, MvpNodeId[]>();
+  const prerequisitesByNodeId = new Map<LearningNodeId, LearningNodeId[]>();
   for (const node of catalog.nodes) {
     // MVP外IDと、同じノードIDの重複を拒否する。
-    if (!isMvpNodeId(node.nodeId) || prerequisitesByNodeId.has(node.nodeId)) {
+    if (!isLearningNodeId(node.nodeId) || prerequisitesByNodeId.has(node.nodeId)) {
       return null;
     }
 
-    const prerequisites: MvpNodeId[] = [];
+    const prerequisites: LearningNodeId[] = [];
     // 1ノード内で同じ前提IDが重複していないかもSetで確認する。
     const prerequisiteIds = new Set<string>();
     for (const prerequisiteId of node.prerequisites) {
-      if (!isMvpNodeId(prerequisiteId) || prerequisiteIds.has(prerequisiteId)) {
+      if (!isLearningNodeId(prerequisiteId) || prerequisiteIds.has(prerequisiteId)) {
         return null;
       }
       prerequisiteIds.add(prerequisiteId);
@@ -132,7 +133,7 @@ export function validateCatalog(catalog: RouteCatalog): ValidCatalog | null {
   }
 
   // MVPの正規ノードが1件でも欠けていれば、完全なカタログとして扱わない。
-  if (MVP_NODE_IDS.some((nodeId) => !prerequisitesByNodeId.has(nodeId))) {
+  if (nodeIds.some((nodeId) => !prerequisitesByNodeId.has(nodeId))) {
     return null;
   }
 
@@ -144,8 +145,8 @@ export function validateCatalog(catalog: RouteCatalog): ValidCatalog | null {
   }
 
   // 深さ優先探索で前提関係の循環を調べる。visiting中のノードへ戻れば循環である。
-  const visitState = new Map<MvpNodeId, "visiting" | "visited">();
-  const hasCycle = (nodeId: MvpNodeId): boolean => {
+  const visitState = new Map<LearningNodeId, "visiting" | "visited">();
+  const hasCycle = (nodeId: LearningNodeId): boolean => {
     const state = visitState.get(nodeId);
     if (state === "visiting") return true;
     if (state === "visited") return false;
@@ -159,10 +160,10 @@ export function validateCatalog(catalog: RouteCatalog): ValidCatalog | null {
     return false;
   };
 
-  if (MVP_NODE_IDS.some(hasCycle)) return null;
+  if (nodeIds.some(hasCycle)) return null;
 
   // すべての検査を通過した場合だけ、型の確定した前提Mapを返す。
-  return { prerequisitesByNodeId };
+  return { prerequisitesByNodeId, nodeIds };
 }
 
 // 未知のIDを、共通形式の警告文字列として追加する。
@@ -177,11 +178,12 @@ export function addUnknownWarning(
 export function normalizeNodeIds(
   nodeIds: readonly string[],
   warnings: Set<RouteGenerationWarning>,
-): Set<MvpNodeId> {
+  catalog: ValidCatalog,
+): Set<LearningNodeId> {
   // Setに入れることで、有効なIDの重複も同時に取り除く。
-  const normalized = new Set<MvpNodeId>();
+  const normalized = new Set<LearningNodeId>();
   for (const nodeId of nodeIds) {
-    if (isMvpNodeId(nodeId)) {
+    if (isLearningNodeId(nodeId) && catalog.prerequisitesByNodeId.has(nodeId)) {
       normalized.add(nodeId);
     } else {
       addUnknownWarning(warnings, nodeId);
@@ -223,6 +225,7 @@ function quizAttemptEvidenceKey(result: QuizResult): string {
 export function currentQuizResults(
   quizResults: readonly QuizResult[],
   warnings: Set<RouteGenerationWarning>,
+  catalog: ValidCatalog,
 ): { current: QuizResult[]; validInputCount: number } {
   // 同じquizIdの履歴を同じ配列へ集める。
   const grouped = new Map<string, QuizResult[]>();
@@ -230,7 +233,7 @@ export function currentQuizResults(
 
   for (const result of quizResults) {
     // ノードIDとテストIDをそれぞれ検証し、未知なら警告を残して無視する。
-    const validNodeId = isMvpNodeId(result.nodeId);
+    const validNodeId = isLearningNodeId(result.nodeId) && catalog.prerequisitesByNodeId.has(result.nodeId);
     const validQuizId = knownQuizIds.has(result.quizId);
     if (!validNodeId) addUnknownWarning(warnings, result.nodeId);
     if (!validQuizId) addUnknownWarning(warnings, result.quizId);
@@ -283,14 +286,21 @@ function compareErrorEntries(
 export function currentErrorStates(
   errorHistory: readonly ErrorHistoryEntry[],
   warnings: Set<RouteGenerationWarning>,
+  catalog: ValidCatalog,
 ): { current: ValidErrorState[]; validInputCount: number } {
   const grouped = new Map<string, ValidErrorState[]>();
   let validInputCount = 0;
 
   for (const entry of errorHistory) {
     // 対応表にないエラーIDは推薦先を決められないため、警告を残して無視する。
-    const mapping = getMvpErrorMapping(entry.errorId);
-    if (!mapping) {
+    const experiment = EXPERIMENT_PRACTICE_ERRORS.find(error => error.errorId === entry.errorId);
+    const mapping = experiment ? {
+      nodeRefs: [
+        { nodeId: experiment.directNodeId, priority: 1 },
+        ...experiment.auxiliaryNodeIds.map(nodeId => ({ nodeId, priority: 2 })),
+      ],
+    } : getMvpErrorMapping(entry.errorId);
+    if (!mapping || mapping.nodeRefs.some(ref => !catalog.prerequisitesByNodeId.has(ref.nodeId))) {
       addUnknownWarning(warnings, entry.errorId);
       continue;
     }
@@ -342,22 +352,23 @@ function compareReflections(
 export function currentReflection(
   reflections: readonly ReflectionEntry[],
   warnings: Set<RouteGenerationWarning>,
+  catalog: ValidCatalog,
 ): { current: ValidReflectionState | null; validInputCount: number } {
   const validReflections: ValidReflectionState[] = [];
 
   for (const reflection of reflections) {
     // 振り返り元のノードが不明なら、その記録全体を候補から除外する。
-    if (!isMvpNodeId(reflection.nodeId)) {
+    if (!isLearningNodeId(reflection.nodeId) || !catalog.prerequisitesByNodeId.has(reflection.nodeId)) {
       addUnknownWarning(warnings, reflection.nodeId);
       for (const nodeId of reflection.struggledNodeIds) {
-        if (!isMvpNodeId(nodeId)) addUnknownWarning(warnings, nodeId);
+        if (!isLearningNodeId(nodeId) || !catalog.prerequisitesByNodeId.has(nodeId)) addUnknownWarning(warnings, nodeId);
       }
       continue;
     }
 
     // つまずきノードから未知値と重複を除き、MVPの教材順へ並べる。
     const struggledNodeIds = [
-      ...normalizeNodeIds(reflection.struggledNodeIds, warnings),
+      ...normalizeNodeIds(reflection.struggledNodeIds, warnings, catalog),
     ].sort(compareCatalogOrder);
     validReflections.push({
       nodeId: reflection.nodeId,
@@ -494,13 +505,14 @@ export function quizReason(result: QuizResult): RecommendationReason {
 export function auxiliaryQuizSignals(
   result: QuizResult,
   warnings: Set<RouteGenerationWarning>,
-): { nodeId: MvpNodeId; signal: CandidateSignal }[] {
+  catalog: ValidCatalog,
+): { nodeId: LearningNodeId; signal: CandidateSignal }[] {
   const auxiliary = result.auxiliaryReview;
   if (!auxiliary) return [];
 
-  const questionsByNode = new Map<MvpNodeId, Set<string>>();
+  const questionsByNode = new Map<LearningNodeId, Set<string>>();
   for (const { nodeId, questionId } of auxiliary.incorrectPrerequisites) {
-    if (!isMvpNodeId(nodeId)) {
+    if (!isLearningNodeId(nodeId) || !catalog.prerequisitesByNodeId.has(nodeId)) {
       addUnknownWarning(warnings, nodeId);
       continue;
     }

@@ -1,5 +1,6 @@
+import { EXPERIMENT_PRACTICE_ERRORS } from '../features/practice/experimentErrorChecks'
 import { useRef, useState } from 'react'
-import { getMvpLearningNodes } from '../domain/mvpScope'
+import { getLearningNodes } from '../domain/mvpScope'
 import type { PracticeErrorId } from '../features/learning/learningRecords'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
 import { SUBMISSION_NESTING_ERROR_ID } from '../features/practice/submissionNesting'
@@ -25,8 +26,8 @@ export function PostLearningSurvey({ survey, onSubmit, onLogout, onDashboard }: 
   const [error, setError] = useState('')
   const submitting = useRef(false)
   const questions = survey.questions.filter(question => question.available)
-  const recommendation = getMvpLearningNodes().find(node => node.id === survey.recommendation_node_id)
-  const errorLabel = survey.error_code ? errorLabels[survey.error_code] : undefined
+  const recommendation = getLearningNodes().find(node => node.id === survey.recommendation_node_id)
+  const errorLabel = survey.error_code ? errorLabels[survey.error_code] ?? EXPERIMENT_PRACTICE_ERRORS.find(item => item.errorId === survey.error_code)?.label : undefined
   const hasReferenceContext = survey.recommendation_node_id !== undefined || survey.error_code !== undefined
 
   const submit = async () => {

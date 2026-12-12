@@ -1,4 +1,4 @@
-import type { MvpNodeId } from '../domain/mvpScope'
+import type { LearningNodeId } from '../domain/mvpScope'
 import type { RecommendationReason } from '../domain/routeGeneration'
 import type { PracticeErrorId } from '../features/learning/learningRecords'
 import { requestExperimentProgress } from './experimentProgress'
@@ -11,7 +11,7 @@ export interface ExperimentSurvey {
   questions: { id: string; text: string; available: boolean }[]
   scale: { value: number; label: string }[]
   answers: Record<string, SurveyAnswer | 'not_applicable'> | null
-  recommendation_node_id?: MvpNodeId | null
+  recommendation_node_id?: LearningNodeId | null
   error_code?: PracticeErrorId | null
 }
 

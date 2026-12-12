@@ -106,7 +106,7 @@ describe('pilot quiz catalog', () => {
   })
 
   it('references only existing MVP nodes and does not list the target node as a prerequisite', () => {
-    const mvpNodeIds = new Set(MVP_NODE_IDS)
+    const mvpNodeIds = new Set<string>(MVP_NODE_IDS)
 
     for (const quiz of PILOT_QUIZ_CATALOG) {
       expect(mvpNodeIds.has(quiz.nodeId)).toBe(true)

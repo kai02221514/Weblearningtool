@@ -6,12 +6,15 @@ import { Tutorial } from './components/Tutorial'
 import { LearningModule } from './components/LearningModule'
 import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
+import { ExperimentPractice } from './components/ExperimentPractice'
+import { EXPERIMENT_CURRICULUM, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
+import { getExperimentPracticeChallenge } from './features/practice/experimentPracticeChallenges'
 import { Dashboard } from './components/Dashboard'
 import { PostLearningSurvey } from './components/PostLearningSurvey'
 import { Completion } from './components/Completion'
 import { LearningReflections } from './components/LearningReflections'
 import { LearningReflectionForm } from './components/LearningReflectionForm'
-import { getMvpLearningNodes, isMvpNodeId, MVP_NODE_IDS } from './domain/mvpScope'
+import { getMvpLearningNodes, isLearningNodeId, type LearningNode } from './domain/mvpScope'
 import type { QuizAttemptResult } from './features/quiz/attempts'
 import {
   applyDiagnosis,
@@ -36,14 +39,14 @@ import { learningProgressEnabled, loadCompletedNodes } from './utils/learningPro
 import { completeUnitWithReflection, loadLearningRecords, savePracticeReview } from './utils/learningRecords'
 import { hasReflection, type LearningReflection, type PracticeErrorId, type PracticeReview, type ReflectionAnswers } from './features/learning/learningRecords'
 import {
-  METACOGNITION_VERSION, type MetacognitionAnswers, type MetacognitionRecord,
+  EXPERIMENT_METACOGNITION_VERSION, METACOGNITION_VERSION, type MetacognitionAnswers, type MetacognitionRecord,
 } from './features/learning/metacognition'
 import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { getPilotPracticeChallenge } from './features/practice/pilotPracticeChallenges'
 import { Alert, AlertDescription } from './components/ui/alert'
 import { Button } from './components/ui/button'
 
-const learningNodes = getMvpLearningNodes()
+const legacyNodes = getMvpLearningNodes()
 
 function isResearchAccessDenied(error: unknown): boolean {
   return error instanceof ExperimentAccessError && error.status === 403
@@ -81,13 +84,13 @@ type SurveyOperation =
   | { kind: 'finish' }
   | { kind: 'logout' }
 
-const createInitialProgress = (): Progress => ({
+const createInitialProgress = (nodes: readonly LearningNode[]): Progress => ({
   completedNodeIds: [],
-  totalNodes: MVP_NODE_IDS.length,
+  totalNodes: nodes.length,
   currentStreak: 0,
   totalHours: 0,
-  currentNodeId: 'html-000',
-  currentNodeName: 'HTML入門（タグと要素）',
+  currentNodeId: nodes[0].id,
+  currentNodeName: nodes[0].title,
   reflections: [],
   practiceReviews: [],
 })
@@ -97,15 +100,21 @@ export default function App({
   experimentMode = false,
   experimentSurveyEnabled = false,
   experimentSignupEnabled = false,
+  curriculum,
 }: {
   submissionMode?: boolean
   experimentMode?: boolean
   experimentSurveyEnabled?: boolean
   experimentSignupEnabled?: boolean
+  curriculum?: typeof EXPERIMENT_CURRICULUM
 }) {
+  const experimentCurriculum = !submissionMode && curriculum === EXPERIMENT_CURRICULUM
+  const activeCurriculum = experimentCurriculum ? EXPERIMENT_CURRICULUM : undefined
+  const learningNodes = experimentCurriculum ? experimentLearningNodes : legacyNodes
+  const reflectionVersion = experimentCurriculum ? EXPERIMENT_METACOGNITION_VERSION : METACOGNITION_VERSION
   const [phase, setPhase] = useState<Phase>('auth')
   const [userData, setUserData] = useState<UserData | null>(null)
-  const [routeState, setRouteState] = useState(createInitialRouteRuntimeState)
+  const [routeState, setRouteState] = useState(() => createInitialRouteRuntimeState(activeCurriculum))
   const [quizAttemptHistory, setQuizAttemptHistory] = useState<readonly QuizAttemptResult[]>([])
   const [diagnosisError, setDiagnosisError] = useState<{ message: string; canRetry: boolean } | null>(null)
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
@@ -123,7 +132,7 @@ export default function App({
   const [metacognition, setMetacognition] = useState<MetacognitionRecord[]>([])
   const studyMode = experimentMode && !submissionMode
   const evaluateExperience = studyMode && experimentSurveyEnabled && researchActive && !evaluationSurvey
-  const [progress, setProgress] = useState<Progress>(createInitialProgress)
+  const [progress, setProgress] = useState<Progress>(() => createInitialProgress(learningNodes))
   const practiceDrafts = useRef<Record<string, string>>({})
   const activeSession = useRef<string | null>(null)
   const pendingPracticeReviews = useRef(new Map<string, Promise<void>>())
@@ -140,7 +149,7 @@ export default function App({
     .map(attempt => Math.round((attempt.score / attempt.maxScore) * 100))
   const canStartLearning = (nodeId: string) => submissionMode
     ? canStartSubmissionNode(nodeId, routeState.progress)
-    : getUnmetPrerequisites(nodeId, routeState.progress).length === 0
+    : learningNodes.some(node => node.id === nodeId) && getUnmetPrerequisites(nodeId, routeState.progress).length === 0
 
   const clearResearchAccess = useCallback(() => {
     setResearchActive(false)
@@ -190,7 +199,9 @@ export default function App({
       }
 
       const diagnosis = ownDiagnosis ?? studyProgress?.diagnosis
+      const activeNodeIds = new Set(learningNodes.map(node => node.id))
       const completed = [...new Set([...ownCompleted, ...(studyProgress?.completedNodeIds ?? [])])]
+        .filter(id => activeNodeIds.has(id))
       setResearchActive(studyProgress !== null)
       setSurveyError(studyUnavailable
         ? '研究用の記録を確認できませんでした。学習は続けられます。再ログインすると研究への参加状況を再確認できます。'
@@ -199,7 +210,7 @@ export default function App({
       surveyEvents.current = studyProgress && experimentSurveyEnabled && !survey
         ? new SurveyEventQueue(accessToken)
         : null
-      setMetacognition(reflections)
+      setMetacognition(reflections.filter(record => activeNodeIds.has(record.nodeId)))
       setProgress(previous => ({ ...previous, completedNodeIds: completed, ...records }))
       setRouteState(previous => completed.reduce(completeRouteNode, previous))
       if (diagnosis) {
@@ -323,7 +334,7 @@ export default function App({
       openLearningUnit(nodeId)
       return
     }
-    if (!isMvpNodeId(nodeId) || !canStartLearning(nodeId)) return
+    if (!isLearningNodeId(nodeId) || !canStartLearning(nodeId)) return
     const displayId = entry === 'recommendation' ? recommendationDisplayId.current : undefined
     if (displayId === null) return
     void withSurveyEvents({ kind: 'start', nodeId, entry }, async session => {
@@ -402,15 +413,15 @@ export default function App({
     answers: ReflectionAnswers, selection?: readonly string[], reflection?: MetacognitionAnswers,
   ) => {
     const nodeId = progress.currentNodeId
-    if (!isMvpNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
+    if (!isLearningNodeId(nodeId)) throw new Error('この単元の学習記録を保存できませんでした。')
     let saved: MetacognitionRecord | null = null
     if (persistProgress) {
       const accessToken = userData?.accessToken
       if (!accessToken) throw new Error('学習記録を保存できませんでした。ログインし直してください。')
       if (reflection) {
-        saved = await completeUnitWithMetacognition(accessToken, nodeId, METACOGNITION_VERSION, reflection)
+        saved = await completeUnitWithMetacognition(accessToken, nodeId, reflectionVersion, reflection)
       }
-      if (!reflection || (persistLocalRecords && hasReflection(answers))) {
+      if (!reflection || (persistLocalRecords && !experimentCurriculum && hasReflection(answers))) {
         await completeUnitWithReflection(accessToken, nodeId, answers)
       }
       if (activeSession.current !== accessToken) return
@@ -433,13 +444,13 @@ export default function App({
       }
       if (activeSession.current !== accessToken) return
     } else if (reflection && (reflection.conceptIds.length > 0 || reflection.note)) {
-      saved = { ...reflection, nodeId, version: METACOGNITION_VERSION, updatedAt: new Date().toISOString() }
+      saved = { ...reflection, nodeId, version: reflectionVersion, updatedAt: new Date().toISOString() }
     }
     if (saved) {
       const record = saved
       setMetacognition(previous => [...previous.filter(item => item.nodeId !== nodeId), record])
     }
-    completeCurrentUnit(!experimentMode && hasReflection(answers)
+    completeCurrentUnit(!experimentMode && !experimentCurriculum && hasReflection(answers)
       ? { ...answers, nodeId, updatedAt: new Date().toISOString() }
       : undefined, selection)
   }
@@ -447,7 +458,7 @@ export default function App({
   const recordPracticeReview = async (errorIds: readonly PracticeErrorId[]) => {
     const nodeId = progress.currentNodeId
     const session = userData?.accessToken
-    if (!isMvpNodeId(nodeId)) return
+    if (!isLearningNodeId(nodeId)) return
     if (persistLocalRecords) {
       if (!session || !userData) throw new Error('ログインし直してください。')
 
@@ -481,13 +492,13 @@ export default function App({
     setMetacognition([])
     setLogoutSaveFailed(false)
     setUserData(null)
-    setRouteState(createInitialRouteRuntimeState())
+    setRouteState(createInitialRouteRuntimeState(activeCurriculum))
     setQuizAttemptHistory([])
     practiceDrafts.current = {}
     setDiagnosisError(null)
     setDashboardNotice(null)
     setSavedDiagnosisAnswers(null)
-    setProgress(createInitialProgress())
+    setProgress(createInitialProgress(learningNodes))
     setPhase('auth')
   }
 
@@ -598,6 +609,7 @@ export default function App({
           } : handleReturnToLogin}
           onReturnWithoutSaving={logoutSaveFailed ? handleReturnToLogin : undefined}
           userData={userData}
+          nodes={learningNodes}
           progress={{
             ...progress,
             quizScores,
@@ -639,7 +651,24 @@ export default function App({
         />
       )
       
-    case 'practice':
+    case 'practice': {
+      const experimentChallenge = experimentCurriculum ? getExperimentPracticeChallenge(progress.currentNodeId) : undefined
+      if (experimentChallenge) return (
+        <ExperimentPractice
+          key={progress.currentNodeId}
+          challenge={experimentChallenge}
+          draftCode={practiceDrafts.current[progress.currentNodeId]}
+          navigationPending={surveyOperation?.kind === 'start' && surveyOperation.entry === 'support'}
+          surveyError={surveyError}
+          onDraftChange={code => { practiceDrafts.current[progress.currentNodeId] = code }}
+          onComplete={handlePracticeComplete}
+          onDashboard={handleDashboard}
+          onStartLearning={nodeId => handleStartLearning(nodeId, 'support')}
+          canStartLearning={canStartLearning}
+          onErrorCheck={handleErrorCheck}
+          onErrorDisplay={evaluateExperience ? recordErrorDisplay : undefined}
+        />
+      )
       return (
         <PracticeChallenge
           key={progress.currentNodeId}
@@ -659,6 +688,7 @@ export default function App({
           persistReview={persistLocalRecords}
         />
       )
+    }
       
     case 'completion':
       return (
@@ -678,14 +708,18 @@ export default function App({
             progress.currentNodeId, routeState.progress.completedNodeIds, routeState.progress.assumedNodeIds,
           )}
           persistentProgress={persistProgress}
-          showPersonalReflection={!experimentMode}
-          metacognition={isMvpNodeId(progress.currentNodeId) ? {
+          showPersonalReflection={!experimentMode && !experimentCurriculum}
+          metacognition={isLearningNodeId(progress.currentNodeId) ? {
             nodeId: progress.currentNodeId,
             saved: metacognition.find(record => record.nodeId === progress.currentNodeId),
           } : undefined}
           onDashboard={handleDashboard}
           currentNodeName={progress.currentNodeName}
-          learningObjective={getPilotPracticeChallenge(progress.currentNodeId)?.learningObjective ?? progress.currentNodeName}
+          learningObjective={(
+            isExperimentNodeId(progress.currentNodeId)
+              ? getExperimentPracticeChallenge(progress.currentNodeId)
+              : getPilotPracticeChallenge(progress.currentNodeId)
+          )?.learningObjective ?? progress.currentNodeName}
           savedReflection={progress.reflections.find(record => record.nodeId === progress.currentNodeId)}
         />
       )
@@ -718,6 +752,7 @@ export default function App({
     case 'reflections':
       return (
         <LearningReflections
+          nodes={learningNodes}
           onDashboard={handleDashboard}
           reflections={progress.reflections}
           metacognition={metacognition}

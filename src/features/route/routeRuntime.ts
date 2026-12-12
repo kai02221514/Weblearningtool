@@ -1,8 +1,10 @@
-import { isMvpNodeId } from '../../domain/mvpScope'
+import { EXPERIMENT_CURRICULUM, experimentRouteCatalog, isExperimentNodeId } from '../../domain/experimentCurriculum'
+import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
+import { isLearningNodeId } from '../../domain/mvpScope'
 import { getReflectionOptions, MAX_REFLECTION_SELECTIONS } from './reflectionOptions'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../practice/cssDeclarationCheck'
 import type { QuizAttemptResult } from '../quiz/attempts'
-import { resolvePilotQuizByNodeId } from '../quiz/quizUiModel'
+import { resolveQuizByNodeId } from '../quiz/quizUiModel'
 import { SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../practice/submissionNesting'
 import {
   decideStartNode,
@@ -11,6 +13,7 @@ import {
   type ErrorHistoryEntry,
   type QuizResult,
   type ReflectionEntry,
+  type RouteCatalog,
   type RouteGenerationInput,
   type RouteGenerationResult,
   type StartNodeDecision,
@@ -24,6 +27,7 @@ export interface RouteProgressState {
 }
 
 export interface RouteRuntimeState {
+  catalog: RouteCatalog
   diagnosis: StartNodeDecision | null
   progress: RouteProgressState
   quizResults: QuizResult[]
@@ -41,6 +45,7 @@ export interface RouteDiagnosisSource {
 }
 
 function generate(
+  catalog: RouteCatalog,
   diagnosis: StartNodeDecision | null,
   progress: RouteProgressState,
   quizResults: QuizResult[],
@@ -48,7 +53,7 @@ function generate(
   latestReflection: ReflectionEntry | null,
 ): RouteGenerationResult {
   const input: RouteGenerationInput = {
-    catalog: getMvpRouteCatalog(),
+    catalog,
     diagnosis,
     progress,
     quizResults,
@@ -65,7 +70,10 @@ function generate(
   return routeGenerator(input)
 }
 
-export function createInitialRouteRuntimeState(): RouteRuntimeState {
+export function createInitialRouteRuntimeState(
+  curriculum?: typeof EXPERIMENT_CURRICULUM,
+): RouteRuntimeState {
+  const catalog = curriculum === EXPERIMENT_CURRICULUM ? experimentRouteCatalog : getMvpRouteCatalog()
   const progress: RouteProgressState = {
     completedNodeIds: [],
     assumedNodeIds: [],
@@ -73,6 +81,7 @@ export function createInitialRouteRuntimeState(): RouteRuntimeState {
   }
 
   return {
+    catalog,
     diagnosis: null,
     progress,
     quizResults: [],
@@ -80,7 +89,7 @@ export function createInitialRouteRuntimeState(): RouteRuntimeState {
     lastErrorCheckAt: {},
     latestReflection: null,
     processedQuizAttemptIds: [],
-    result: generate(null, progress, [], [], null),
+    result: generate(catalog, null, progress, [], [], null),
   }
 }
 
@@ -98,7 +107,12 @@ export function applyDiagnosis(
   state: RouteRuntimeState,
   answers: DiagnosisAnswers,
 ): RouteRuntimeState {
-  const diagnosis = decideStartNode(answers)
+  const decision = decideStartNode(answers)
+  const diagnosis: StartNodeDecision = state.catalog === experimentRouteCatalog ? {
+    ...decision,
+    startNodeId: decision.startNodeId === 'html-010' ? 'html-810' : 'html-800',
+    assumedNodeIds: decision.assumedNodeIds.length ? ['html-800'] : [],
+  } : decision
   const progress = {
     ...state.progress,
     assumedNodeIds: [...diagnosis.assumedNodeIds],
@@ -108,7 +122,7 @@ export function applyDiagnosis(
     ...state,
     diagnosis,
     progress,
-    result: generate(diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
+    result: generate(state.catalog, diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
@@ -116,12 +130,14 @@ export function startRouteNode(
   state: RouteRuntimeState,
   nodeId: string,
 ): RouteRuntimeState {
+  if (!state.catalog.nodes.some(node => node.nodeId === nodeId)) return state
+  const progress = { ...state.progress, inProgressNodeId: nodeId }
   return {
     ...state,
-    progress: {
-      ...state.progress,
-      inProgressNodeId: nodeId,
-    },
+    progress,
+    result: state.catalog === experimentRouteCatalog
+      ? generate(state.catalog, state.diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection)
+      : state.result,
   }
 }
 
@@ -129,6 +145,7 @@ export function completeRouteNode(
   state: RouteRuntimeState,
   nodeId: string,
 ): RouteRuntimeState {
+  if (!state.catalog.nodes.some(node => node.nodeId === nodeId)) return state
   const alreadyCompleted = state.progress.completedNodeIds.includes(nodeId)
   const isReviewCompletion = alreadyCompleted
     && state.progress.inProgressNodeId === nodeId
@@ -146,7 +163,7 @@ export function completeRouteNode(
   return {
     ...state,
     progress,
-    result: generate(state.diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
+    result: generate(state.catalog, state.diagnosis, progress, state.quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
@@ -161,7 +178,7 @@ export function toRouteQuizResult(attempt: QuizAttemptResult): QuizResult {
   }
   if (attempt.passed || attempt.incorrectQuestionIds.length === 0) return result
 
-  const quiz = resolvePilotQuizByNodeId(attempt.nodeId)
+  const quiz = resolveQuizByNodeId(attempt.nodeId)
   if (!quiz || quiz.quizId !== attempt.quizId || quiz.questionSetVersion !== attempt.questionSetVersion) {
     return result
   }
@@ -198,7 +215,7 @@ export function recordQuizAttempt(
     ...state,
     quizResults,
     processedQuizAttemptIds: [...state.processedQuizAttemptIds, attempt.attemptId],
-    result: generate(state.diagnosis, state.progress, quizResults, state.errorHistory, state.latestReflection),
+    result: generate(state.catalog, state.diagnosis, state.progress, quizResults, state.errorHistory, state.latestReflection),
   }
 }
 
@@ -216,7 +233,11 @@ export function recordPracticeErrorCheck(
   check: SubmissionNestingCheck,
   checkedAt: string,
 ): RouteRuntimeState {
-  if (errorId !== SUBMISSION_NESTING_ERROR_ID && errorId !== CSS_MISSING_SEMICOLON_ERROR_ID) return state
+  const isLegacyError = errorId === SUBMISSION_NESTING_ERROR_ID || errorId === CSS_MISSING_SEMICOLON_ERROR_ID
+  const accepted = state.catalog === experimentRouteCatalog
+    ? EXPERIMENT_PRACTICE_ERRORS.some(error => error.errorId === errorId)
+    : isLegacyError
+  if (!accepted) return state
   const timestamp = Date.parse(checkedAt)
   const latest = state.lastErrorCheckAt[errorId]
   if (!Number.isFinite(timestamp) || (latest && timestamp < Date.parse(latest))) return state
@@ -241,7 +262,7 @@ export function recordPracticeErrorCheck(
     ...state,
     errorHistory,
     lastErrorCheckAt: { ...state.lastErrorCheckAt, [errorId]: checkedAt },
-    result: generate(state.diagnosis, state.progress, state.quizResults, errorHistory, state.latestReflection),
+    result: generate(state.catalog, state.diagnosis, state.progress, state.quizResults, errorHistory, state.latestReflection),
   }
 }
 
@@ -251,7 +272,7 @@ export function recordRouteReflection(
   selection: readonly string[] | undefined,
   submittedAt: string,
 ): RouteRuntimeState {
-  if (selection === undefined || !isMvpNodeId(nodeId)) return state
+  if (selection === undefined || !isLearningNodeId(nodeId) || (state.catalog === experimentRouteCatalog) !== isExperimentNodeId(nodeId)) return state
   const timestamp = Date.parse(submittedAt)
   if (!Number.isFinite(timestamp)) return state
   if (state.latestReflection && timestamp < Date.parse(state.latestReflection.submittedAt)) return state
@@ -265,6 +286,6 @@ export function recordRouteReflection(
   return {
     ...state,
     latestReflection,
-    result: generate(state.diagnosis, state.progress, state.quizResults, state.errorHistory, latestReflection),
+    result: generate(state.catalog, state.diagnosis, state.progress, state.quizResults, state.errorHistory, latestReflection),
   }
 }

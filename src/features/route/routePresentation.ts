@@ -1,9 +1,10 @@
+import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
 import type {
   RecommendationReason,
   RouteGenerationResult,
   RouteGenerationWarning,
 } from '../../domain/routeGeneration'
-import { getMvpLearningNodes, type LearningNode } from '../../domain/mvpScope'
+import { getLearningNodes, type LearningNode } from '../../domain/mvpScope'
 import { SUBMISSION_NESTING_ERROR_ID } from '../practice/submissionNesting'
 
 export interface PresentedRecommendation {
@@ -36,11 +37,15 @@ const warningLabels: Record<'DIAGNOSIS_INCOMPLETE' | 'DIAGNOSIS_MISSING' | 'CATA
   NON_MVP_OUTPUT: 'MVP対象外の推薦が検出されたため、推薦を表示していません。',
 }
 
-const nodeById = new Map(getMvpLearningNodes().map(node => [node.id, node]))
+const nodeById = new Map(getLearningNodes().map(node => [node.id, node]))
 
 export function formatRecommendationReason(reason: RecommendationReason): string {
   if (reason.reasonCode === 'ERROR_REMEDIATION' && reason.evidence.refId === SUBMISSION_NESTING_ERROR_ID) {
     return '入れ子の構造に誤りがありました。内側の要素から閉じる順序を復習しましょう。'
+  }
+  if (reason.reasonCode === 'ERROR_REMEDIATION') {
+    const error = EXPERIMENT_PRACTICE_ERRORS.find(item => item.errorId === reason.evidence.refId)
+    if (error) return error.message
   }
   if (reason.reasonCode === 'QUIZ_AUXILIARY_REVIEW') {
     const quizNode = nodeById.get(reason.evidence.refId.slice('quiz-'.length))
