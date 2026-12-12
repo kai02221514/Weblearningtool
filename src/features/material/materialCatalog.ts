@@ -22,6 +22,10 @@ function isBlock(value: unknown): value is LearningMaterialBlock {
   if (!isRecord(value)) return false
 
   switch (value.kind) {
+    case 'example':
+      return hasText(value.title) && hasText(value.html) && hasText(value.observe)
+        && (value.css === undefined || (hasText(value.css) && !/<\/style[\s/>]/i.test(value.css)))
+        && (value.javascript === undefined || (hasText(value.javascript) && !/<\/script[\s/>]/i.test(value.javascript)))
     case 'paragraph':
       return hasText(value.content)
     case 'code':
@@ -38,9 +42,16 @@ function isBlock(value: unknown): value is LearningMaterialBlock {
   }
 }
 
+function isBlockList(value: unknown): value is LearningMaterialBlock[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isBlock)
+}
+
 function isSection(value: unknown): value is LearningMaterialSection {
   return isRecord(value) && hasText(value.sectionId) && hasText(value.title)
-    && Array.isArray(value.blocks) && value.blocks.length > 0 && value.blocks.every(isBlock)
+    && isBlockList(value.blocks)
+    && (value.answer === undefined || isBlockList(value.answer))
+    && (value.troubleshooting === undefined || (isRecord(value.troubleshooting)
+      && hasText(value.troubleshooting.symptom) && hasText(value.troubleshooting.hint)))
 }
 
 function isMaterial(value: unknown): value is LearningMaterialDefinition {

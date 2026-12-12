@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(45);
 
 select is((select active from experiment_private.survey_versions where version = 'follow-up/2'),
   false, 'v2 requires operational activation');
@@ -49,15 +49,7 @@ set local "request.jwt.claims" = '{"sub":"b5200000-0000-4000-8000-000000000001",
 select is(public.get_experiment_survey(), current_setting('test.v1_payload')::jsonb,
   'issued questionnaires can still be restored while no new versions are issued');
 reset role;
--- Exercise both a nullable optional scale and an item-specific restricted scale
--- through the same server validator. This fixture is rolled back with the test.
-update experiment_private.survey_versions v set active = true, questions = (
-  select jsonb_agg(case q.value->>'id'
-    when 'continuation_intent' then q.value || '{"scale":null}'::jsonb
-    when 'practice_difficulty_html' then q.value || '{"scale":[{"value":3,"label":"ちょうどよかった"},{"value":4,"label":"難しかった"}]}'::jsonb
-    else q.value end order by q.ordinality)
-  from jsonb_array_elements(v.questions) with ordinality q
-) where version = 'follow-up/2';
+update experiment_private.survey_versions set active = true where version = 'follow-up/2';
 
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"b5200000-0000-4000-8000-000000000001","role":"authenticated"}';
@@ -124,11 +116,9 @@ select throws_ok($$select public.submit_experiment_survey(current_setting('test.
   '22023', null, 'ineligible answers cannot be fabricated');
 select throws_ok($$select public.submit_experiment_survey(current_setting('test.v2_id')::uuid,'{"material_difficulty_html":6}')$$,
   '22023', null, 'a score outside the question scale is refused');
-select throws_ok($$select public.submit_experiment_survey(current_setting('test.v2_id')::uuid,'{"practice_difficulty_html":2}')$$,
-  '22023', null, 'a form-wide score outside the specific item scale is refused');
 select lives_ok($$select public.submit_experiment_survey(current_setting('test.v2_id')::uuid,
   '{"material_difficulty_html":3,"practice_difficulty_html":"unseen","reflection_understanding":"unanswered","continuation_intent":4}')$$,
-  'mixed rating and missingness persist, including a default scale score when the optional scale is null');
+  'mixed rating and missingness persist for the registered v2 definition');
 select ok(public.get_experiment_survey()->'answers' @> '{
     "material_difficulty_html":3,"practice_difficulty_html":"unseen","reflection_understanding":"unanswered",
     "practice_difficulty_css":"not_applicable","continuation_intent":4

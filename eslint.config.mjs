@@ -15,6 +15,11 @@ export default tseslint.config(
     ],
   },
   {
+    files: ['scripts/research-viewer/*.mjs', 'scripts/research-csv-schema.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+  {
     files: ['src/**/*.{ts,tsx}', 'vite.config.mts'],
     extends: [
       js.configs.recommended,

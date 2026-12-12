@@ -24,6 +24,13 @@ function renderQuiz(nodeId = 'html-000') {
   return { onAttemptFinalized, onDashboard, user: userEvent.setup() }
 }
 
+it('focuses the quiz heading on entry and keeps the first action in the tab order', async () => {
+  const { user } = renderQuiz()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '確認テスト: HTML' }))
+  await user.tab()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ダッシュボード' }))
+})
+
 it('preserves native Tab and Enter activation on quiz navigation buttons', async () => {
   const { onAttemptFinalized, onDashboard, user } = renderQuiz()
 

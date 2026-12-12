@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isExperimentNodeId } from '../domain/experimentCurriculum'
 import {
   ArrowRight,
   BookOpen,
@@ -22,7 +23,10 @@ import { Alert, AlertDescription } from './ui/alert'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
+import { LearningExample } from './LearningExample'
+import { MaterialText } from './MaterialText'
 import { LearningFlowProgress } from './LearningFlowProgress'
+import './learning-material.css'
 
 interface LearningModuleProps {
   onComplete: () => void
@@ -39,13 +43,15 @@ function isLearningFormat(value: string): value is LearningFormat {
 }
 
 function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
+  if (block.kind === 'example') return <LearningExample example={block} />
+
   if (block.kind === 'paragraph') {
-    return <p className="leading-7 text-muted-foreground">{block.content}</p>
+    return <p className="leading-7 text-muted-foreground"><MaterialText>{block.content}</MaterialText></p>
   }
 
   if (block.kind === 'code') {
     return (
-      <pre className="overflow-x-auto rounded-lg bg-slate-950 p-4 text-sm text-slate-50">
+      <pre tabIndex={0} aria-label={block.language + ' の抜粋'} className="material-block-code overflow-x-auto rounded-lg bg-slate-950 p-4 text-sm text-slate-50">
         <code>{block.content}</code>
       </pre>
     )
@@ -59,19 +65,19 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
           ? 'list-decimal space-y-2 pl-6 text-muted-foreground'
           : 'list-disc space-y-2 pl-6 text-muted-foreground'}
       >
-        {block.items.map(item => <li key={item}>{item}</li>)}
+        {block.items.map(item => <li key={item}><MaterialText>{item}</MaterialText></li>)}
       </List>
     )
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div className="material-block-table overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr>
             {block.headers.map(header => (
               <th key={header} className="border bg-slate-50 px-3 py-2 font-medium">
-                {header}
+                <MaterialText>{header}</MaterialText>
               </th>
             ))}
           </tr>
@@ -81,7 +87,7 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
             <tr key={`${rowIndex}-${row.join('-')}`}>
               {row.map((cell, cellIndex) => (
                 <td key={`${cellIndex}-${cell}`} className="border px-3 py-2 align-top">
-                  {cell}
+                  <MaterialText>{cell}</MaterialText>
                 </td>
               ))}
             </tr>
@@ -92,13 +98,21 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
   )
 }
 
-function MaterialSection({ section }: { section: LearningMaterialSection }) {
+function MaterialSection({ section, anchor }: { section: LearningMaterialSection; anchor?: string }) {
   return (
-    <section className="space-y-4" data-material-section={section.sectionId}>
-      <h3 className="text-lg font-medium">{section.title}</h3>
+    <section id={anchor} className="material-section" data-material-section={section.sectionId}>
+      <h2>{section.title}</h2>
       {section.blocks.map((block, index) => (
         <MaterialBlock key={`${section.sectionId}-${index}`} block={block} />
       ))}
+      {section.answer && (
+        <details className="material-details">
+          <summary>答えと理由を読む</summary>
+          <div className="material-section">
+            {section.answer.map((block, index) => <MaterialBlock key={index} block={block} />)}
+          </div>
+        </details>
+      )}
     </section>
   )
 }
@@ -111,7 +125,8 @@ export function LearningModule({
   includeReflection,
 }: LearningModuleProps) {
   const material = resolveLearningMaterial(currentNodeId)
-  const [activeTab, setActiveTab] = useState<LearningFormat>('slides')
+  const experimentLesson = isExperimentNodeId(currentNodeId)
+  const [activeTab, setActiveTab] = useState<LearningFormat>(experimentLesson ? 'text' : 'slides')
   const [slideIndex, setSlideIndex] = useState(0)
 
   useEffect(() => {
@@ -174,6 +189,9 @@ export function LearningModule({
   }
 
   const currentSection = material.sections[slideIndex]
+  const hints = material.sections.flatMap(section => section.troubleshooting
+    ? [{ sectionId: section.sectionId, title: section.title, ...section.troubleshooting }]
+    : [])
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -196,12 +214,14 @@ export function LearningModule({
           <LearningFlowProgress currentStep="learning" includeReflection={includeReflection} />
         </div>
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BookOpen className="h-5 w-5" />
-              {material.title}
-            </CardTitle>
-          </CardHeader>
+          {!experimentLesson && (
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5" />
+                {material.title}
+              </CardTitle>
+            </CardHeader>
+          )}
           <CardContent>
             <Tabs
               value={activeTab}
@@ -219,6 +239,12 @@ export function LearningModule({
                   テキスト形式
                 </TabsTrigger>
               </TabsList>
+              {experimentLesson && (
+                <p className="material-example-guide">
+                  コードと「表示・動作」の枠を見比べてみましょう。見本の入力欄やボタンは操作できます。コードの編集は実践課題で行います。
+                  {activeTab === 'slides' && 'スライドを移ると見本は初期状態に戻ります。前の見本を試しながら読むにはテキスト形式を使ってください。'}
+                </p>
+              )}
 
               <TabsContent value="slides" className="mt-6">
                 <Card>
@@ -254,7 +280,7 @@ export function LearningModule({
                     </p>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    <MaterialSection section={currentSection} />
+                    <MaterialSection key={currentSection.sectionId} section={currentSection} />
                     {slideIndex === material.sections.length - 1 && (
                       <div className="text-center">
                         <Button onClick={onComplete}>
@@ -268,19 +294,40 @@ export function LearningModule({
               </TabsContent>
 
               <TabsContent value="text" className="mt-6">
-                <Card>
-                  <CardContent className="space-y-8 pt-6">
-                    {material.sections.map(section => (
-                      <MaterialSection key={section.sectionId} section={section} />
-                    ))}
-                    <div className="text-center">
-                      <Button onClick={onComplete}>
-                        教材を完了して確認テストへ
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
+                <div className="material-text">
+                  {experimentLesson && (
+                    <nav className="material-text-nav" aria-label="教材の目次">
+                      <p>この単元の内容</p>
+                      <ul>
+                        {material.sections.map(section => (
+                          <li key={section.sectionId}><a href={`#material-${section.sectionId}`}>{section.title}</a></li>
+                        ))}
+                      </ul>
+                      {hints.length > 0 && (
+                        <details className="material-details">
+                          <summary>つまずいたときの早見表</summary>
+                          <dl>
+                            {hints.map(({ sectionId, title, symptom, hint }) => (
+                              <div key={sectionId}>
+                                <dt>{symptom}</dt>
+                                <dd><MaterialText>{hint}</MaterialText> <a href={`#material-${sectionId}`}>{title}</a></dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </details>
+                      )}
+                    </nav>
+                  )}
+                  {material.sections.map(section => (
+                    <MaterialSection key={section.sectionId} section={section} anchor={`material-${section.sectionId}`} />
+                  ))}
+                  <div className="text-center">
+                    <Button onClick={onComplete}>
+                      教材を完了して確認テストへ
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
               </TabsContent>
             </Tabs>
             {material.references?.length ? (

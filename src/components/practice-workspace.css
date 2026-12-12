@@ -212,3 +212,50 @@
     align-items: start;
   }
 }
+
+.practice-check-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .8rem;
+  font-size: .875rem;
+  color: #344e66;
+}
+
+.practice-structure-check {
+  display: grid;
+  gap: .55rem;
+  color: #344e66;
+}
+
+.practice-structure-check h3 {
+  color: #15263a;
+  font-weight: 650;
+}
+
+.practice-structure-diagnostics {
+  display: grid;
+  gap: .55rem;
+}
+
+.practice-structure-diagnostics li {
+  display: grid;
+  justify-items: start;
+  gap: .45rem;
+  overflow-wrap: anywhere;
+  padding: .7rem .85rem;
+  border: 1px solid #e9c6bf;
+  border-radius: .5rem;
+  background: #fff5f2;
+  color: #762c26;
+}
+
+.practice-structure-language {
+  display: grid;
+  gap: .55rem;
+}
+
+.practice-structure-language h4 {
+  font-size: .875rem;
+  font-weight: 650;
+}

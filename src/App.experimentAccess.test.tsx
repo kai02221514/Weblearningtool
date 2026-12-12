@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { EXPERIMENT_CURRICULUM } from './domain/experimentCurriculum'
-import { getDiagnosis } from './utils/auth'
+import { getDiagnosis, saveDiagnosis } from './utils/auth'
 import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
 
@@ -19,6 +19,7 @@ vi.mock('./config/supabase', async importOriginal => ({
 vi.mock('./utils/auth', async importOriginal => ({
   ...await importOriginal<typeof import('./utils/auth')>(),
   getDiagnosis: vi.fn(async () => ({ status: 'incomplete', reason: 'missing' })),
+  saveDiagnosis: vi.fn(),
   signin: vi.fn(async () => ({
     success: true,
     accessToken: 'synthetic-access-token',
@@ -51,7 +52,7 @@ function stubExperimentResponses(...responses: (Response | Promise<Response>)[])
   return request
 }
 
-function progressResponse(completedNodeIds: string[] = [], surveyStageTracking = false) {
+function progressResponse(completedNodeIds: string[] = [], surveyStageTracking = false, surveyIssued = false) {
   return Response.json({
     diagnosis: {
       programming_experience: 'no',
@@ -59,13 +60,23 @@ function progressResponse(completedNodeIds: string[] = [], surveyStageTracking =
       knowledge_concept: 'unknown',
     },
     completed_node_ids: completedNodeIds,
+    survey_issued: surveyIssued,
     ...(surveyStageTracking ? { survey_stage_tracking: true } : {}),
   })
 }
 
-async function signIn(curriculum?: typeof EXPERIMENT_CURRICULUM) {
+function changedPersonalDiagnosis() {
+  const diagnosis = {
+    answers: { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'structure_style' },
+    diagnosisVersion: 'diagnosis-k/v1', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
+  } as const
+  vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis })
+  return diagnosis
+}
+
+async function signIn(curriculum?: typeof EXPERIMENT_CURRICULUM, surveyEnabled = true) {
   const user = userEvent.setup()
-  render(<App experimentMode experimentSurveyEnabled curriculum={curriculum} />)
+  render(<App experimentMode experimentSurveyEnabled={surveyEnabled} curriculum={curriculum} />)
   await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
   await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
   await user.click(screen.getByRole('button', { name: 'ログインする' }))
@@ -124,7 +135,51 @@ describe('experiment participant access and logout', () => {
     ])
   })
 
+  it.each([true, false])('repairs a stale diagnosis before issuance with survey UI enabled = %s', async surveyEnabled => {
+    const request = stubExperimentResponses(
+      ...(surveyEnabled ? [Response.json(null)] : []), progressResponse(), Response.json({}),
+    )
+    const { answers } = changedPersonalDiagnosis()
+
+    await signIn(undefined, surveyEnabled)
+    expect(await screen.findByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
+    const save = request.mock.calls.find(([url]) => String(url).endsWith('/save_experiment_diagnosis'))
+    expect(save).toBeDefined()
+    expect(JSON.parse(String(save?.[1]?.body))).toEqual({
+      p_programming_experience: answers.programming_experience,
+      p_rule_confidence: answers.rule_confidence,
+      p_knowledge_concept: answers.knowledge_concept,
+    })
+  })
+
+  it('keeps sign-in and diagnosis edits personal after issuance even with the survey UI disabled', async () => {
+    const request = stubExperimentResponses(progressResponse([], false, true))
+    const personal = changedPersonalDiagnosis()
+    vi.mocked(saveDiagnosis).mockResolvedValueOnce(personal)
+    const user = await signIn(undefined, false)
+    await user.click(await screen.findByRole('button', { name: '診断に回答・再回答' }))
+    await user.click(screen.getByRole('button', { name: '診断を保存して推薦を見る' }))
+    expect((await screen.findByTestId('dashboard-notice')).textContent).toContain('診断を保存し')
+    expect(saveDiagnosis).toHaveBeenCalledWith(personal.answers, 'synthetic-access-token')
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      'https://supabase.example.invalid/rest/v1/rpc/get_experiment_progress',
+    ])
+  })
+
+  it('stops syncing if another session issues the survey between reading progress and repairing a diagnosis', async () => {
+    const request = stubExperimentResponses(
+      Response.json(null), progressResponse(), Response.json({ code: 'PT409' }, { status: 409 }),
+    )
+    changedPersonalDiagnosis()
+    await signIn()
+    expect(await screen.findByRole('heading', { name: 'おかえりなさい、合成利用者さん！' })).not.toBeNull()
+    expect(screen.queryByText(/研究用の記録を確認できませんでした/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '学習を終えてアンケートへ' })).toBeNull()
+    expect(request).toHaveBeenCalledTimes(3)
+  })
+
   it('keeps the home and records page reachable after a saved research survey', async () => {
+    changedPersonalDiagnosis()
     const request = stubExperimentResponses(
       Response.json({ id: 'synthetic-survey', version: 'follow-up/1', questions: [], scale: [], answers: {} }),
       progressResponse(['html-000']),
@@ -217,6 +272,43 @@ async function finishHtml020Practice(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
 }
 
+it('lets the learner retry the same research completion without blocking personal learning', async () => {
+  localStorage.clear()
+  const retry = pendingResponse()
+  const saved = () => new Response(null, { status: 204 })
+  const request = stubExperimentResponses(
+    Response.json(null), progressResponse(['html-000', 'html-010']),
+    saved(), saved(), new Response(null, { status: 503 }), retry.promise,
+  )
+  const user = await signIn()
+  const startingCard = await screen.findByTestId('route-recommendation-html-020')
+  await user.click(within(startingCard).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
+  await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+  await passHtml020Quiz(user)
+  await finishHtml020Practice(user)
+  await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+
+  expect(await screen.findByText('単元の完了を保存しました。')).not.toBeNull()
+  expect(screen.getByText(/研究用の学習記録が未送信です/)).not.toBeNull()
+  const retryButton = screen.getByRole<HTMLButtonElement>('button', { name: '研究用の記録を再送する' })
+  const continueButton = screen.getByRole<HTMLButtonElement>('button', { name: '学習一覧で次の推薦を見る' })
+  await user.dblClick(retryButton)
+
+  expect(retryButton.disabled).toBe(true)
+  expect(continueButton.disabled).toBe(false)
+  expect(screen.getByText(/研究用の学習記録を再送しています/)).not.toBeNull()
+  const events = request.mock.calls.filter(([url]) => String(url).endsWith('/log_experiment_survey_event'))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  expect(events.map(event => event.p_kind)).toEqual(['display', 'start', 'complete', 'complete'])
+  expect(events[2]).toEqual({ p_kind: 'complete', p_id: events[1].p_id, p_data: {} })
+  expect(events[3]).toEqual(events[2])
+
+  await act(async () => { retry.resolve(saved()) })
+  expect(await screen.findByText('研究用の学習記録も保存しました。')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: '研究用の記録を再送する' })).toBeNull()
+})
+
 it('opens the next recommendation after one click while its display is saving and links each revisit to its own display', async () => {
   const nextDisplay = pendingResponse()
   const nextVisit = pendingResponse()
@@ -300,7 +392,7 @@ it('records the experimental material and quiz editions next to the actual visit
     p_kind: 'start',
     p_data: {
       node_id: 'html-800', entry: 'recommendation', display_id: events[0].p_id,
-      material_version: 'experiment-lessons/v1', question_set_version: 'quiz-html-800/v1.0',
+      material_version: 'experiment-lessons/v6', question_set_version: 'quiz-html-800/v1.0',
     },
   })
 })
@@ -350,7 +442,14 @@ it('sends only reached stages for the active research visit, deduplicates resump
     { p_kind: 'stage', p_id: visitId, p_data: { stage: 'reflection' } },
   ])
   await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
-  await user.click(screen.getByRole('button', { name: '学習を終えてアンケートへ' }))
+  const finishTrigger = screen.getByRole('button', { name: '学習を終えてアンケートへ' })
+  finishTrigger.focus()
+  await user.keyboard('{Enter}')
+  expect(await screen.findByRole('alertdialog')).toBeTruthy()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(document.activeElement).toBe(finishTrigger))
+  expect(issued()).toBe(false)
+  await user.keyboard('{Enter}')
   await user.click(screen.getByRole('button', { name: '終了してアンケートへ' }))
   expect(issued()).toBe(false)
   await act(async () => { reflectionResponse.resolve(saved()) })

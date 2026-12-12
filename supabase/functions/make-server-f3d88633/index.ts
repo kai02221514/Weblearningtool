@@ -1,7 +1,8 @@
-import { Hono } from "npm:hono";
-import { cors } from "npm:hono/cors";
-import { logger } from "npm:hono/logger";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { Hono } from "npm:hono@4.13.16";
+import { cors } from "npm:hono@4.13.16/cors";
+import { logger } from "npm:hono@4.13.16/logger";
+import { createClient } from "npm:@supabase/supabase-js@2.109.0";
+import { publicSigninFailure } from "../_shared/signin.ts";
 import {
   CURRENT_DIAGNOSIS_VERSION,
   validateDiagnosisSaveRequest,
@@ -281,26 +282,31 @@ app.post("/signup", async (c) => {
 
 app.post("/signin", async (c) => {
   try {
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: "ログインの入力形式が正しくありません" }, 400)
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return c.json({ error: "ログインの入力形式が正しくありません" }, 400)
+    }
+    const { email, password } = body as Record<string, unknown>
+    if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password) {
+      return c.json({ error: "メールアドレスとパスワードが必要です" }, 400)
+    }
+    const loginEmail = email.trim()
+    if (!/^[^\s@]+@[^\s@]+$/.test(loginEmail)) {
+      return c.json({ error: "メールアドレスの形式を確認してください" }, 400)
+    }
+
     const config = getServerConfig()
     const publicClient = createPublicClient(config)
-    const { email, password } = await c.req.json();
-
-    if (!email || !password) {
-      return c.json({ error: "メールアドレスとパスワードが必要です" }, 400);
-    }
-
-    const { data, error } = await publicClient.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error?.code === "email_not_confirmed") {
-      return c.json({ error: "メールアドレスが未確認です。登録時の確認メールを開いてから、もう一度ログインしてください。" }, 401)
-    }
-
-    if (error || !data.session) {
-      console.log(`サインインエラー: ${error?.code ?? "session not returned"}`);
-      return c.json({ error: "メールアドレスまたはパスワードが正しくありません" }, 401);
+    const { data, error } = await publicClient.auth.signInWithPassword({ email: loginEmail, password })
+    if (error || !data.session || !data.user) {
+      console.log(`サインインエラー: ${error?.code ?? "session not returned"}`)
+      const failure = publicSigninFailure(error ?? undefined)
+      return c.json({ error: failure.message }, failure.status)
     }
 
     const { profile, errorCode } = await readOwnProfile(
@@ -320,9 +326,6 @@ app.post("/signin", async (c) => {
       displayName: profile.displayName,
     });
   } catch (error) {
-    const configResponse = serverConfigErrorResponse(c, error)
-    if (configResponse) return configResponse
-
     console.log(`サインイン処理エラー: ${error instanceof Error ? error.name : "unknown"}`);
     return c.json({ error: "サインインに失敗しました" }, 500);
   }

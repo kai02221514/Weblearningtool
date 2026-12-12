@@ -10,6 +10,8 @@ export class ExperimentAccessError extends Error {
   }
 }
 
+export class ExperimentLearningEndedError extends Error {}
+
 export async function requestExperimentProgress(
   accessToken: string,
   operation: 'get_experiment_progress' | 'save_experiment_diagnosis' | 'complete_experiment_unit'
@@ -31,9 +33,9 @@ export async function requestExperimentProgress(
   if (response.status === 401 || response.status === 403) {
     throw new ExperimentAccessError(response.status)
   }
-  if (operation === 'log_experiment_survey_event' && response.status === 409) {
+  if ((operation === 'log_experiment_survey_event' || operation === 'save_experiment_diagnosis') && response.status === 409) {
     const data = await response.json().catch(() => null)
-    if (data?.code === 'PT409') throw new Error('学習は終了済みです。再ログインするとアンケートを開けます。')
+    if (data?.code === 'PT409') throw new ExperimentLearningEndedError('学習は終了済みです。再ログインするとアンケートを開けます。')
   }
   if (!response.ok) throw new Error(message)
   return response
@@ -42,7 +44,8 @@ export async function requestExperimentProgress(
 export async function loadExperimentProgress(accessToken: string): Promise<{
   diagnosis: DiagnosisAnswers | null
   completedNodeIds: LearningNodeId[]
-  surveyStageTracking?: true
+  surveyIssued: boolean
+  surveyStageTracking: boolean
 }> {
   const message = '保存済みの診断と学習進捗を読み込めませんでした。'
   const response = await requestExperimentProgress(accessToken, 'get_experiment_progress', message)
@@ -53,9 +56,10 @@ export async function loadExperimentProgress(accessToken: string): Promise<{
   if (!Array.isArray(data.completed_node_ids) || !data.completed_node_ids.every(isLearningNodeId)) {
     throw new Error(message)
   }
-  const surveyFeatures = 'survey_stage_tracking' in data && data.survey_stage_tracking === true
-    ? { surveyStageTracking: true as const }
-    : {}
+  const surveyFeatures = {
+    surveyIssued: 'survey_issued' in data && data.survey_issued === true,
+    surveyStageTracking: 'survey_stage_tracking' in data && data.survey_stage_tracking === true,
+  }
   if (data.diagnosis === null) {
     if (data.completed_node_ids.length > 0) throw new Error(message)
     return { diagnosis: null, completedNodeIds: [], ...surveyFeatures }

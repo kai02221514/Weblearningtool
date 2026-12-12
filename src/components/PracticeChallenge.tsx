@@ -15,6 +15,7 @@ import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeCha
 import { evaluatePracticeCode, hasImageWithoutAlt, hasInvalidListChild } from '../features/practice/evaluatePractice'
 import { isSubmissionNode } from '../features/route/submissionScope'
 import { canCompletePractice } from '../features/practice/practiceCompletionGate'
+import { createPracticePreviewDocument } from '../features/practice/previewDocument'
 import { checkSubmissionNesting, hasCrossedSubmissionTags, SUBMISSION_NESTING_ERROR_ID, type SubmissionNestingCheck } from '../features/practice/submissionNesting'
 import type {
   PracticeChallengeDefinition,
@@ -439,10 +440,7 @@ function SupportedPracticeChallenge({
   const completionAllowed = !reviewUnconfirmed
     && canCompletePractice(evaluation, confirmedDisplayConditionIds)
 
-  // ページ内リンクの解決先をアプリのURLからプレビュー文書へ切り替える。
-  const previewDocument = challenge.nodeId === 'html-022'
-    ? code.replace(/^\s*(?:<!doctype\s+html\s*>\s*)?/i, '$&<base href="about:srcdoc">')
-    : code
+  const previewDocument = createPracticePreviewDocument(code)
 
   // エラーに基づく推奨ノードの取得
   const recommendations = getPracticeErrorMappings(detectedErrorIds)
@@ -635,7 +633,8 @@ function SupportedPracticeChallenge({
               srcDoc={previewDocument}
               className="practice-preview-frame"
               title="Code Preview"
-              sandbox="allow-same-origin"
+              sandbox=""
+              referrerPolicy="no-referrer"
             />
           </CardContent>
         </Card>

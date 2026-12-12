@@ -163,7 +163,7 @@ describe('learning resume', () => {
     )
     await openApp(user, primaryId, { curriculum: EXPERIMENT_CURRICULUM })
     const otherCurriculum = await screen.findByRole('region', { name: '学習を再開' })
-    expect(within(otherCurriculum).getByText('HTML文書の基本骨格')).not.toBeNull()
+    expect(within(otherCurriculum).getByText('HTML文書の題名と本文を書き分ける')).not.toBeNull()
     expect(otherCurriculum.textContent).not.toContain('リスト')
   })
 

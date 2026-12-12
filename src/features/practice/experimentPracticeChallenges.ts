@@ -185,8 +185,12 @@ ${form}
         taskMessage.textContent = "送信イベントを受け取りました";
       });
     </script>`),
-    requirements: ['taskFormのsubmitイベントにリスナーを登録する', 'リスナー内でevent.preventDefault()を呼ぶ', '入力したうえで、ボタンとEnterの両方から送信する'],
-    completionConditions: [show('preview-submit', '入力後、追加ボタンでもEnterでも同じメッセージが表示され、画面が移動しない')],
+    requirements: [
+      'taskFormのsubmitイベントにリスナーを登録する',
+      'リスナー内でevent.preventDefault()を呼ぶ',
+      '文字を入力して追加ボタンを押す。プレビューを実行し直し、もう一度文字を入力してEnterを押す',
+    ],
+    completionConditions: [show('preview-submit', '追加ボタンとEnterを別々に試し、どちらでもメッセージが出て画面が移動しない')],
     acceptedSolutionConditions: ['送信リスナーはフォームに1つ付け、標準送信を取り消す'],
     hints: ['イベントを受け取る先は、クリックされるボタンと送信されるフォームで異なります。', 'フォームにrequiredの未入力欄がある間は、標準の検証で送信が止まります。'],
   }),
@@ -216,7 +220,7 @@ ${form}
     requirements: ['FormDataのキーを入力欄のnameに合わせる', '作成したliに入力文字を文字列として表示する', '異なる入力を2つ追加し、空白だけでは追加されないことを確かめる'],
     completionConditions: [
       show('preview-appended', '2つの言葉を順に送信すると別々の項目が追加され、送信のたびに入力欄が空に戻る'),
-      show('preview-text-only', '「<見本>」と入力して送信すると、括弧を含む文字が表示される'),
+      show('preview-text-only', '「<b>見本</b>」と入力して送信すると、タグを含む文字がそのまま表示される'),
       show('preview-reject-blank', '空欄または空白だけでは項目が追加されない'),
     ],
     acceptedSolutionConditions: ['nameとFormData.getのキーを一致させる', '入力の表示にはtextContentを使う', '配列・外部通信・保存は不要'],

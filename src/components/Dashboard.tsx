@@ -4,7 +4,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from './ui/alert-dialog'
-import { Button } from './ui/button'
+import { Button, buttonVariants } from './ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Progress } from './ui/progress'
 import { Badge } from './ui/badge'
@@ -190,8 +190,8 @@ export function Dashboard({
               )}
               {onFinishLearning && (
                 <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="outline" disabled={surveyBusy}>学習を終えてアンケートへ</Button>
+                  <AlertDialogTrigger type="button" className={buttonVariants({ variant: 'outline' })} disabled={surveyBusy}>
+                    学習を終えてアンケートへ
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>

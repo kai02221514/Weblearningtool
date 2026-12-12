@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, type KeyboardEvent } from 'react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Progress } from './ui/progress'
@@ -60,6 +60,11 @@ export function Quiz({
   const [currentAttempt, setCurrentAttempt] = useState<QuizAttemptResult | null>(null)
   const [attemptStartedAt, setAttemptStartedAt] = useState(() => new Date().toISOString())
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  useLayoutEffect(() => {
+    headingRef.current?.focus({ preventScroll: true })
+  }, [nodeId])
 
   useEffect(() => {
     setCurrentQuestion(0)
@@ -372,7 +377,7 @@ export function Quiz({
         <div className="mb-6">
           <div className="quiz-header-layout flex mb-2">
             <div className="quiz-header-copy">
-              <h1>確認テスト: {nodeName}</h1>
+              <h1 ref={headingRef} tabIndex={-1}>確認テスト: {nodeName}</h1>
               <p className="text-sm text-muted-foreground">
                 {quiz.maxScore}問中{quiz.passScore}問以上の正解で合格です。
               </p>

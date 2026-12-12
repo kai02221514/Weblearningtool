@@ -47,6 +47,7 @@ export function PracticeWorkspace({
 }
 
 interface EditorProps {
+  id?: string
   label: string
   code: string
   onChange: (value: string) => void
@@ -54,8 +55,9 @@ interface EditorProps {
   readOnly?: boolean
 }
 
-export function PracticeCodeEditor({ label, code, onChange, placeholder, readOnly }: EditorProps) {
-  const editorId = useId()
+export function PracticeCodeEditor({ id, label, code, onChange, placeholder, readOnly }: EditorProps) {
+  const generatedId = useId()
+  const editorId = id ?? generatedId
   const gutter = useRef<HTMLDivElement>(null)
   const lineNumbers = code.split('\n').map((_, index) => index + 1).join('\n')
 
@@ -85,6 +87,7 @@ export function PracticeCodeEditor({ label, code, onChange, placeholder, readOnl
 }
 
 interface ResourcesProps {
+  emptyMessage?: string
   nodes: readonly LearningNode[]
   onStartLearning?: (nodeId: string) => void
   canStartLearning?: (nodeId: string) => boolean
@@ -93,6 +96,7 @@ interface ResourcesProps {
 
 export function PracticeRelatedResources({
   nodes, onStartLearning, canStartLearning, navigationPending,
+  emptyMessage = 'この課題には前提単元がありません。',
 }: ResourcesProps) {
   const headingId = useId()
   return (
@@ -100,7 +104,7 @@ export function PracticeRelatedResources({
       <CardHeader><h2 id={headingId}>関連リソース</h2></CardHeader>
       <CardContent className="practice-resource-list">
         {nodes.length === 0 ? (
-          <p className="text-muted-foreground">この課題には前提単元がありません。</p>
+          <p className="text-muted-foreground">{emptyMessage}</p>
         ) : nodes.map(node => (
           <details key={node.id} className="practice-resource">
             <summary>{node.title}</summary>
