@@ -1,0 +1,200 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EXPERIMENT_NODE_IDS, experimentLearningNodes, type ExperimentNodeId } from '../domain/experimentCurriculum'
+import { getMvpLearningNodes, MVP_NODE_IDS, type MvpNodeId } from '../domain/mvpScope'
+import { getExperimentPracticeChallenge } from '../features/practice/experimentPracticeChallenges'
+import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeChallenges'
+import { ExperimentPractice } from './ExperimentPractice'
+import { PracticeChallenge } from './PracticeChallenge'
+
+const completeLabel = '実践課題を完了して振り返りへ'
+const checkLabel = '条件を確認'
+const previewLabel = 'プレビューを実行'
+const supportedPanels = ['課題内容', '完了条件', 'コードのチェック', '関連リソース']
+
+const legacySolutions: Record<MvpNodeId, (source: string) => string> = {
+  'html-000': source => source.replace('<h1></h1>', '<h1>お知らせ</h1>'),
+  'html-010': source => source.replace('<!-- title要素を追加してください -->', '<title>案内</title>')
+    .replace('<!-- p要素で自己紹介を書いてください -->', '<p>こんにちは</p>'),
+  'html-020': source => source.replace('<!-- 最初の段落を閉じて区切りを追加 -->', '</p><hr>'),
+  'html-021': source => source.replace('重要</p></strong>', '重要</strong></p>'),
+  'html-022': source => source.replace('href="#intro"', 'href="#contact"'),
+  'html-031': source => source.replace('<h2>タグの基本</h2>', '<h3>タグの基本</h3>'),
+  'html-040': source => source.replace('<ul>', '<ol>').replace('</ul>', '</ol>')
+    .replace('<p>練習問題を解く</p>', '<li>練習問題を解く</li>'),
+  'css-000': source => source.replace('color: blue', 'color: green'),
+  'css-010': source => source.replace(' style="color: blue;"', '')
+    .replace('</head>', '<style>p { color: blue; }</style></head>'),
+  'css-011': source => source.replace('color = blue', 'color: blue;')
+    .replace('font-size: 20px', 'font-size: 20px;'),
+  'css-020': source => source.replace('#notice', '.notice'),
+  'css-060': source => source.replace('padding: 0', 'padding: 16px').replace('margin: 0', 'margin: 24px'),
+}
+
+const experimentSolutions: Record<ExperimentNodeId, (source: string) => string> = {
+  'html-800': source => source.replace('<h1></h1>', '<h1>やること</h1>'),
+  'html-810': source => source.replace('<!-- titleを書く -->', '<title>やること</title>')
+    .replace('<!-- pを書く -->', '<p>今日の案内</p>'),
+  'html-840': source => source.replace('<!-- liを1つ追加する -->', '<li>課題を試す</li>'),
+  'html-880': source => source.replace('id="task-text"', 'id="task-text" name="task"'),
+  'css-811': source => source.replace('color: navy', 'color: navy;'),
+  'js-810': source => source.replace('#task-txt', '#task-text'),
+  'js-820': source => source.replace('submitButton.addEventListener("click"', 'taskForm.addEventListener("submit"')
+    .replace('// ここでフォームの標準送信を取り消す', 'event.preventDefault();'),
+  'js-830': source => source.replace('.get("text")', '.get("task")')
+    .replace('item.innerHTML', 'item.textContent'),
+}
+
+function clickButton(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }))
+}
+
+function completionButton() {
+  return screen.getByRole<HTMLButtonElement>('button', { name: completeLabel })
+}
+
+function expectSupportPanels(title: string, description: string) {
+  expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+  expect(screen.getAllByText(description, { exact: true }).length).toBeGreaterThan(0)
+  for (const name of supportedPanels) expect(screen.getByText(name, { exact: true })).toBeTruthy()
+}
+
+function checkRelatedResource(
+  nodes: readonly { id: string; title: string; prerequisites: readonly string[] }[],
+  unitId: string,
+  onStartLearning: ReturnType<typeof vi.fn>,
+) {
+  const currentUnit = nodes.find(node => node.id === unitId)!
+  const prerequisite = nodes.find(node => node.id === currentUnit.prerequisites[0])
+  if (!prerequisite) {
+    expect(screen.getByText(/前提単元.*ありません/)).toBeTruthy()
+    return
+  }
+
+  const summary = screen.getAllByText(prerequisite.title, { exact: true }).find(element => element.matches('summary'))
+  expect(summary).toBeDefined()
+  const disclosure = summary!.closest('details')!
+  fireEvent.click(summary!)
+  expect(disclosure.open).toBe(true)
+  fireEvent.click(within(disclosure).getByRole('button', { name: 'この単元を復習する' }))
+  expect(onStartLearning).toHaveBeenCalledWith(prerequisite.id)
+}
+
+function confirmPreview(count: number) {
+  const checkboxes = screen.getAllByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
+  expect(checkboxes).toHaveLength(count)
+  expect(completionButton().disabled).toBe(true)
+  for (const checkbox of checkboxes) {
+    expect(checkbox.disabled).toBe(false)
+    fireEvent.click(checkbox)
+  }
+  expect(completionButton().disabled).toBe(false)
+  clickButton(completeLabel)
+}
+
+afterEach(cleanup)
+
+it.each(['standard', 'experiment'] as const)('explains a locked related resource in the %s curriculum', curriculum => {
+  const onStartLearning = vi.fn()
+  const shared = { onComplete: vi.fn(), onDashboard: vi.fn(), onStartLearning, canStartLearning: () => false }
+  render(curriculum === 'standard' ? (
+    <PracticeChallenge nodeId="html-040" {...shared} />
+  ) : (
+    <ExperimentPractice challenge={getExperimentPracticeChallenge('js-830')!}
+      {...shared} onErrorCheck={vi.fn()} onDraftChange={vi.fn()} />
+  ))
+
+  const resources = screen.getByRole('region', { name: '関連リソース' })
+  const summary = resources.querySelector('summary')!
+  expect(summary.textContent).toBeTruthy()
+  fireEvent.click(summary)
+  const disclosure = summary.closest('details')!
+  expect(within(disclosure).getByText('前提単元を完了すると開けます。')).toBeTruthy()
+  expect(within(disclosure).queryByRole('button', { name: 'この単元を復習する' })).toBeNull()
+  expect(onStartLearning).not.toHaveBeenCalled()
+})
+
+describe('practice support in the standard curriculum', () => {
+  it.each(MVP_NODE_IDS)('%s displays all support and completes its worked example', nodeId => {
+    const challenge = getPilotPracticeChallenge(nodeId)!
+    const onComplete = vi.fn()
+    const onStartLearning = vi.fn()
+    const onErrorCheck = vi.fn()
+    render(<PracticeChallenge nodeId={nodeId} onComplete={onComplete} onDashboard={vi.fn()}
+      onStartLearning={onStartLearning} canStartLearning={() => true} onErrorCheck={onErrorCheck} />)
+
+    expectSupportPanels(challenge.title, challenge.description)
+    checkRelatedResource(getMvpLearningNodes(), nodeId, onStartLearning)
+    expect(completionButton().disabled).toBe(true)
+    if (nodeId === 'html-040') expect(screen.getByText(/リストの項目は.*li.*で囲みます/)).toBeTruthy()
+
+    const solution = legacySolutions[nodeId](challenge.initialCode)
+    expect(solution).not.toBe(challenge.initialCode)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: solution } })
+    clickButton(checkLabel)
+    confirmPreview(challenge.completionConditions.filter(condition => condition.mode === 'display-only').length)
+    expect(onComplete).toHaveBeenCalledTimes(1)
+    if (nodeId === 'html-021') expect(onErrorCheck).toHaveBeenLastCalledWith('E_HTML_INVALID_NESTING', 'corrected')
+    if (nodeId === 'css-011') expect(onErrorCheck).toHaveBeenLastCalledWith('E_CSS_SYNTAX_MISSING_SEMICOLON', 'corrected')
+  })
+
+  it('accepts compatible markup while identifying an image without alt', () => {
+    render(<PracticeChallenge nodeId="html-000" onComplete={vi.fn()} onDashboard={vi.fn()} />)
+    const editor = screen.getByRole('textbox')
+    const body = '<h1>What\'s next?</h1><img title="説明 > 追加" alt = "図" src="file.png">'
+    const source = '<!doctype HTML><HTML><HEAD ><title>案内</title></HEAD><BODY>' + body + '</BODY></HTML>'
+    fireEvent.change(editor, { target: { value: source } })
+    expect(screen.queryByText(/宣言がありません|セクションが必要|引用符が正しく閉じられていません|img.*alt属性を追加/)).toBeNull()
+    fireEvent.change(editor, { target: { value: source.replace('alt =', 'data-alt =') } })
+    expect(screen.getByText(/img.*alt属性を追加/)).toBeTruthy()
+  })
+})
+
+describe('practice support in the experimental curriculum', () => {
+  it.each(EXPERIMENT_NODE_IDS)('%s displays all support and completes its worked example', nodeId => {
+    const challenge = getExperimentPracticeChallenge(nodeId)!
+    const onComplete = vi.fn()
+    const onStartLearning = vi.fn()
+    const onErrorCheck = vi.fn()
+    render(<ExperimentPractice challenge={challenge} onComplete={onComplete} onDashboard={vi.fn()}
+      onStartLearning={onStartLearning} canStartLearning={() => true} onErrorCheck={onErrorCheck} onDraftChange={vi.fn()} />)
+
+    expectSupportPanels(challenge.title, challenge.description)
+    checkRelatedResource(experimentLearningNodes, nodeId, onStartLearning)
+    expect(completionButton().disabled).toBe(true)
+    clickButton(checkLabel)
+    for (const { errorId } of challenge.expectedErrors) {
+      if (errorId !== 'E_EXP_JS_PREVENT_DEFAULT') expect(onErrorCheck).toHaveBeenCalledWith(errorId, 'detected')
+    }
+
+    const solution = experimentSolutions[nodeId](challenge.initialCode)
+    expect(solution).not.toBe(challenge.initialCode)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: solution } })
+    clickButton(previewLabel)
+    clickButton(checkLabel)
+    for (const { errorId } of challenge.expectedErrors) expect(onErrorCheck).toHaveBeenCalledWith(errorId, 'corrected')
+    confirmPreview(challenge.completionConditions.filter(condition => condition.mode === 'display-only').length)
+    expect(onComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['', '  \n', '<space-only-edit>'])('blocks empty and superficial edits %j in a manual task', draft => {
+    const challenge = getExperimentPracticeChallenge('html-840')!
+    const onComplete = vi.fn()
+    render(<ExperimentPractice challenge={challenge} onComplete={onComplete} onDashboard={vi.fn()}
+      onStartLearning={vi.fn()} canStartLearning={() => true} onErrorCheck={vi.fn()} onDraftChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: draft === '<space-only-edit>' ? challenge.initialCode.replace('<ul', '  <ul') : draft },
+    })
+    clickButton(previewLabel)
+    clickButton(checkLabel)
+    for (const checkbox of screen.getAllByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })) {
+      expect(checkbox.disabled).toBe(true)
+      fireEvent.click(checkbox)
+    }
+    expect(completionButton().disabled).toBe(true)
+    expect(onComplete).not.toHaveBeenCalled()
+  })
+})

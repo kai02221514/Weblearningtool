@@ -9,6 +9,7 @@ interface MarkupNode {
   name: string
   children: MarkupNode[]
   text: string
+  imageHasAlt?: boolean
 }
 
 const VOID_ELEMENTS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
@@ -16,7 +17,7 @@ const VOID_ELEMENTS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img'
 function parseLimitedMarkup(code: string): { root: MarkupNode; wellFormed: boolean } {
   const root: MarkupNode = { name: '#root', children: [], text: '' }
   const stack = [root]
-  const tokenPattern = /<!--[\s\S]*?-->|<!doctype\s+html\s*>|<\/?([a-z][a-z0-9-]*)\b[^>]*>|([^<]+)/gi
+  const tokenPattern = /<!--[\s\S]*?-->|<!doctype\s+html\s*>|<\/?([a-z][a-z0-9-]*)\b(?:"[^"]*"|'[^']*'|[^"'<>])*>|([^<]+)/gi
   let wellFormed = true
   let match: RegExpExecArray | null
 
@@ -45,6 +46,11 @@ function parseLimitedMarkup(code: string): { root: MarkupNode; wellFormed: boole
     }
 
     const node: MarkupNode = { name, children: [], text: '' }
+    if (name === 'img') {
+      // Consume a complete attribute value before checking the next attribute name.
+      const attributes = token.slice(4, -1).matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g)
+      node.imageHasAlt = Array.from(attributes).some(attribute => attribute[1].toLowerCase() === 'alt')
+    }
     stack[stack.length - 1].children.push(node)
     if (!token.endsWith('/>') && !VOID_ELEMENTS.has(name)) {
       stack.push(node)
@@ -56,6 +62,29 @@ function parseLimitedMarkup(code: string): { root: MarkupNode; wellFormed: boole
 
 function directChild(node: MarkupNode | undefined, name: string): MarkupNode | undefined {
   return node?.children.find(child => child.name === name)
+}
+
+export function hasInvalidListChild(code: string): boolean {
+  const { root } = parseLimitedMarkup(code)
+  function visitsInvalidList(node: MarkupNode): boolean {
+    if (node.name === 'script' || node.name === 'style' || node.name === 'template') return false
+    if (node.name === 'ul' || node.name === 'ol') {
+      if (node.children.some(child => !['li', 'script', 'template'].includes(child.name))) return true
+    }
+    return node.children.some(visitsInvalidList)
+  }
+
+  return visitsInvalidList(root)
+}
+
+export function hasImageWithoutAlt(code: string): boolean {
+  const { root } = parseLimitedMarkup(code)
+  function visitsImageWithoutAlt(node: MarkupNode): boolean {
+    if (node.name === 'script' || node.name === 'style' || node.name === 'template') return false
+    return node.imageHasAlt === false || node.children.some(visitsImageWithoutAlt)
+  }
+
+  return visitsImageWithoutAlt(root)
 }
 
 function textContent(node: MarkupNode | undefined): string {

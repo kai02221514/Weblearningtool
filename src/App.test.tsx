@@ -188,7 +188,8 @@ async function openHtml010Practice(
 
   expect(screen.getByRole('navigation', { name: '単元の学習段階' }).textContent)
     .toContain('教材')
-  await user.click(screen.getByRole('button', { name: '教材を開始する' }))
+  expect(screen.getByRole('tab', { name: 'スライド形式', selected: true })).not.toBeNull()
+  expect(screen.getByRole('heading', { name: '3.1 最小のHTML文書' })).not.toBeNull()
   await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
   await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
 
@@ -265,7 +266,6 @@ describe('authenticated diagnosis flow', () => {
 
     const unit = await screen.findByTestId('learning-node-html-010')
     await user.click(within(unit).getByRole('button', { name: '続ける' }))
-    await user.click(screen.getByRole('button', { name: '教材を開始する' }))
     await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
     await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
     await user.click(screen.getByRole('button', { name: '合格済み：実践課題へ進む' }))
@@ -294,7 +294,6 @@ describe('authenticated diagnosis flow', () => {
     await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
     const unit = await screen.findByTestId('learning-node-html-010')
     await user.click(within(unit).getByRole('button', { name: '続ける' }))
-    await user.click(screen.getByRole('button', { name: '教材を開始する' }))
     await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
     await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
     await user.click(screen.getByRole('button', { name: '合格済み：実践課題へ進む' }))
@@ -318,7 +317,6 @@ describe('authenticated diagnosis flow', () => {
     for (const [nodeId, body] of units) {
       const recommendation = await screen.findByTestId(`route-recommendation-${nodeId}`)
       await user.click(within(recommendation).getByRole('button', { name: 'この単元を始める' }))
-      await user.click(screen.getByRole('button', { name: '教材を開始する' }))
       await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
       await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
 
@@ -348,7 +346,6 @@ describe('authenticated diagnosis flow', () => {
         }
 
         await user.click(within(review).getByRole('button', { name: 'この単元を始める' }))
-        await user.click(screen.getByRole('button', { name: '教材を開始する' }))
         await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
         await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
         await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
@@ -383,7 +380,6 @@ describe('authenticated diagnosis flow', () => {
     } else {
       const attributeUnit = within(screen.getByTestId('learning-node-html-022'))
       await user.click(attributeUnit.getByRole('button', { name: '開始' }))
-      await user.click(screen.getByRole('button', { name: '教材を開始する' }))
       await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
       await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
       for (const [index, choice] of [0, 2, 1].entries()) {
@@ -621,7 +617,6 @@ describe('authenticated diagnosis flow', () => {
     await user.click(within(restoredRecommendation).getByRole('button', {
       name: 'この単元を始める',
     }))
-    await user.click(screen.getByRole('button', { name: '教材を開始する' }))
     await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
     await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
 

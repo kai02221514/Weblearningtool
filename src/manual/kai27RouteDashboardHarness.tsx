@@ -159,7 +159,6 @@ function Kai27RouteDashboardHarness() {
           `${nodeId}開始（Dashboard）`,
           state => startRouteNode(state, nodeId),
         )}
-        onViewCompletion={() => setLastAction('成果を見る')}
         onViewReflections={() => setLastAction('学習の振り返り')}
         onTakeSurvey={() => setLastAction('診断に回答・再回答')}
         onReturnToLogin={() => setLastAction('ログイン画面へ戻る')}

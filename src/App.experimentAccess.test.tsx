@@ -197,8 +197,7 @@ it('opens the next recommendation after one click while its display is saving an
 
   const startingCard = await screen.findByTestId('route-recommendation-html-020')
   await user.click(within(startingCard).getByRole('button', { name: 'この単元を始める' }))
-  await user.click(await screen.findByRole('button', { name: '教材を開始する' }))
-  await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
+  await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
   await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
 
   const quiz = resolvePilotQuizByNodeId('html-020')
@@ -245,12 +244,12 @@ it('opens the next recommendation after one click while its display is saving an
   })
   expect(waitingButton.getAttribute('aria-busy')).toBe('true')
   await act(async () => { nextVisit.resolve(saved()) })
-  expect(await screen.findByRole('button', { name: '教材を開始する' })).not.toBeNull()
+  expect(await screen.findByRole('heading', { name: '4. html-021: 入れ子構造' })).not.toBeNull()
 
   await user.click(screen.getByRole('button', { name: 'ダッシュボード' }))
   const revisitCard = screen.getByTestId('route-recommendation-html-021')
   await user.click(within(revisitCard).getByRole('button', { name: 'この単元を始める' }))
-  expect(await screen.findByRole('button', { name: '教材を開始する' })).not.toBeNull()
+  expect(await screen.findByRole('heading', { name: '4. html-021: 入れ子構造' })).not.toBeNull()
 
   await waitFor(() => expect(events()).toHaveLength(7))
   expect(events()[5]).toMatchObject({ p_kind: 'display', p_id: expect.any(String) })

@@ -1,0 +1,214 @@
+.practice-page {
+  --practice-border: #dde3ea;
+  --practice-work-height: clamp(17rem, 42vh, 26rem);
+  background: #f6f8fb;
+}
+
+.practice-page-header {
+  background: #fff;
+  border-bottom: 1px solid var(--practice-border);
+}
+
+.practice-content {
+  width: min(100%, 86rem);
+  margin-inline: auto;
+  padding: 1.25rem clamp(0.875rem, 3vw, 2rem);
+}
+
+.practice-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.practice-title-row h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.25rem, 2vw, 1.625rem);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.practice-body,
+.practice-workspace {
+  display: grid;
+  gap: 1rem;
+}
+
+.practice-workspace > * {
+  min-width: 0;
+}
+
+.practice-panel {
+  min-width: 0;
+  height: fit-content;
+  gap: 0.875rem;
+}
+
+.practice-panel > [data-slot="card-header"],
+.practice-panel > [data-slot="card-content"] {
+  padding-inline: clamp(0.875rem, 2vw, 1.25rem);
+}
+
+.practice-panel > [data-slot="card-header"] {
+  padding-top: 1rem;
+}
+
+.practice-panel > [data-slot="card-content"]:last-child {
+  padding-bottom: 1rem;
+}
+
+.practice-panel h2 {
+  font-size: 1.075rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.practice-panel p,
+.practice-panel li {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.practice-panel button {
+  white-space: normal;
+}
+
+.practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.practice-workspace :is(button, [role="tab"]) {
+  min-height: 2.25rem;
+}
+
+.practice-editor-label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.practice-editor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  border: 1px solid var(--practice-border);
+  border-radius: 0.5rem;
+  background: #f8fafc;
+}
+
+.practice-editor :is(.practice-line-numbers, .practice-source) {
+  box-sizing: border-box;
+  height: var(--practice-work-height);
+  padding: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  tab-size: 2;
+}
+
+.practice-editor .practice-line-numbers {
+  overflow: hidden;
+  min-width: 2.5rem;
+  padding-inline: 0.5rem;
+  background: #edf1f6;
+  border-inline-end: 1px solid var(--practice-border);
+  border-radius: 0.5rem 0 0 0.5rem;
+  color: #475569;
+  text-align: right;
+  user-select: none;
+}
+
+.practice-editor .practice-source {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  resize: none;
+  border: 0;
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: transparent;
+  white-space: pre;
+}
+
+.practice-editor .practice-source:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.practice-preview-frame,
+.practice-preview-placeholder {
+  display: block;
+  width: 100%;
+  height: var(--practice-work-height);
+  border: 1px solid var(--practice-border);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.practice-preview-placeholder {
+  display: grid;
+  align-content: start;
+  padding: 1rem;
+}
+
+.practice-resource-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.practice-resource {
+  border: 1px solid var(--practice-border);
+  border-radius: 0.5rem;
+  padding: 0.875rem;
+}
+
+.practice-resource > summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+
+.practice-resource > :not(summary) {
+  margin-top: 0.6rem;
+}
+
+.practice-condition {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+}
+
+.practice-condition input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.25rem;
+}
+
+.practice-diagnostic-tabs [role="tablist"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  height: auto;
+}
+
+.practice-diagnostic-tabs [role="tab"] {
+  min-width: 0;
+  padding-inline: 0.15rem;
+  font-size: clamp(0.6875rem, 1.7vw, 0.875rem);
+}
+
+@media (min-width: 52rem) {
+  .practice-workspace {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}

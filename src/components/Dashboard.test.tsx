@@ -18,7 +18,6 @@ function renderDashboard(
   return renderToStaticMarkup(
     <Dashboard
       onStartLearning={() => undefined}
-      onViewCompletion={() => undefined}
       onViewReflections={() => undefined}
       onTakeSurvey={() => undefined}
       onReturnToLogin={() => undefined}
@@ -40,6 +39,19 @@ function renderDashboard(
 }
 
 describe('Dashboard route rendering', () => {
+  it('shows text-only header actions and keeps progress without duplicating quiz statistics', () => {
+    const html = renderDashboard(createInitialRouteRuntimeState().result)
+    const actions = html.match(/dashboard-header-actions[^>]*>(.*?)<\/div>/)?.[1]
+
+    expect(actions).toContain('診断に回答・再回答')
+    expect(actions).toContain('学習記録')
+    expect(actions).toContain('ログイン画面へ戻る')
+    expect(actions).not.toContain('<svg')
+    expect(html).not.toContain('このセッションの確認テスト')
+    expect(html).toContain('data-testid="dashboard-session-progress"')
+    expect(html.indexOf('data-testid="route-recommendation-panel"'))
+      .toBeLessThan(html.indexOf('data-testid="dashboard-session-progress"'))
+  })
   it('renders generated top-three names, Japanese reasons, evidence, status, and warnings', () => {
     const result = createInitialRouteRuntimeState().result
     const html = renderDashboard(result)

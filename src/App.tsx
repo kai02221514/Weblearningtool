@@ -2,7 +2,6 @@ import { getReflectionOptions } from './features/route/reflectionOptions'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
-import { Tutorial } from './components/Tutorial'
 import { LearningModule } from './components/LearningModule'
 import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
@@ -11,7 +10,6 @@ import { EXPERIMENT_CURRICULUM, experimentLearningNodes, isExperimentNodeId } fr
 import { getExperimentPracticeChallenge } from './features/practice/experimentPracticeChallenges'
 import { Dashboard } from './components/Dashboard'
 import { PostLearningSurvey } from './components/PostLearningSurvey'
-import { Completion } from './components/Completion'
 import { LearningReflections } from './components/LearningReflections'
 import { LearningReflectionForm } from './components/LearningReflectionForm'
 import { getMvpLearningNodes, isLearningNodeId, type LearningNode } from './domain/mvpScope'
@@ -52,7 +50,7 @@ function isResearchAccessDenied(error: unknown): boolean {
   return error instanceof ExperimentAccessError && error.status === 403
 }
 
-type Phase = 'auth' | 'diagnosis-loading' | 'diagnosis-error' | 'survey' | 'tutorial' | 'dashboard' | 'learning' | 'quiz' | 'practice' | 'reflection' | 'completion' | 'reflections' | 'post-learning-survey'
+type Phase = 'auth' | 'diagnosis-loading' | 'diagnosis-error' | 'survey' | 'dashboard' | 'learning' | 'quiz' | 'practice' | 'reflection' | 'reflections' | 'post-learning-survey'
 
 interface UserData {
   displayName: string
@@ -257,10 +255,6 @@ export default function App({
     setSavedDiagnosisAnswers(answers)
     setRouteState(prev => applyDiagnosis(prev, pickRouteDiagnosisAnswers(answers)))
     setDashboardNotice('diagnosis-saved')
-    setPhase('dashboard')
-  }
-
-  const handleTutorialComplete = () => {
     setPhase('dashboard')
   }
 
@@ -502,10 +496,6 @@ export default function App({
     setPhase('auth')
   }
 
-  const handleViewCompletion = () => {
-    setPhase('completion')
-  }
-
   const handleDashboard = () => {
     setPhase('dashboard')
   }
@@ -580,14 +570,6 @@ export default function App({
         />
       )
       
-    case 'tutorial':
-      return (
-        <Tutorial 
-          onComplete={handleTutorialComplete}
-          userName={userData?.displayName || 'ユーザー'}
-        />
-      )
-      
     case 'dashboard':
       return (
         <Dashboard
@@ -601,7 +583,6 @@ export default function App({
             ? surveyOperation.nodeId
             : undefined}
           surveyError={surveyError}
-          onViewCompletion={handleViewCompletion}
           onViewReflections={handleViewReflections}
           onTakeSurvey={handleTakeSurvey}
           onReturnToLogin={evaluateExperience ? () => {
@@ -689,15 +670,6 @@ export default function App({
         />
       )
     }
-      
-    case 'completion':
-      return (
-        <Completion
-          onDashboard={handleDashboard}
-          userData={userData}
-          progress={{ ...progress, quizScores }}
-        />
-      )
       
     case 'reflection':
       return (

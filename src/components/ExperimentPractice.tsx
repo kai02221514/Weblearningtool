@@ -9,10 +9,9 @@ import { evaluateExperimentPracticeCode, type ExperimentPracticeChallengeDefinit
 import { canCompletePractice } from '../features/practice/practiceCompletionGate'
 import type { PracticeEvaluationResult } from '../features/practice/types'
 import type { PracticeErrorDisplay } from '../utils/experimentSurvey'
-import { LearningFlowProgress } from './LearningFlowProgress'
+import { PracticeCodeEditor, PracticeRelatedResources, PracticeWorkspace } from './PracticeWorkspace'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
-import { Textarea } from './ui/textarea'
 
 const previewPolicy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
 
@@ -43,12 +42,15 @@ export function ExperimentPractice({
   const [code, setCode] = useState(draftCode ?? challenge.initialCode)
   const [preview, setPreview] = useState<{ code: string; revision: number } | null>(null)
   const [evaluation, setEvaluation] = useState<PracticeEvaluationResult | null>(null)
-  const [detected, setDetected] = useState<readonly ExperimentPracticeErrorCheck[]>([])
+  const [checks, setChecks] = useState<readonly ExperimentPracticeErrorCheck[]>([])
   const [confirmed, setConfirmed] = useState<string[]>([])
   const [displayEvents, setDisplayEvents] = useState<PracticeErrorDisplay[]>([])
   const observed = useRef(new Map<ExperimentPracticeErrorId, ExperimentPracticeErrorCheck['status']>())
   const delivered = useRef(new Set<string>())
   const isJavaScript = challenge.nodeId.startsWith('js-')
+  const currentNode = experimentLearningNodes.find(node => node.id === challenge.nodeId)
+  const resourceNodes = experimentLearningNodes.filter(node => currentNode?.prerequisites.includes(node.id))
+  const detected = checks.filter(error => error.status === 'detected')
 
   useEffect(() => {
     if (!onErrorDisplay) return
@@ -63,17 +65,16 @@ export function ExperimentPractice({
     setCode(next)
     setPreview(null)
     setEvaluation(null)
-    setDetected([])
+    setChecks([])
     setConfirmed([])
     onDraftChange(next)
   }
 
   function check() {
-    const checks = checkExperimentPracticeErrors(challenge.nodeId, code)
+    const checkResults = checkExperimentPracticeErrors(challenge.nodeId, code)
     const initial = checkExperimentPracticeErrors(challenge.nodeId, challenge.initialCode)
-    const errors = checks.filter(check => check.status === 'detected')
     const events: PracticeErrorDisplay[] = []
-    for (const check of checks) {
+    for (const check of checkResults) {
       onErrorCheck(check.errorId, check.status)
       const previous = observed.current.get(check.errorId)
       if (onErrorDisplay && check.status === 'detected' && previous !== 'detected') {
@@ -89,7 +90,7 @@ export function ExperimentPractice({
       if (check.status !== 'indeterminate') observed.current.set(check.errorId, check.status)
     }
     setDisplayEvents(events)
-    setDetected(errors)
+    setChecks(checkResults)
     setEvaluation(evaluateExperimentPracticeCode(challenge, code))
     setConfirmed([])
   }
@@ -100,9 +101,13 @@ export function ExperimentPractice({
   }
 
   const showPreview = preview !== null && preview.code === code
-  const edited = code.trim() !== challenge.initialCode.trim()
-  const checked = !navigationPending && edited && preview?.code === code && evaluation !== null && detected.length === 0
-    && canCompletePractice(evaluation, confirmed)
+  const hasCode = Boolean(code.trim())
+  const stripWhitespace = (value: string) => value.replace(/\s/g, '')
+  const edited = hasCode && stripWhitespace(code) !== stripWhitespace(challenge.initialCode)
+  const hasIndeterminateChecks = checks.some(error => error.status === 'indeterminate')
+  const autoConditionPassed = Boolean(evaluation?.automaticChecksPassed)
+  const canConfirmPreview = !navigationPending && edited && showPreview && autoConditionPassed && detected.length === 0
+  const checked = canConfirmPreview && canCompletePractice(evaluation, confirmed)
 
   function reviewLink(nodeId: string) {
     const node = experimentLearningNodes.find(item => item.id === nodeId)
@@ -117,86 +122,158 @@ export function ExperimentPractice({
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-8">
-      <div className="mx-auto max-w-6xl space-y-5">
-        <Button variant="outline" disabled={navigationPending} onClick={onDashboard}>学習一覧へ戻る</Button>
-        <LearningFlowProgress currentStep="practice" />
-        <Card>
+    <PracticeWorkspace
+      title={challenge.title}
+      navigation={(
+        <Button type="button" variant="outline" disabled={navigationPending} onClick={onDashboard}>
+          学習一覧へ戻る
+        </Button>
+      )}
+      brief={(
+        <Card className="practice-panel">
           <CardHeader>
-            <h1 className="text-xl font-semibold">{challenge.title}</h1>
-            <p>{challenge.description}</p>
+            <h2>課題内容</h2>
+            <p className="text-muted-foreground">{challenge.description}</p>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3">
+            <p>{challenge.learningObjective}</p>
             <ol className="list-decimal space-y-1 pl-5">
               {challenge.requirements.map(requirement => <li key={requirement}>{requirement}</li>)}
             </ol>
             <details>
-              <summary className="cursor-pointer">ヒント</summary>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                {challenge.hints.map(hint => <li key={hint}>{hint}</li>)}
+              <summary className="cursor-pointer">ヒントと回答の目安</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+                {[...challenge.hints, ...challenge.acceptedSolutionConditions].map(hint => <li key={hint}>{hint}</li>)}
               </ul>
             </details>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <label className="font-medium" htmlFor="experiment-practice-code">{isJavaScript ? 'HTML・JavaScriptのコード' : 'HTMLコード'}</label>
-                <Textarea id="experiment-practice-code" spellCheck={false} className="font-mono text-sm" rows={16}
-                  value={code} readOnly={navigationPending} onChange={event => edit(event.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <h2 className="font-medium">プレビュー</h2>
-                {showPreview ? (
-                  <iframe key={preview.revision} title="実践課題のプレビュー" className="h-[220px] w-full rounded border bg-white"
-                    sandbox={isJavaScript ? 'allow-scripts allow-forms' : 'allow-forms'} referrerPolicy="no-referrer" srcDoc={previewDocument(preview.code)} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">コードを編集し、「プレビューを実行」で表示と操作を試してください。</p>
-                )}
-              </div>
-            </div>
+          </CardContent>
+        </Card>
+      )}
+      editor={(
+        <Card className="practice-panel">
+          <CardHeader>
+            <h2>コードエディタ</h2>
             {navigationPending ? (
               <p role="status" className="text-sm text-muted-foreground">復習先を開いています。</p>
             ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" onClick={initializePreview}>プレビューを実行</Button>
-                <Button type="button" onClick={check}>条件を確認</Button>
+              <div className="practice-actions">
+                <Button type="button" disabled={!hasCode} onClick={check}>条件を確認</Button>
+                <Button type="button" variant="outline" disabled={!hasCode} onClick={initializePreview}>プレビューを実行</Button>
                 <Button type="button" variant="ghost" onClick={() => edit(challenge.initialCode)}>ひな形に戻す</Button>
               </div>
             )}
+          </CardHeader>
+          <CardContent>
+            <PracticeCodeEditor
+              label={isJavaScript ? 'HTML・JavaScriptのコード' : 'HTMLコード'}
+              code={code}
+              readOnly={navigationPending}
+              onChange={edit}
+            />
+          </CardContent>
+        </Card>
+      )}
+      preview={(
+        <Card className="practice-panel">
+          <CardHeader><h2>プレビュー</h2></CardHeader>
+          <CardContent>
+            {showPreview ? (
+              <iframe
+                key={preview.revision}
+                title="実践課題のプレビュー"
+                className="practice-preview-frame"
+                sandbox={isJavaScript ? 'allow-scripts allow-forms' : 'allow-forms'}
+                referrerPolicy="no-referrer"
+                srcDoc={previewDocument(preview.code)}
+              />
+            ) : (
+              <div className="practice-preview-placeholder">
+                <p className="text-muted-foreground">「プレビューを実行」で現在のコードを試せます。</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      codeCheck={(
+        <Card className="practice-panel">
+          <CardHeader><h2>コードのチェック</h2></CardHeader>
+          <CardContent className="space-y-3">
             {surveyError && <p role="alert" className="text-sm text-red-800">{surveyError}</p>}
+            {!evaluation && <p className="text-muted-foreground">「条件を確認」を押すと、チェック結果が表示されます。</p>}
+            {evaluation && checks.length === 0 && <p className="text-muted-foreground">この課題に設定されたエラーの自動検出はありません。完了条件を確認してください。</p>}
+            {evaluation && checks.length > 0 && detected.length === 0 && !hasIndeterminateChecks && (
+              <p className="text-muted-foreground">対象のエラーは見つかりませんでした。プレビューで動作を確かめてください。</p>
+            )}
+            {hasIndeterminateChecks && (
+              <p className="text-muted-foreground">自動チェックで判定できない項目があります。プレビューで動作を確かめてください。</p>
+            )}
             {detected.map(error => (
               <section key={error.errorId} className="space-y-2 rounded border border-orange-200 bg-orange-50 p-3">
-                <h2 className="font-medium">{error.label}</h2>
+                <h3 className="font-medium">{error.label}</h3>
                 <p>{error.message}</p>
-                <div className="flex flex-wrap gap-2">{reviewLink(error.directNodeId)}</div>
+                <div className="practice-actions">{reviewLink(error.directNodeId)}</div>
                 {error.auxiliaryNodeIds.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2"><span className="text-sm">関連する復習先</span>
+                  <div className="practice-actions"><span className="text-sm">関連する復習先</span>
                     {error.auxiliaryNodeIds.map(reviewLink)}
                   </div>
                 )}
               </section>
             ))}
-            {evaluation && (
-              <fieldset className="space-y-3">
-                <legend className="font-medium">完了条件</legend>
-                <p role="status" className="text-sm text-muted-foreground">
-                  {edited ? evaluation.note : 'ひな形を課題の指示に沿って編集してください。'}
-                </p>
-                {evaluation.conditionResults.map(condition => condition.mode === 'display-only' ? (
-                  <label key={condition.id} className="flex items-start gap-2">
-                    <input type="checkbox" className="mt-1" disabled={navigationPending || !showPreview || detected.length > 0}
-                      checked={confirmed.includes(condition.id)} onChange={event => setConfirmed(current =>
-                        event.target.checked ? [...current, condition.id] : current.filter(id => id !== condition.id),
-                      )} />
-                    <span>{condition.label}</span>
-                  </label>
-                ) : (
-                  <p key={condition.id} className="text-sm">{condition.passed ? '確認済み' : '未達成'} {condition.label}</p>
-                ))}
-              </fieldset>
-            )}
-            <Button type="button" disabled={!checked} onClick={onComplete}>実践課題を完了して振り返りへ</Button>
           </CardContent>
         </Card>
-      </div>
-    </main>
+      )}
+      completion={(
+        <Card className="practice-panel">
+          <CardHeader><h2>完了条件</h2></CardHeader>
+          <CardContent className="space-y-3">
+            <p role="status" className="text-sm text-muted-foreground">
+              {evaluation && !edited
+                ? 'ひな形を課題の指示に沿って編集してください。'
+                : evaluation?.note ?? 'コードを編集して条件を確認し、プレビューで確認できた項目にチェックを入れます。'}
+            </p>
+            <ul className="space-y-2">
+              {challenge.completionConditions.map(condition => {
+                const result = evaluation?.conditionResults.find(item => item.id === condition.id)
+                return (
+                  <li key={condition.id}>
+                    {condition.mode === 'display-only' ? (
+                      <label className="practice-condition">
+                        <input
+                          type="checkbox"
+                          aria-label={`プレビューを目視確認: ${condition.label}`}
+                          disabled={!canConfirmPreview}
+                          checked={confirmed.includes(condition.id)}
+                          onChange={event => setConfirmed(current => event.target.checked
+                            ? [...current, condition.id] : current.filter(id => id !== condition.id))}
+                        />
+                        <span>{condition.label}</span>
+                      </label>
+                    ) : (
+                      <p>
+                        <span>{condition.label}</span>
+                        <span className="ml-2 text-sm text-muted-foreground">
+                          {result?.passed === true ? '確認済み' : result?.passed === false ? '未達成' : '未確認'}
+                        </span>
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            <Button type="button" className="w-full" disabled={!checked} onClick={onComplete}>
+              実践課題を完了して振り返りへ
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+      resources={(
+        <PracticeRelatedResources
+          nodes={resourceNodes}
+          onStartLearning={onStartLearning}
+          canStartLearning={canStartLearning}
+          navigationPending={navigationPending}
+        />
+      )}
+    />
   )
 }
