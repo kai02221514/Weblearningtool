@@ -123,7 +123,7 @@ select is(current_setting('test.reflections_export')::jsonb->'reflections',
     jsonb_build_object('participant_id',current_setting('test.reflection_subject'),
       'node_id','html-020','version','metacognition/1','concept_ids',array[]::text[],'note','追加同意後の新しいメモ')),
   'the authorized export includes only the pseudonym and reflected fields after additional consent');
-select ok(not (public.export_experiment_analysis() ? 'reflections'),'analysis/1 remains unchanged');
+select ok(not (public.export_experiment_analysis() ? 'reflections'),'analysis export keeps optional-contribution reflections separate');
 
 reset role;
 update experiment_private.participants set reflection_consent_version=null,reflection_consented_at=null
