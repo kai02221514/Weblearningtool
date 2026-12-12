@@ -229,7 +229,7 @@ export function LearningModule({
               </TabsList>
               {experimentLesson && (
                 <p className="material-example-guide">
-                  見本コードは読む欄です。「表示・動作」の枠に入力欄やボタンがあれば、そこで試せます。コードの編集は実践課題で行います。
+                  見本を読むときは、コードと「表示・動作」の枠を見比べてみましょう。入力欄やボタンがある見本では、操作したときの変化も試せます。自分でコードを書き換える練習は実践課題で行います。
                 </p>
               )}
 
