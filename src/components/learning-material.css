@@ -1,3 +1,12 @@
+.material-slides:focus-visible {
+  outline: 2px solid #24598e;
+  outline-offset: 2px;
+}
+
+.material-slide-controls {
+  scroll-margin-block-start: 1.5rem;
+}
+
 .material-text {
   display: flex;
   flex-direction: column;
