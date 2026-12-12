@@ -124,6 +124,80 @@ describe('parseResearchDataset', () => {
     expect(() => parseResearchDataset(files)).toThrow(/answers\.csv 3行目.*対応する行がありません/)
   })
 
+  it.each([
+    ['analysis/3', 'material_html', 'answered'],
+    ['analysis/2', 'material_css', 'unanswered'],
+    ['analysis/3', 'practice_js', 'unsubmitted'],
+    ['analysis/2', 'reflection', 'unseen'],
+  ])('requires the issued reference in %s for %s even when the state is %s', async (version, target, state) => {
+    const dataset = analysis(version)
+    dataset.questions[0].target = target
+    dataset.surveys[0].submitted = state !== 'unsubmitted'
+    Object.assign(dataset.answers[0], { state, score: state === 'answered' ? 5 : null, reference_visit_id: null })
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/answers\.csv 2行目.*必要な履修参照/)
+  })
+
+  it('accepts a valid practice reference on an unsubmitted survey without visit edition fields', async () => {
+    const dataset = analysis('analysis/2')
+    dataset.questions[0].target = 'practice_html'
+    dataset.visit_stages[0].stage = 'practice'
+    dataset.surveys[0].submitted = false
+    Object.assign(dataset.answers[0], { state: 'unsubmitted', score: null })
+    expect(parseResearchDataset(await exportedFiles(dataset)).tables.answers[0].reference_visit_id).toBe('visit-a')
+  })
+
+  it.each([
+    ['material_css', 'not_applicable'],
+    ['recommendation', 'answered'],
+    ['learning_started', 'answered'],
+  ])('requires an empty visit column for %s in state %s', async (target, state) => {
+    const dataset = analysis()
+    dataset.questions[0].target = target
+    Object.assign(dataset.answers[0], { state, score: state === 'answered' ? 5 : null })
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/answers\.csv 2行目.*履修参照は空欄/)
+    dataset.answers[0].reference_visit_id = null
+    expect(parseResearchDataset(await exportedFiles(dataset)).tables.answers[0].reference_visit_id).toBe('')
+  })
+
+  it('keeps per-question references empty on a legacy survey in a current export', async () => {
+    const dataset = analysis()
+    dataset.questions[1].target = 'recommendation'
+    dataset.visits.push({ participant_id: 'participant-b', visit_id: 'visit-b',
+      node_id: 'html-810', entry: 'list', completed: false, visit_sequence: 1 })
+    expect(parseResearchDataset(await exportedFiles(dataset)).tables.answers[1].reference_visit_id).toBe('')
+    dataset.answers[1].reference_visit_id = 'visit-b'
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/answers\.csv 3行目.*履修参照は空欄/)
+  })
+
+  it.each(['material_js', 'practice_html', 'reflection'])('rejects a visit without the language or stage for %s', async target => {
+    const dataset = analysis()
+    dataset.questions[0].target = target
+    const files = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(files)).toThrow(/answers\.csv 2行目.*最後の履修/)
+  })
+
+  it('uses visit sequence to distinguish the last material, practice and reflection visits', async () => {
+    const dataset = analysis()
+    const participant_id = 'participant-a'
+    dataset.visits.unshift({ participant_id, visit_id: 'newer', visit_sequence: 10,
+      node_id: 'html-810', entry: 'list', completed: false })
+    dataset.visit_stages.push({ participant_id, visit_id: 'visit-a', stage: 'practice' },
+      { participant_id, visit_id: 'visit-a', stage: 'reflection' })
+    const stale = await exportedFiles(dataset)
+    expect(() => parseResearchDataset(stale)).toThrow(/answers\.csv 2行目.*最後の履修/)
+
+    dataset.answers[0].reference_visit_id = 'newer'
+    for (const [target, state] of [['practice_html', 'unanswered'], ['reflection', 'unseen']]) {
+      dataset.questions.push({ ...dataset.questions[0], question_id: target, target, position: dataset.questions.length })
+      dataset.answers.push({ ...dataset.answers[0], question_id: target, state, score: null, reference_visit_id: 'visit-a' })
+    }
+    const { answers } = parseResearchDataset(await exportedFiles(dataset)).tables
+    expect(answers.map(row => row.reference_visit_id)).toEqual(['newer', '', 'visit-a', 'visit-a'])
+  })
+
   it('rejects an answer for a different registered survey version', async () => {
     const dataset = analysis()
     dataset.answers[0].survey_version = 'follow-up/1'

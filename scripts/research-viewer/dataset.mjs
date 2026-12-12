@@ -145,7 +145,8 @@ function inspectLearningRecords(tables, participants) {
   const stages = tables.visit_stages ?? []
   const errors = makeIndex(tables.errors, 'participant_id', 'error_id')
   makeIndex(tables.candidates, 'participant_id', 'display_id', 'position')
-  makeIndex(stages, 'participant_id', 'visit_id', 'stage')
+  const reached = makeIndex(stages, 'participant_id', 'visit_id', 'stage')
+  const lastVisits = new Map()
 
   for (const record of [...tables.displays, ...tables.visits]) {
     reference(record, participants, record.data.participant_id)
@@ -163,10 +164,21 @@ function inspectLearningRecords(tables, participants) {
       '推薦理由コードが不正です。')
   }
   for (const record of tables.visits) {
-    const { participant_id, display_id, node_id, entry, completed } = record.data
+    const { participant_id, display_id, node_id, entry, completed, visit_id, visit_sequence } = record.data
     check(record, node_id.trim() !== '' && ['recommendation', 'list', 'support'].includes(entry)
       && booleanField(completed) && (entry === 'recommendation') === (display_id !== ''), '履修の入口または完了状態が不正です。')
     if (display_id) reference(record, candidates, participant_id, display_id, node_id)
+    // Match finish_survey_learning: each target uses the last eligible visit, regardless of CSV row order.
+    if (visit_sequence === undefined) continue
+    const language = node_id.split('-')[0]
+    const targets = [`material_${language}`]
+    if (reached.has(JSON.stringify([participant_id, visit_id, 'practice']))) targets.push(`practice_${language}`)
+    if (reached.has(JSON.stringify([participant_id, visit_id, 'reflection']))) targets.push('reflection')
+    for (const target of targets) {
+      const key = JSON.stringify([participant_id, target])
+      const last = lastVisits.get(key)
+      if (!last || Number(visit_sequence) > Number(last.visit_sequence)) lastVisits.set(key, record.data)
+    }
   }
   for (const record of stages) {
     const { participant_id, visit_id, stage } = record.data
@@ -179,10 +191,28 @@ function inspectLearningRecords(tables, participants) {
     check(record, error_code.trim() !== '' && ['natural', 'seeded', 'unknown'].includes(origin)
       && booleanField(explanation_shown) && booleanField(review_shown), '実践エラーの記録が不正です。')
   }
-  return { candidates, visits, errors }
+  return { candidates, visits, errors, lastVisits }
 }
 
-function inspectSurveyRecords(tables, participants, { candidates, visits, errors }) {
+function checkAnswerVisit(record, target, visits, lastVisits) {
+  const { participant_id, survey_version, state, reference_visit_id } = record.data
+  if (reference_visit_id === undefined) return // analysis/1 has no per-question visit column.
+  if (reference_visit_id) reference(record, visits, participant_id, reference_visit_id)
+  if (survey_version !== 'follow-up/1' && survey_version !== 'follow-up/2') return
+
+  // References are fixed at issuance, including unanswered and unsubmitted questions.
+  const needsVisit = survey_version === 'follow-up/2' && state !== 'not_applicable'
+    && (target === 'reflection' || /^(material|practice)_(html|css|js)$/.test(target))
+  if (!needsVisit) {
+    check(record, !reference_visit_id, 'この設問の履修参照は空欄である必要があります。')
+    return
+  }
+  check(record, reference_visit_id !== '', 'この設問に必要な履修参照がありません。')
+  const last = lastVisits.get(JSON.stringify([participant_id, target]))
+  check(record, reference_visit_id === last?.visit_id, '設問が対象とする最後の履修と履修参照が一致しません。')
+}
+
+function inspectSurveyRecords(tables, participants, { candidates, visits, errors, lastVisits }) {
   const surveys = makeIndex(tables.surveys, 'participant_id', 'survey_id')
   const questions = makeIndex(tables.questions, 'survey_version', 'question_id')
   makeIndex(tables.surveys, 'participant_id')
@@ -213,13 +243,13 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
   }
 
   for (const record of tables.answers) {
-    const { participant_id, survey_id, survey_version, question_id, state, score, reference_visit_id } = record.data
+    const { participant_id, survey_id, survey_version, question_id, state, score } = record.data
     const survey = reference(record, surveys, participant_id, survey_id)
     check(record, survey.data.survey_version === survey_version, '回答と評価票の版が一致しません。')
     const question = reference(record, questions, survey_version, question_id)
-    if (reference_visit_id) reference(record, visits, participant_id, reference_visit_id)
     check(record, visibilityStates.has(state) && (state === 'not_applicable'
       || (state === 'unsubmitted') === (survey.data.submitted === 'false')), '回答と評価票の提出状態が一致しません。')
+    checkAnswerVisit(record, question.data.target, visits, lastVisits)
     const validScore = state === 'answered'
       ? /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(score) && scales.get(question).has(Number(score))
       : score === ''
