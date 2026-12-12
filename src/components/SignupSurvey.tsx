@@ -5,28 +5,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
 import { Alert, AlertDescription } from './ui/alert'
 import { BookOpen, ArrowRight, AlertCircle, CheckCircle } from 'lucide-react'
-import { questionConfig as questionConfigData } from '../data/questionConfig'
+import { experimentDiagnosisQuestions, standardDiagnosisQuestions } from '../data/questionConfig'
 import {
+  isDiagnosisForCurriculum,
   validateDiagnosisAnswers,
   type DiagnosisAnswers,
 } from '../../supabase/functions/_shared/diagnosis'
 import { saveDiagnosis } from '../utils/auth'
-
-type QuestionId = string
-
-interface QuestionOption {
-  value: string
-  label: string
-  score: number
-}
-
-interface Question {
-  weight: number
-  id: QuestionId
-  label: string
-  placeholder: string
-  options: QuestionOption[]
-}
 
 export interface SurveyData {
   programming_experience?: string
@@ -41,22 +26,20 @@ interface SignupSurveyProps {
   onComplete: (answers: DiagnosisAnswers) => void
   saveAnswers?: (answers: DiagnosisAnswers, accessToken: string) => Promise<DiagnosisAnswers>
   initialAnswers?: DiagnosisAnswers
+  experimentCurriculum?: boolean
+  needsNewDiagnosis?: boolean
   onCancel?: () => void
   onReturnToLogin?: () => void
 }
 
-const diagnosisQuestionIds = new Set([
-  'programming_experience',
-  'rule_confidence',
-  'knowledge_concept',
-])
-
-const questionConfig: Question[] = questionConfigData.filter(question => (
-  diagnosisQuestionIds.has(question.id)
-))
-
-export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers, onCancel, onReturnToLogin, saveAnswers }: SignupSurveyProps) {
-  const [formData, setFormData] = useState<SurveyData>(() => ({ ...initialAnswers }))
+export function SignupSurvey({
+  userName, accessToken, onComplete, initialAnswers, onCancel, onReturnToLogin, saveAnswers,
+  experimentCurriculum = false, needsNewDiagnosis = false,
+}: SignupSurveyProps) {
+  const questionConfig = experimentCurriculum ? experimentDiagnosisQuestions : standardDiagnosisQuestions
+  const [formData, setFormData] = useState<SurveyData>(() =>
+    initialAnswers && isDiagnosisForCurriculum(initialAnswers, experimentCurriculum) ? { ...initialAnswers } : {}
+  )
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
@@ -79,7 +62,7 @@ export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers
       knowledge_concept: formData.knowledge_concept,
     })
 
-    if (!validation.success) {
+    if (!validation.success || !isDiagnosisForCurriculum(validation.data, experimentCurriculum)) {
       setError('診断に必要な3項目へ回答してください')
       return
     }
@@ -108,7 +91,9 @@ export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers
             </div>
             <CardTitle className="text-2xl">{onCancel ? '診断に再回答する' : '初回診断（必須）'}</CardTitle>
             <CardDescription className="text-base mt-2">
-              {userName}さんの回答を保存し、学習の開始位置と次に学ぶ単元を決めます。
+              {needsNewDiagnosis
+                ? '教材に合わせて診断の内容を更新しました。もう一度3問にお答えください。完了した単元の記録は引き継がれます。'
+                : `${userName}さんの回答を保存し、学習の開始位置と次に学ぶ単元を決めます。`}
             </CardDescription>
           </CardHeader>
           
@@ -123,12 +108,22 @@ export function SignupSurvey({ userName, accessToken, onComplete, initialAnswers
 
               {questionConfig.map((question) => (
                 <div className="space-y-2" key={question.id}>
-                  <Label htmlFor={question.id}>{question.label}</Label>
+                  <Label htmlFor={question.id} className={experimentCurriculum ? 'leading-relaxed' : undefined}>
+                    {question.label}
+                  </Label>
+                  {'tasks' in question && (
+                    <div id="role-question" className="space-y-2 text-sm">
+                      <p>{question.prompt}</p>
+                      <ol className="space-y-1" style={{ listStyleType: 'decimal', paddingLeft: '1.5em' }}>
+                        {question.tasks.map(task => <li key={task}>{task}</li>)}
+                      </ol>
+                    </div>
+                  )}
                   <Select
                     value={String(formData[question.id] ?? '')}
                     onValueChange={(value) => setFormData(prev => ({ ...prev, [question.id]: value }))}
                   >
-                    <SelectTrigger id={question.id}>
+                    <SelectTrigger id={question.id} aria-describedby={'tasks' in question ? 'role-question' : undefined}>
                       <SelectValue placeholder={question.placeholder} />
                     </SelectTrigger>
                     <SelectContent>

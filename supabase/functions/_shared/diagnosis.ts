@@ -1,13 +1,16 @@
 export const CURRENT_DIAGNOSIS_VERSION = 'diagnosis-k/v1' as const
-export const COMPATIBLE_DIAGNOSIS_VERSIONS = [CURRENT_DIAGNOSIS_VERSION] as const
+export const EXPERIMENT_DIAGNOSIS_VERSION = 'diagnosis-k/v2' as const
 
 export const PROGRAMMING_EXPERIENCE_VALUES = ['yes', 'no'] as const
 export const RULE_CONFIDENCE_VALUES = ['none', 'low', 'partial', 'confident'] as const
 export const KNOWLEDGE_CONCEPT_VALUES = ['visual_only', 'unknown', 'somewhat', 'structure_style'] as const
+export const EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES = [
+  'roles_correct', 'roles_swap_html_css', 'roles_swap_css_js', 'roles_unknown',
+] as const
 
 export type ProgrammingExperience = typeof PROGRAMMING_EXPERIENCE_VALUES[number]
 export type RuleConfidence = typeof RULE_CONFIDENCE_VALUES[number]
-export type KnowledgeConcept = typeof KNOWLEDGE_CONCEPT_VALUES[number]
+export type KnowledgeConcept = typeof KNOWLEDGE_CONCEPT_VALUES[number] | typeof EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES[number]
 
 export interface DiagnosisAnswers {
   programming_experience: ProgrammingExperience
@@ -63,7 +66,8 @@ export function validateDiagnosisAnswers(value: unknown): DiagnosisAnswersValida
   if (
     !isOneOf(value.programming_experience, PROGRAMMING_EXPERIENCE_VALUES)
     || !isOneOf(value.rule_confidence, RULE_CONFIDENCE_VALUES)
-    || !isOneOf(value.knowledge_concept, KNOWLEDGE_CONCEPT_VALUES)
+    || (!isOneOf(value.knowledge_concept, KNOWLEDGE_CONCEPT_VALUES)
+      && !isOneOf(value.knowledge_concept, EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES))
   ) {
     return { success: false }
   }
@@ -86,9 +90,19 @@ export function validateDiagnosisSaveRequest(value: unknown): DiagnosisAnswersVa
   return validateDiagnosisAnswers(value.answers)
 }
 
-export function isCompatibleDiagnosisVersion(value: unknown): value is string {
-  return typeof value === 'string'
-    && COMPATIBLE_DIAGNOSIS_VERSIONS.includes(value as typeof CURRENT_DIAGNOSIS_VERSION)
+// Even the "unsure" answer is distinct. Neither endpoint needs a client-supplied version.
+export function diagnosisVersionForAnswers(answers: DiagnosisAnswers) {
+  return isOneOf(answers.knowledge_concept, EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES)
+    ? EXPERIMENT_DIAGNOSIS_VERSION
+    : CURRENT_DIAGNOSIS_VERSION
+}
+
+export function isCompatibleDiagnosisVersion(value: unknown, experimentCurriculum = false): value is string {
+  return value === (experimentCurriculum ? EXPERIMENT_DIAGNOSIS_VERSION : CURRENT_DIAGNOSIS_VERSION)
+}
+
+export function isDiagnosisForCurriculum(answers: DiagnosisAnswers, experimentCurriculum: boolean): boolean {
+  return isCompatibleDiagnosisVersion(diagnosisVersionForAnswers(answers), experimentCurriculum)
 }
 
 export function validateStoredDiagnosis(value: unknown): StoredDiagnosis | null {
@@ -97,7 +111,8 @@ export function validateStoredDiagnosis(value: unknown): StoredDiagnosis | null 
   const answers = validateDiagnosisAnswers(value.answers)
   if (
     !answers.success
-    || !isCompatibleDiagnosisVersion(value.diagnosisVersion)
+    || typeof value.diagnosisVersion !== 'string'
+    || value.diagnosisVersion !== diagnosisVersionForAnswers(answers.data)
     || !isIsoDate(value.completedAt)
     || !isIsoDate(value.updatedAt)
   ) {

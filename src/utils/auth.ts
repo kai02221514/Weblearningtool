@@ -3,10 +3,13 @@ import {
   SUPABASE_PUBLISHABLE_KEY,
   validateSupabaseConfig,
 } from '../config/supabase'
-import type {
-  DiagnosisAnswers,
-  DiagnosisReadResult,
-  StoredDiagnosis,
+import {
+  diagnosisVersionForAnswers,
+  isCompatibleDiagnosisVersion,
+  validateStoredDiagnosis,
+  type DiagnosisAnswers,
+  type DiagnosisReadResult,
+  type StoredDiagnosis,
 } from '../../supabase/functions/_shared/diagnosis'
 import type { Profile } from '../../supabase/functions/_shared/profile'
 
@@ -160,11 +163,18 @@ export function buildDiagnosisSavePayload(answers: DiagnosisAnswers) {
   }
 }
 
-export async function getDiagnosis(accessToken: string): Promise<DiagnosisReadResult> {
-  return requestEdgeFunction<DiagnosisReadResult>('/diagnosis', {
+export async function getDiagnosis(accessToken: string, experimentCurriculum = false): Promise<DiagnosisReadResult> {
+  const path = experimentCurriculum ? '/diagnosis?curriculum=experiment-v1' : '/diagnosis'
+  const result = await requestEdgeFunction<DiagnosisReadResult>(path, {
     method: 'GET',
     headers: authenticatedHeaders(accessToken),
   }, '診断状態の取得に失敗しました')
+  if (result.status === 'incomplete') return result
+  const diagnosis = validateStoredDiagnosis(result.diagnosis)
+  if (!diagnosis || !isCompatibleDiagnosisVersion(diagnosis.diagnosisVersion, experimentCurriculum)) {
+    return { status: 'incomplete', reason: 'incompatible' }
+  }
+  return { status: 'complete', diagnosis }
 }
 
 export async function saveDiagnosis(
@@ -181,5 +191,12 @@ export async function saveDiagnosis(
     body: JSON.stringify(buildDiagnosisSavePayload(answers)),
   }, '診断の保存に失敗しました')
 
-  return result.diagnosis
+  const saved = validateStoredDiagnosis(result.diagnosis)
+  if (!saved || saved.diagnosisVersion !== diagnosisVersionForAnswers(answers)
+    || saved.answers.programming_experience !== answers.programming_experience
+    || saved.answers.rule_confidence !== answers.rule_confidence
+    || saved.answers.knowledge_concept !== answers.knowledge_concept) {
+    throw new Error('保存した診断の版と回答を確認できませんでした。')
+  }
+  return saved
 }
