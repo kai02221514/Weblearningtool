@@ -33,7 +33,7 @@ import { getDiagnosis, saveDiagnosis } from './utils/auth'
 import { completeExperimentUnit, ExperimentAccessError, loadExperimentProgress, saveExperimentDiagnosis } from './utils/experimentProgress'
 import {
   finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
-  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay,
+  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyLearningStage,
 } from './utils/experimentSurvey'
 import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
 import {
@@ -131,7 +131,8 @@ export default function App({
   const surveyTransition = useRef(false)
   const surveyEvents = useRef<SurveyEventQueue | null>(null)
   const recommendationDisplayId = useRef<string | null>(null)
-  const surveyVisitId = useRef<string | null>(null)
+  const surveyVisit = useRef<{ id: string; nodeId: string; stages: Set<SurveyLearningStage> } | null>(null)
+  const surveyStageTracking = useRef(false)
   const pendingVisit = useRef<{ key: string; id: string } | null>(null)
   const [researchActive, setResearchActive] = useState(false)
   const [metacognition, setMetacognition] = useState<MetacognitionRecord[]>([])
@@ -166,7 +167,8 @@ export default function App({
     surveyEvents.current = null
     recommendationDisplayId.current = null
     pendingVisit.current = null
-    surveyVisitId.current = null
+    surveyVisit.current = null
+    surveyStageTracking.current = false
     setSurveyError('')
   }, [])
 
@@ -241,6 +243,7 @@ export default function App({
         ? '研究用の記録を確認できませんでした。学習は続けられます。再ログインすると研究への参加状況を再確認できます。'
         : '')
       setEvaluationSurvey(survey)
+      surveyStageTracking.current = studyProgress?.surveyStageTracking === true
       surveyEvents.current = studyProgress && experimentSurveyEnabled && !survey
         ? new SurveyEventQueue(accessToken)
         : null
@@ -316,6 +319,20 @@ export default function App({
     else setSurveyError(error instanceof Error ? error.message : '学習体験を保存できませんでした。')
   }, [clearResearchAccess])
 
+  useLayoutEffect(() => {
+    if (!evaluateExperience || !surveyStageTracking.current
+      || (phase !== 'quiz' && phase !== 'practice' && phase !== 'reflection')) return
+    const visit = surveyVisit.current
+    const queue = surveyEvents.current
+    const session = activeSession.current
+    if (!visit || !queue || !session || visit.nodeId !== progress.currentNodeId || visit.stages.has(phase)) return
+
+    // The queue retains this event on failure. Re-entering the same screen must not enqueue a duplicate.
+    visit.stages.add(phase)
+    void queue.enqueue({ kind: 'stage', id: visit.id, data: { stage: phase } })
+      .catch(error => reportSurveyLogError(error, session))
+  }, [evaluateExperience, phase, progress.currentNodeId, reportSurveyLogError])
+
   const recordRecommendationDisplay = useCallback((display: RecommendationDisplay) => {
     const queue = surveyEvents.current
     const session = activeSession.current
@@ -326,7 +343,7 @@ export default function App({
   }, [reportSurveyLogError])
 
   const recordErrorDisplay = useCallback(({ id, ...data }: PracticeErrorDisplay) => {
-    const visitId = surveyVisitId.current
+    const visitId = surveyVisit.current?.id
     const session = activeSession.current
     if (!visitId) return
     void surveyEvents.current?.enqueue({ kind: 'error', id, data: { ...data, visit_id: visitId } })
@@ -377,7 +394,7 @@ export default function App({
       } })
       if (activeSession.current !== session) return
       pendingVisit.current = null
-      surveyVisitId.current = visit.id
+      surveyVisit.current = { id: visit.id, nodeId, stages: new Set() }
       openLearningUnit(nodeId)
     })
   }
@@ -386,6 +403,7 @@ export default function App({
     void withSurveyEvents({ kind: 'finish' }, async session => {
       const survey = await finishExperimentLearning(session)
       if (activeSession.current !== session) return
+      surveyVisit.current = null
       clearResumeCheckpoint()
       setEvaluationSurvey(survey)
       setPhase('post-learning-survey')
@@ -469,8 +487,11 @@ export default function App({
       if (researchActive && !evaluationSurvey) {
         try {
           if (evaluateExperience) {
-            const visitId = surveyVisitId.current
-            if (visitId) await surveyEvents.current?.enqueue({ kind: 'complete', id: visitId, data: {} })
+            const visit = surveyVisit.current
+            if (visit?.nodeId === nodeId) {
+              surveyVisit.current = null
+              await surveyEvents.current?.enqueue({ kind: 'complete', id: visit.id, data: {} })
+            }
           } else {
             await completeExperimentUnit(accessToken, nodeId)
           }
