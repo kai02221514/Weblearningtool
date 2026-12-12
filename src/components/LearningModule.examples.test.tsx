@@ -9,6 +9,8 @@ afterEach(cleanup)
 it('opens experiment material in readable text view with in-page links and a real CSS preview', () => {
   render(<LearningModule currentNodeId="css-811" currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
   expect(screen.getByRole('tab', { name: 'テキスト形式' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByText(/見本コードは読む欄です/)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '今回学ぶこと' })).toBeTruthy()
   const contents = screen.getByRole('navigation', { name: '教材の目次' })
   const anchor = contents.querySelector('a')!
   expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(4)

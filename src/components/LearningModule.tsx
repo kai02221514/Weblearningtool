@@ -227,6 +227,11 @@ export function LearningModule({
                   テキスト形式
                 </TabsTrigger>
               </TabsList>
+              {experimentLesson && (
+                <p className="material-example-guide">
+                  見本コードは読む欄です。「表示・動作」の枠に入力欄やボタンがあれば、そこで試せます。コードの編集は実践課題で行います。
+                </p>
+              )}
 
               <TabsContent value="slides" className="mt-6">
                 <Card>

@@ -78,6 +78,14 @@
   overflow-wrap: anywhere;
 }
 
+.material-example-guide {
+  max-inline-size: 40rem;
+  margin-block: .65rem 0;
+  color: #344e66;
+  font-size: .875rem;
+  line-height: 1.75;
+}
+
 .material-example {
   min-width: 0;
   margin: .3rem 0;
