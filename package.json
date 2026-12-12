@@ -35,7 +35,6 @@
     "clsx": "*",
     "cmdk": "^1.1.1",
     "embla-carousel-react": "^8.6.0",
-    "hono": "*",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.487.0",
     "next-themes": "^0.4.6",
@@ -59,9 +58,10 @@
     "test:diagnosis-api": "node scripts/test-diagnosis-api.mjs",
     "test:profile-api": "node scripts/test-profile-api.mjs",
     "research:operations": "node scripts/research-operations.mjs",
-    "research:viewer": "node scripts/research-viewer/serve.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
-    "verify": "npm run check"
+    "verify": "npm run check",
+    "research:viewer": "node scripts/research-viewer/serve.mjs",
+    "test:dependencies": "npm audit"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
@@ -77,8 +77,8 @@
     "globals": "^17.7.0",
     "jsdom": "26.1.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.62.1",
+    "typescript-eslint": "^8.73.0",
     "vite": "6.4.6",
-    "vitest": "^4.1.9"
+    "vitest": "^4.1.12"
   }
 }
