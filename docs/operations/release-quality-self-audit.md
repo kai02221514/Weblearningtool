@@ -2,7 +2,7 @@
 
 ## 環境
 
-案内されたループバック上の合成アプリと、手元の合成アカウント票を開く。参加者募集用のVercel環境では実施しない。対象は教材 `experiment-lessons/v3`、カタログ `experiment-todo/v1`、推薦 `route-spec/1.2`、エラーデータ `experiment-errors/v1`、アンケート `follow-up/2`。
+案内されたループバック上の合成アプリと、手元の合成アカウント票を開く。参加者募集用のVercel環境では実施しない。対象は教材 `experiment-lessons/v4`、カタログ `experiment-todo/v1`、推薦 `route-spec/1.2`、エラーデータ `experiment-errors/v1`、アンケート `follow-up/2`。
 
 起動し直す場合は、[新規DBの運用](supabase-setup.md)に沿って合成専用のローカルSupabaseを起動する。ローカルAuthでサインアップを許可し、メール確認を無効にする。ローカルURLと公開用キーを `VITE_SUPABASE_URL` と `VITE_SUPABASE_PUBLISHABLE_KEY` に設定する。`VITE_ENABLE_EXPERIMENT_PROGRESS=1`、`VITE_ENABLE_EXPERIMENT_SURVEY=1`、`VITE_ENABLE_EXPERIMENT_SIGNUP=1`、`VITE_LEARNING_CURRICULUM=experiment-v1` を渡して `npm run build` を実行し、`npm run preview -- --host 127.0.0.1` で起動する。DBでは `follow-up/2` を有効化し、合成参加者に `follow-up-consent/2` を付ける。振り返りの研究保存を照合する場合は `metacognition-consent/1` も付ける。
 

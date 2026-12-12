@@ -25,9 +25,9 @@ afterEach(() => document.body.replaceChildren())
 it.each(EXPERIMENT_NODE_IDS)('publishes concept-led material with valid preview examples for %s', nodeId => {
   const material = resolveLearningMaterial(nodeId)!
   const examples = examplesFor(nodeId)
-  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v3')
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v4')
   expect(material.sections.length).toBeGreaterThanOrEqual(4)
-  expect(material.sections[0].title).not.toMatch(/実践|課題/)
+  expect(material.sections[0].title).toBe('今回学ぶこと')
   expect(material.sections[0].blocks[0].kind).toBe('paragraph')
   expect(material.references?.length).toBeGreaterThan(0)
   expect(examples.length).toBeGreaterThan(0)
@@ -37,6 +37,15 @@ it.each(EXPERIMENT_NODE_IDS)('publishes concept-led material with valid preview 
   const examplesWithoutPreview = material.sections.flatMap(section => section.blocks)
     .filter(block => block.kind === 'code' && block.language !== 'javascript')
   expect(examplesWithoutPreview).toEqual([])
+})
+
+it('introduces the relationship between web pages, browsers and HTML before code', () => {
+  const lesson = resolveLearningMaterial('html-800')!
+  const intro = lesson.sections[0].blocks.flatMap(block => block.kind === 'paragraph' ? [block.content] : []).join(' ')
+  expect(intro).toMatch(/ブラウザー/)
+  expect(intro).toMatch(/HTML/)
+  expect(lesson.sections.slice(0, 2).flatMap(section => section.blocks)
+    .some(block => block.kind === 'paragraph' && /サーバー/.test(block.content))).toBe(true)
 })
 
 it('lets learners compare form names, empty input and whitespace using the lesson example', () => {
