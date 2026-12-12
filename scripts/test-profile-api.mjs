@@ -216,6 +216,21 @@ async function testEmailConfirmation() {
   }
 }
 
+if (process.argv.includes('--signin-errors-only')) {
+  for (const body of ['{', 'null', '[]', '{"email":7,"password":9}', '{}', '{"email":"invalid-email","password":"synthetic"}']) {
+    const invalid = await jsonRequest(`${functionBase}/signin`, {
+      method: 'POST', headers: publicHeaders(), body,
+    })
+    assert.equal(invalid.response.status, 400, 'Invalid sign-in input must return 400')
+    assert.equal(invalid.body.accessToken, undefined)
+  }
+  const credentials = await signin(`signin-absent-${randomUUID()}@example.invalid`)
+  assert.equal(credentials.response.status, 401, 'Unknown synthetic credentials must return 401')
+  assert.deepEqual(credentials.body, { error: 'メールアドレスまたはパスワードが正しくありません' })
+  console.log('Profile API sign-in errors: PASS (invalid input and credentials)')
+  process.exit(0)
+}
+
 if (process.argv.includes('--expect-signup-disabled')) {
   const email = `kai32-closed-${randomUUID()}@example.invalid`
   const direct = await jsonRequest(`${local.API_URL}/auth/v1/signup`, {
