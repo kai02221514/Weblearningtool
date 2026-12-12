@@ -2,6 +2,8 @@
 
 2026-12-13（JST） ｜ [実行プロンプト](../operations/experiment-question-audit-prompt.md) ｜ [D-054](../research/09-decision-log.md#d-054)
 
+この記録は `9c7f57f9` 時点の監査。第1・第2単元の再編後は[教材 v7 の照合結果](experiment-curriculum-v1.md#三言語の導入と最初の実践d-055)を参照する。
+
 ## 結論
 
 [教材 v6](../../src/data/materials/experiment-v1.json) の8単元44節を、`fa81b717` の確認テスト24問と実践8課題に照らした。旧版でも正答と必要な編集の根拠は全単元にあった。一方、誤答だけに未習の用語が出る問題や、指示を写せば終わる課題があり、最後の実践では入力欄が空に戻る条件に誤解の余地があった。

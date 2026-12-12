@@ -12,18 +12,26 @@ function states(nodeId: string, code: string) {
 
 describe('experiment practice', () => {
   it('keeps the experimental practice IDs separate from the MVP tasks', () => {
-    const nodes = ['html-800', 'html-810', 'html-840', 'html-880', 'css-811', 'js-810', 'js-820', 'js-830']
+    const nodes = ['html-810', 'html-840', 'html-880', 'css-811', 'js-810', 'js-820', 'js-830']
     expect(nodes.map(nodeId => getExperimentPracticeChallenge(nodeId)?.practiceId))
       .toEqual(nodes.map(nodeId => `practice-${nodeId}`))
     expect(getExperimentPracticeChallenge('html-010')).toBeUndefined()
   })
 
-  it('reuses the heading structure check while keeping preview confirmation manual', () => {
-    const challenge = getExperimentPracticeChallenge('html-800')!
-    expect(evaluateExperimentPracticeCode(challenge, challenge.initialCode).automaticChecksPassed).toBe(false)
-    const result = evaluateExperimentPracticeCode(challenge, challenge.initialCode.replace('<h1></h1>', '<h1>今日のやること</h1>'))
+  it('moves the heading into the document task and requires all three elements', () => {
+    expect(getExperimentPracticeChallenge('html-800')).toBeUndefined()
+    const challenge = getExperimentPracticeChallenge('html-810')!
+    const code = challenge.initialCode
+      .replace('<!-- titleを書く -->', '<title>用事</title>')
+      .replace('<!-- h1を書く -->', '<h1>今日のやること</h1>')
+      .replace('<!-- pを書く -->', '<p>本を返す</p>')
+    const result = evaluateExperimentPracticeCode(challenge, code)
     expect(result.automaticChecksPassed).toBe(true)
-    expect(result.conditionResults.find(condition => condition.id === 'heading-preview')?.passed).toBeNull()
+    expect(result.conditionResults.find(condition => condition.id === 'preview-content')?.passed).toBeNull()
+    for (const missing of ['<title>用事</title>', '<h1>今日のやること</h1>', '<p>本を返す</p>']) {
+      expect(evaluateExperimentPracticeCode(challenge, code.replace(missing, '')).automaticChecksPassed).toBe(false)
+    }
+    expect(evaluateExperimentPracticeCode(challenge, code.replace('今日のやること', ' ')).automaticChecksPassed).toBe(false)
   })
 
   it('checks only the two declarations in the example CSS rule', () => {

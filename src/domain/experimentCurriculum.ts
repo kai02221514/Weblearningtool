@@ -1,12 +1,12 @@
 import type { LearningNode } from './mvpScope'
 
 export const EXPERIMENT_CURRICULUM = 'experiment-v1'
-export const EXPERIMENT_CATALOG_VERSION = 'experiment-todo/v1'
+export const EXPERIMENT_CATALOG_VERSION = 'experiment-todo/v2'
 export const EXPERIMENT_ERROR_DATA_VERSION = 'experiment-errors/v1'
 
 export const EXPERIMENT_NODES = [
-  { id: 'html-800', title: 'HTMLで見出しと段落を書く', summary: '見出し・段落・HTML/CSS/JavaScriptの役割を対応付ける。', prerequisites: [], type: 'concept', tags: ['HTML'] },
-  { id: 'html-810', title: 'HTML文書の題名と本文を書き分ける', summary: 'headとbodyを使い、ページのタイトルと表示内容を分ける。', prerequisites: ['html-800'], type: 'skill', tags: ['HTML'] },
+  { id: 'html-800', title: 'HTML・CSS・JavaScriptの役割を知る', summary: 'やることリストの構造、見た目、操作に応じた動きを見比べる。', prerequisites: [], type: 'concept', tags: ['HTML', 'CSS', 'JavaScript'] },
+  { id: 'html-810', title: 'HTMLで題名・見出し・段落を書く', summary: 'タブに出る題名と、ページに表示する見出し・段落を書き分ける。', prerequisites: ['html-800'], type: 'skill', tags: ['HTML'] },
   { id: 'html-840', title: '用事を一件ずつ一覧にする', summary: 'ulとliで用事を並べ、手順にはolを使う。', prerequisites: ['html-810'], type: 'skill', tags: ['HTML'] },
   { id: 'html-880', title: '入力欄とボタンでフォームを作る', summary: 'label、input、name、送信ボタンを組み合わせる。', prerequisites: ['html-810'], type: 'skill', tags: ['HTML'] },
   { id: 'css-811', title: 'CSSで一覧の色と余白を変える', summary: 'クラスを選び、色と余白を指定する。', prerequisites: ['html-840'], type: 'skill', tags: ['CSS'] },
@@ -16,6 +16,7 @@ export const EXPERIMENT_NODES = [
 ] as const
 
 export type ExperimentNodeId = (typeof EXPERIMENT_NODES)[number]['id']
+export const EXPERIMENT_INTRO_ID = EXPERIMENT_NODES[0].id
 export const EXPERIMENT_NODE_IDS = EXPERIMENT_NODES.map(node => node.id)
 const experimentIds = new Set<string>(EXPERIMENT_NODE_IDS)
 

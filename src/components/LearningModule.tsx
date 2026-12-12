@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isExperimentNodeId } from '../domain/experimentCurriculum'
+import { EXPERIMENT_INTRO_ID, isExperimentNodeId } from '../domain/experimentCurriculum'
 import {
   ArrowRight,
   BookOpen,
@@ -211,7 +211,7 @@ export function LearningModule({
 
       <main className="mx-auto max-w-4xl px-4 py-8">
         <div className="mb-6">
-          <LearningFlowProgress currentStep="learning" includeReflection={includeReflection} />
+          <LearningFlowProgress currentStep="learning" nodeId={currentNodeId} includeReflection={includeReflection} />
         </div>
         <Card>
           {!experimentLesson && (
@@ -241,7 +241,9 @@ export function LearningModule({
               </TabsList>
               {experimentLesson && (
                 <p className="material-example-guide">
-                  コードと「表示・動作」の枠を見比べてみましょう。見本の入力欄やボタンは操作できます。コードの編集は実践課題で行います。
+                  {currentNodeId === EXPERIMENT_INTRO_ID
+                    ? 'この単元では見本を読み、確認テストの後に振り返ります。コードを書くのは次の単元からです。'
+                    : 'コードと「表示・動作」の枠を見比べてみましょう。見本の入力欄やボタンは操作できます。コードの編集は実践課題で行います。'}
                   {activeTab === 'slides' && 'スライドを移ると見本は初期状態に戻ります。前の見本を試しながら読むにはテキスト形式を使ってください。'}
                 </p>
               )}

@@ -7,7 +7,7 @@ import App from './App'
 import { EXPERIMENT_CURRICULUM } from './domain/experimentCurriculum'
 import { getDiagnosis, saveDiagnosis } from './utils/auth'
 import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
-import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
+import { resolvePilotQuizByNodeId, resolveQuizByNodeId } from './features/quiz/quizUiModel'
 
 vi.mock('./config/supabase', async importOriginal => ({
   ...await importOriginal<typeof import('./config/supabase')>(),
@@ -52,12 +52,12 @@ function stubExperimentResponses(...responses: (Response | Promise<Response>)[])
   return request
 }
 
-function progressResponse(completedNodeIds: string[] = [], surveyStageTracking = false, surveyIssued = false) {
+function progressResponse(completedNodeIds: string[] = [], surveyStageTracking = false, surveyIssued = false, concept = 'unknown') {
   return Response.json({
     diagnosis: {
       programming_experience: 'no',
       rule_confidence: 'none',
-      knowledge_concept: 'unknown',
+      knowledge_concept: concept,
     },
     completed_node_ids: completedNodeIds,
     survey_issued: surveyIssued,
@@ -84,6 +84,19 @@ async function signIn(curriculum?: typeof EXPERIMENT_CURRICULUM, surveyEnabled =
 }
 
 describe('experiment participant access and logout', () => {
+  it.each([true, false])('requires a new diagnosis for an old research copy, survey issued = %s', async issued => {
+    const request = stubExperimentResponses(
+      Response.json(issued ? { id: 'issued', version: 'follow-up/1', questions: [], scale: [], answers: {} } : null),
+      progressResponse(['html-810'], false, issued, 'structure_style'),
+    )
+    const user = await signIn(EXPERIMENT_CURRICULUM)
+    if (issued) await user.click(await screen.findByRole('button', { name: '学習一覧へ戻る' }))
+    expect(await screen.findByText(/もう一度3問/)).toBeTruthy()
+    expect(screen.getAllByRole('combobox')).toHaveLength(3)
+    expect(screen.queryByTestId('route-recommendation-html-810')).toBeNull()
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
   it('lets an account without research access use learning and the dedicated records page', async () => {
     const request = stubExperimentResponses(new Response(null, { status: 403 }))
     const user = await signIn()
@@ -375,10 +388,11 @@ it('opens the next recommendation after one click while its display is saving an
   expect(events()[6].p_id).not.toBe(events()[4].p_id)
 })
 
-it('records the experimental material and quiz editions next to the actual visit', async () => {
+it('records the introduction editions and finishes from the quiz without any practice visit', async () => {
   localStorage.clear()
   const saved = () => new Response(null, { status: 204 })
-  const request = stubExperimentResponses(Response.json(null), progressResponse(), saved(), saved())
+  const request = stubExperimentResponses(Response.json(null), progressResponse([], true, false, 'roles_unknown'))
+  request.mockImplementation(async () => saved())
   const user = await signIn(EXPERIMENT_CURRICULUM)
 
   const card = await screen.findByTestId('route-recommendation-html-800')
@@ -392,9 +406,40 @@ it('records the experimental material and quiz editions next to the actual visit
     p_kind: 'start',
     p_data: {
       node_id: 'html-800', entry: 'recommendation', display_id: events[0].p_id,
-      material_version: 'experiment-lessons/v6', question_set_version: 'quiz-html-800/v1.1',
+      material_version: 'experiment-lessons/v7', question_set_version: 'quiz-html-800/v1.2',
     },
   })
+  const checkIntroSteps = () => {
+    const flow = within(screen.getByRole('navigation', { name: '単元の学習段階' }))
+    expect(flow.getAllByRole('listitem')).toHaveLength(3)
+    expect(flow.queryByText('実践課題')).toBeNull()
+  }
+  checkIntroSteps()
+  await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
+  await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+  checkIntroSteps()
+  const quiz = resolveQuizByNodeId('html-800')!
+  for (const [index, question] of quiz.questions.entries()) {
+    if (question.type !== 'single-choice') throw new Error('Expected single choice')
+    const correct = question.choices.findIndex(choice => choice.id === question.correctChoiceId)
+    await user.click(screen.getAllByRole('radio')[correct])
+    await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
+  }
+  await user.click(await screen.findByRole('button', { name: '合格済み：振り返りへ進む' }))
+  checkIntroSteps()
+  await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+  await screen.findByText('単元の完了を保存しました。')
+  const logged = () => request.mock.calls.filter(([url]) => String(url).endsWith('/log_experiment_survey_event'))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  await waitFor(() => expect(logged().at(-1)?.p_kind).toBe('complete'))
+  expect(logged().filter(event => event.p_kind === 'stage').map(event => event.p_data.stage)).toEqual(['quiz', 'reflection'])
+  await user.click(screen.getByRole('button', { name: '学習一覧で次の推薦を見る' }))
+  const intro = within(await screen.findByTestId('learning-node-html-800'))
+  await user.click(intro.getByRole('button', { name: '復習する' }))
+  await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
+  await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+  await user.click(await screen.findByRole('button', { name: '合格済み：振り返りへ進む' }))
+  checkIntroSteps()
 })
 
 it('sends only reached stages for the active research visit, deduplicates resumption and flushes before issuing the survey', async () => {

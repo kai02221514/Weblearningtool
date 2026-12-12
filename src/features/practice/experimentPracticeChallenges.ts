@@ -1,9 +1,9 @@
 import type { PracticeChallengeDefinition, PracticeCompletionCondition, PracticeEvaluationResult } from './types'
-import { evaluatePracticeCode } from './evaluatePractice'
+import type { EXPERIMENT_INTRO_ID, ExperimentNodeId } from '../../domain/experimentCurriculum'
+import { evaluateDocumentStructure } from './evaluatePractice'
 import { EXPERIMENT_PRACTICE_ERRORS, type ExperimentPracticeErrorMapping } from './experimentErrorChecks'
 
-type ExperimentPracticeNodeId =
-  | 'html-800' | 'html-810' | 'html-840' | 'html-880' | 'css-811' | 'js-810' | 'js-820' | 'js-830'
+type ExperimentPracticeNodeId = Exclude<ExperimentNodeId, typeof EXPERIMENT_INTRO_ID>
 type ExperimentExpectedError = Pick<ExperimentPracticeErrorMapping, 'errorId' | 'label' | 'srk'>
 
 export interface ExperimentPracticeChallengeDefinition
@@ -49,28 +49,10 @@ function challenge(content: ChallengeContent): ExperimentPracticeChallengeDefini
 
 const challenges = [
   challenge({
-    nodeId: 'html-800',
-    title: 'やることページの見出しを決める',
-    description: 'やることをまとめるページに、自分で考えた見出しを付けます。',
-    learningObjective: '見出しと説明の段落を、タグの組で見分けます。',
-    initialCode: page('やることページ', `    <h1></h1>
-    <p>このページに、やることをまとめます。</p>`),
-    requirements: [
-      'ひな形の下の方で、説明の段落のすぐ上にある空の見出しを探します。',
-      '見出しの文字だけを入れます。上の方の設定と、説明の文章はそのまま残します。',
-    ],
-    completionConditions: [
-      structure('heading-text', '本文の h1 に文字が入っている'),
-      show('heading-preview', '自分で付けた見出しの下に、元の説明が段落として表示される'),
-    ],
-    acceptedSolutionConditions: ['見出しは自由です。例えば「今週の用事」と書けます。'],
-    hints: ['<h1>と</h1>の間に文字を入れます。'],
-  }),
-  challenge({
     nodeId: 'html-810',
-    title: '文書の骨組みに題名と本文を入れる',
-    description: 'タブに使う題名と、ページを開いた人が読む説明を一つずつ書きます。',
-    learningObjective: '文書の情報と本文を、それぞれの役割に合う場所に置きます。',
+    title: 'やることページに題名・見出し・段落を書く',
+    description: 'タブに使う題名を付け、ページに見出しと説明の段落を表示します。',
+    learningObjective: '文書の題名は head に、見出しと段落は body に書きます。',
     initialCode: `<!doctype html>
 <html lang="ja">
   <head>
@@ -78,23 +60,25 @@ const challenges = [
     <!-- titleを書く -->
   </head>
   <body>
+    <!-- h1を書く -->
     <!-- pを書く -->
   </body>
 </html>`,
     requirements: [
-      '先頭の宣言や head、body の順序は保ち、二つのメモをそれぞれ <!-- から --> まで記号ごと置き換えます。',
-      '一つ目には文書の題名、二つ目には説明の段落を、それぞれ開始タグと終了タグで囲んで書きます。',
-      '題名はコードで、説明はプレビューで確かめます。この画面のタブ名は変わりません。',
+      '先頭の宣言や head、body の順序は保ち、三つのメモをそれぞれ <!-- から --> まで記号ごと置き換えます。',
+      '一つ目に題名、二つ目に見出し、三つ目に説明の段落を、それぞれ開始タグと終了タグで囲んで書きます。',
+      '題名はコードで、見出しと説明はプレビューで確かめます。この画面のタブ名は変わりません。',
     ],
     completionConditions: [
       structure('doctype-first', '文書の先頭にDOCTYPEがある'),
       structure('head-before-body', 'htmlの中でheadの次にbodyがある'),
       structure('title-in-head', 'headに空でないtitleがある'),
+      structure('heading-text', 'bodyに空でないh1がある'),
       structure('paragraph-in-body', 'bodyに空でないpがある'),
-      show('preview-content', 'プレビューには説明の段落だけが表示される'),
+      show('preview-content', 'プレビューに見出しがあり、その下に説明の段落が表示される'),
     ],
-    acceptedSolutionConditions: ['titleとpの文章は自由'],
-    hints: ['見本03で head の中の title と body の中の p を探しましょう。メモの記号が残ると、中に書いたタグは働きません。'],
+    acceptedSolutionConditions: ['題名・見出し・説明の文章は自由です。'],
+    hints: ['見本03で head の中の title と body の中の h1 と p を探しましょう。メモの記号が残ると、中に書いたタグは働きません。'],
   }),
   challenge({
     nodeId: 'html-840',
@@ -273,16 +257,15 @@ export function evaluateExperimentPracticeCode(
   challenge: ExperimentPracticeChallengeDefinition,
   code: string,
 ): PracticeEvaluationResult {
-  const pilotNode = challenge.nodeId === 'html-800' ? 'html-000' : challenge.nodeId === 'html-810' ? 'html-010' : undefined
-  const limitedResults = pilotNode ? evaluatePracticeCode(pilotNode, code).conditionResults : []
+  const structureChecks = challenge.nodeId === 'html-810' ? evaluateDocumentStructure(code) : null
   const conditionResults = challenge.completionConditions.map(condition => ({
     ...condition,
-    passed: condition.mode === 'display-only' ? null : limitedResults.find(item => item.id === condition.id)?.passed === true,
+    passed: condition.mode === 'display-only' ? null : structureChecks?.[condition.id] === true,
   }))
   return {
     conditionResults,
     automaticChecksPassed: conditionResults.every(condition => condition.passed !== false),
-    note: pilotNode
+    note: structureChecks
       ? 'HTMLの構造を確認しました。見た目はプレビューで確認してください。'
       : 'チェックの案内を確認し、プレビューで完了条件を確かめてください。',
   }

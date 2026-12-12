@@ -6,7 +6,7 @@ import { LearningModule } from './components/LearningModule'
 import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
 import { ExperimentPractice } from './components/ExperimentPractice'
-import { EXPERIMENT_CURRICULUM, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
+import { EXPERIMENT_CURRICULUM, EXPERIMENT_INTRO_ID, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
 import { getExperimentPracticeChallenge } from './features/practice/experimentPracticeChallenges'
 import { Dashboard } from './components/Dashboard'
 import { LearningResumePanel } from './components/LearningResumePanel'
@@ -30,7 +30,7 @@ import {
 } from './features/route/routeRuntime'
 import { canStartSubmissionNode, getUnmetPrerequisites, SUBMISSION_NODE_IDS } from './features/route/submissionScope'
 import type { SubmissionNestingCheck } from './features/practice/submissionNesting'
-import type { DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
+import { isDiagnosisForCurriculum, type DiagnosisAnswers } from '../supabase/functions/_shared/diagnosis'
 import { getDiagnosis, saveDiagnosis } from './utils/auth'
 import {
   completeExperimentUnit, ExperimentAccessError, ExperimentLearningEndedError,
@@ -130,6 +130,7 @@ export default function App({
   const [routeState, setRouteState] = useState(() => createInitialRouteRuntimeState(activeCurriculum))
   const [quizAttemptHistory, setQuizAttemptHistory] = useState<readonly QuizAttemptResult[]>([])
   const [diagnosisError, setDiagnosisError] = useState<{ message: string; canRetry: boolean } | null>(null)
+  const [needsNewDiagnosis, setNeedsNewDiagnosis] = useState(false)
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
@@ -221,15 +222,20 @@ export default function App({
           survey = null
         }
       }
-      const [ownDiagnosis, ownCompleted, records, reflections] = await Promise.all([
-        getDiagnosis(accessToken).then(result => result.status === 'complete' ? result.diagnosis.answers : null),
+      const [personal, ownCompleted, records, reflections] = await Promise.all([
+        experimentCurriculum ? getDiagnosis(accessToken, true) : getDiagnosis(accessToken),
         persistProgress ? loadCompletedNodes(accessToken) : Promise.resolve([]),
         persistLocalRecords ? loadLearningRecords(accessToken) : Promise.resolve(null),
         persistProgress ? loadMetacognition(accessToken) : Promise.resolve([]),
       ])
       if (activeSession.current !== accessToken) return
 
+      const ownDiagnosis = personal.status === 'complete'
+        && isDiagnosisForCurriculum(personal.diagnosis.answers, experimentCurriculum)
+        ? personal.diagnosis.answers : null
       const studyDiagnosis = studyProgress?.diagnosis
+        && isDiagnosisForCurriculum(studyProgress.diagnosis, experimentCurriculum)
+        ? studyProgress.diagnosis : null
       // A build without the survey UI never loads the ticket itself.
       let surveyIssued = survey !== null || studyProgress?.surveyIssued === true
       if (studyProgress && ownDiagnosis && !surveyIssued && (
@@ -252,7 +258,12 @@ export default function App({
         if (activeSession.current !== accessToken) return
       }
 
-      const diagnosis = ownDiagnosis ?? studyProgress?.diagnosis
+      // Only use the research copy to recover a missing answer. An incompatible
+      // personal response requires a fresh diagnosis, even after survey issuance.
+      const diagnosis = ownDiagnosis ?? (personal.status === 'incomplete' && personal.reason === 'missing' && studyProgress
+        ? studyDiagnosis : null)
+      setNeedsNewDiagnosis(experimentCurriculum && !diagnosis
+        && (personal.status === 'complete' || personal.reason === 'incompatible' || Boolean(studyProgress?.diagnosis)))
       const activeNodeIds = new Set(learningNodes.map(node => node.id))
       const completed = [...new Set([...ownCompleted, ...(studyProgress?.completedNodeIds ?? [])])]
         .filter(id => activeNodeIds.has(id))
@@ -260,7 +271,8 @@ export default function App({
         const scope = resumeScope(userId, survey !== null)
         if (survey) removeLearningCheckpoint(resumeScope(userId, false))
         const checkpoint = readLearningCheckpoint(scope)
-        if (checkpoint && activeNodeIds.has(checkpoint.nodeId) && !completed.includes(checkpoint.nodeId)) {
+        if (checkpoint && activeNodeIds.has(checkpoint.nodeId) && !completed.includes(checkpoint.nodeId)
+          && !(checkpoint.nodeId === EXPERIMENT_INTRO_ID && checkpoint.stage === 'practice')) {
           setResumeCheckpoint({ ...checkpoint, currentSession: false })
         } else if (checkpoint) {
           removeLearningCheckpoint(scope, checkpoint.nodeId)
@@ -320,6 +332,7 @@ export default function App({
   }
 
   const handleSurveyComplete = (answers: DiagnosisAnswers) => {
+    setNeedsNewDiagnosis(false)
     setSavedDiagnosisAnswers(answers)
     setRouteState(prev => applyDiagnosis(prev, pickRouteDiagnosisAnswers(answers)))
     setDashboardNotice('diagnosis-saved')
@@ -449,7 +462,9 @@ export default function App({
 
   const handleLearningComplete = () => advanceLearningStage('quiz')
 
-  const handleQuizComplete = () => advanceLearningStage('practice')
+  const handleQuizComplete = () => advanceLearningStage(
+    progress.currentNodeId === EXPERIMENT_INTRO_ID ? 'reflection' : 'practice',
+  )
 
   const handleQuizAttemptFinalized = (attempt: QuizAttemptResult) => {
     if (!attempt.passed) rememberLearningStage(progress.currentNodeId, 'quiz')
@@ -631,7 +646,7 @@ export default function App({
   }
 
   const handleDashboard = () => {
-    setPhase('dashboard')
+    setPhase(savedDiagnosisAnswers ? 'dashboard' : 'survey')
   }
 
   const handleReturnToLearning = () => advanceLearningStage('learning')
@@ -704,7 +719,9 @@ export default function App({
       
     case 'survey':
       return (
-        <SignupSurvey 
+        <SignupSurvey
+          experimentCurriculum={experimentCurriculum}
+          needsNewDiagnosis={needsNewDiagnosis}
           onComplete={handleSurveyComplete}
           userName={userData?.displayName || 'ユーザー'}
           accessToken={userData?.accessToken || ''}
@@ -844,11 +861,12 @@ export default function App({
           } : undefined}
           onDashboard={handleDashboard}
           currentNodeName={progress.currentNodeName}
-          learningObjective={(
-            isExperimentNodeId(progress.currentNodeId)
+          learningObjective={progress.currentNodeId === EXPERIMENT_INTRO_ID
+            ? '一つの画面を見て、HTML・CSS・JavaScriptがそれぞれ担当することを説明できます。'
+            : (isExperimentNodeId(progress.currentNodeId)
               ? getExperimentPracticeChallenge(progress.currentNodeId)
               : getPilotPracticeChallenge(progress.currentNodeId)
-          )?.learningObjective ?? progress.currentNodeName}
+            )?.learningObjective ?? progress.currentNodeName}
           savedReflection={progress.reflections.find(record => record.nodeId === progress.currentNodeId)}
         />
       )

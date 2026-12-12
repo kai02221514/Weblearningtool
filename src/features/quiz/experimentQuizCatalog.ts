@@ -12,40 +12,40 @@ type Question = {
 const questions: Record<ExperimentNodeId, readonly [Question, Question, Question]> = {
   'html-800': [
     {
-      prompt: '見出しを残して、その下の説明だけを書き換えます。どこを直しますか？\n<h1>今週の用事</h1><p>毎日確認します。</p>',
-      answers: ['<h1> と </h1> の間', '<p> と </p> の間', 'h1 と p の両方の中'],
+      prompt: 'やることリストに「消す」ボタンを加えます。この教材で HTML が担当するのはどれですか？',
+      answers: ['「消す」の文字を赤くする', '「消す」と書いたボタンを置く', '押したときに用事を一件消す'],
       correctIndex: 1,
-      explanation: '「毎日確認します。」は p で囲んだ段落です。ここだけを変えると、h1 の見出し「今週の用事」は残ります。',
+      explanation: 'HTML はページの中身と構造を表します。「消す」という文字をボタンとして置くのは HTML、文字の色は CSS、押したときに用事を消す処理は JavaScript が担当します。',
     },
     {
-      prompt: 'この教材では、一覧の文字色を指定するのにどの言語を使いますか？',
+      prompt: '「追加」ボタンの文字や動きはそのままにして、文字の周りの余白を広げます。どの言語で指定しますか？',
       answers: ['CSS', 'HTML', 'JavaScript'],
       correctIndex: 0,
-      explanation: '文字色や大きさなどの見た目を指定するのは CSS です。文章の役割は HTML で表します。',
+      explanation: '余白の広さは、文字の大きさや色と同じく見た目の指定です。CSS で変えられます。',
     },
     {
-      prompt: 'この教材の「追加」ボタンで、JavaScript が担当するのはどの部分ですか？',
-      answers: ['「追加」と書いたボタンを置く', 'ボタンの文字を青くする', '押したときに用事を一覧に加える'],
+      prompt: '見本のやることリストで、JavaScript に書いた手順が働いたと分かるのはどの場面ですか？',
+      answers: ['入力欄と「追加」ボタンがある', 'ボタンの背景が青く、文字が白い', '押すと一覧に入力した用事が増える'],
       correctIndex: 2,
-      explanation: 'ボタンを置くのは HTML、文字色を決めるのは CSS です。押したときに入力を読んで一覧を更新する手順を JavaScript で書きます。',
+      explanation: '見本では「追加」を押すと、入力を読み取って一覧に一件加えます。このように操作に応じて行う処理を JavaScript で書きます。',
     },
   ],
   'html-810': [
     {
-      prompt: 'ページを開いた人が本文の先頭で読む <h1>今日の予定</h1> は、どこに置きますか？',
-      answers: ['head の中', 'head と body の間', 'body の中'],
+      prompt: '次の HTML がブラウザーに伝えるのはどれですか？\n<h1>週末の用事</h1>\n<p>外出前に確認します。</p>',
+      answers: ['一行目が段落、二行目が見出し', '一行目が青い文字、二行目が黒い文字', '一行目が見出し、二行目が段落'],
       correctIndex: 2,
-      explanation: '見出しも段落も本文なので body に置きます。head は文書についての情報を入れる場所です。',
+      explanation: 'HTML のタグで文章の役割を伝えます。文字の色は指定していません。h1 で囲んだ「週末の用事」が主な見出しで、p で囲んだ説明が段落です。',
       review: 'html-800',
     },
     {
-      prompt: 'この文書を単独で開いたとき、ブラウザーのタブに出る名前はどれですか？\n<head><title>用事メモ</title></head>\n<body><h1>日曜日</h1><p>本を返す</p></body>',
+      prompt: '本文の見出しと段落を残して、ブラウザーのタブ名だけを変えます。どの文字を書き換えますか？\n<head><title>用事メモ</title></head>\n<body><h1>日曜日</h1><p>本を返す</p></body>',
       answers: ['日曜日', '用事メモ', '本を返す'],
       correctIndex: 1,
-      explanation: 'タブ名は head の中の title から読み取れます。見本の枠内には body の「日曜日」と「本を返す」が出ます。',
+      explanation: 'タブ名に使う題名は head の中の title に書きます。body の中の h1 と p は本文なので、そのまま残します。',
     },
     {
-      prompt: '段落の「本」だけを strong で囲み、内側から順にタグを閉じているのはどれですか？',
+      prompt: '本文に「本を返す」という段落を置きます。「本」だけを strong で囲み、内側から順に閉じているのはどれですか？',
       answers: ['<p><strong>本</strong>を返す</p>', '<p><strong>本を返す</strong></p>', '<p><strong>本</p>を返す</strong>'],
       correctIndex: 0,
       explanation: '「本」の直後で内側の strong を閉じ、「を返す」まで書いてから外側の p を閉じます。',
@@ -185,7 +185,7 @@ const catalog = new Map(Object.entries(questions).map(([id, items]) => {
   const definition: QuizDefinition = {
     nodeId,
     quizId,
-    questionSetVersion: `${quizId}/v1.1`,
+    questionSetVersion: `${quizId}/${nodeId === 'html-800' || nodeId === 'html-810' ? 'v1.2' : 'v1.1'}`,
     passScore: 2,
     maxScore: items.length,
     sourceDocumentPath: 'docs/content/experiment-question-audit.md',

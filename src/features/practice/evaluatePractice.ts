@@ -117,7 +117,7 @@ function evaluateHtml020(code: string): Record<string, boolean> {
   }
 }
 
-function evaluateHtml010(code: string): Record<string, boolean> {
+export function evaluateDocumentStructure(code: string): Record<string, boolean> {
   const parsed = parseLimitedMarkup(code)
   const html = directChild(parsed.root, 'html')
   const head = directChild(html, 'head')
@@ -135,6 +135,7 @@ function evaluateHtml010(code: string): Record<string, boolean> {
     'doctype-first': /^\s*<!doctype\s+html\s*>\s*<html\b/i.test(code),
     'head-before-body': validStructure,
     'title-in-head': validStructure && textContent(directChild(head, 'title')).length > 0,
+    'heading-text': validStructure && textContent(directChild(body, 'h1')).length > 0,
     'paragraph-in-body': validStructure && textContent(directChild(body, 'p')).length > 0,
   }
 }
@@ -176,7 +177,7 @@ function evaluateCss011(code: string): Record<string, boolean> {
 
 const evaluators: Partial<Record<PilotPracticeNodeId, (code: string) => Record<string, boolean>>> = {
   'html-000': evaluateHtml000,
-  'html-010': evaluateHtml010,
+  'html-010': evaluateDocumentStructure,
   'html-020': evaluateHtml020,
   'html-021': evaluateHtml021,
   'css-011': evaluateCss011,

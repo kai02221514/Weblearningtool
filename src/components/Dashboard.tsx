@@ -19,6 +19,7 @@ import {
   Lightbulb,
   Lock,
 } from 'lucide-react'
+import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
 import { getUnmetPrerequisites, isSubmissionNode, SUBMISSION_NODE_IDS } from '../features/route/submissionScope'
@@ -410,6 +411,9 @@ export function Dashboard({
                              status === 'current' ? '学習中' :
                              status === 'locked' ? 'ロック中' : '利用可能'}
                           </Badge>
+                          {node.id === EXPERIMENT_INTRO_ID && status === 'available' && effectiveAssumedNodeIds.includes(node.id) && (
+                            <span className="text-xs text-muted-foreground">診断でスキップしました。ここからいつでも学べます。</span>
+                          )}
                           <Badge variant="outline" className="text-xs">
                             {node.type === 'concept' ? '概念' : 'スキル'}
                           </Badge>

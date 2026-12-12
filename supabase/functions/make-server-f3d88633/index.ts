@@ -4,7 +4,8 @@ import { logger } from "npm:hono@4.13.16/logger";
 import { createClient } from "npm:@supabase/supabase-js@2.109.0";
 import { publicSigninFailure } from "../_shared/signin.ts";
 import {
-  CURRENT_DIAGNOSIS_VERSION,
+  diagnosisVersionForAnswers,
+  isCompatibleDiagnosisVersion,
   validateDiagnosisSaveRequest,
   validateStoredDiagnosis,
   type StoredDiagnosis,
@@ -412,7 +413,9 @@ app.put("/display-name", async (c) => {
 
 app.get("/diagnosis", async (c) => {
   try {
-    if (Object.keys(c.req.query()).length > 0) {
+    const params = new URL(c.req.url).searchParams
+    const experimentCurriculum = params.get("curriculum") === "experiment-v1"
+    if (params.size !== (experimentCurriculum ? 1 : 0)) {
       return c.json({ error: "診断取得要求の形式が正しくありません" }, 400)
     }
 
@@ -437,7 +440,7 @@ app.get("/diagnosis", async (c) => {
     }
 
     const diagnosis = toStoredDiagnosis(data)
-    if (!diagnosis) {
+    if (!diagnosis || !isCompatibleDiagnosisVersion(diagnosis.diagnosisVersion, experimentCurriculum)) {
       return c.json({ status: "incomplete", reason: "incompatible" })
     }
 
@@ -474,7 +477,7 @@ app.put("/diagnosis", async (c) => {
         programming_experience: validation.data.programming_experience,
         rule_confidence: validation.data.rule_confidence,
         knowledge_concept: validation.data.knowledge_concept,
-        diagnosis_version: CURRENT_DIAGNOSIS_VERSION,
+        diagnosis_version: diagnosisVersionForAnswers(validation.data),
       }, { onConflict: "user_id" })
       .select("programming_experience, rule_confidence, knowledge_concept, diagnosis_version, completed_at, updated_at")
       .single()

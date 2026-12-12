@@ -161,9 +161,18 @@ describe('learning resume', () => {
       { ...primaryScope, catalogVersion: EXPERIMENT_CATALOG_VERSION },
       { nodeId: 'html-810', stage: 'learning' },
     )
+    vi.mocked(getDiagnosis).mockResolvedValueOnce({
+      status: 'complete',
+      diagnosis: {
+        answers: { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'roles_correct' },
+        diagnosisVersion: 'diagnosis-k/v2',
+        completedAt: '2026-12-13T00:00:00.000Z',
+        updatedAt: '2026-12-13T00:00:00.000Z',
+      },
+    })
     await openApp(user, primaryId, { curriculum: EXPERIMENT_CURRICULUM })
     const otherCurriculum = await screen.findByRole('region', { name: '学習を再開' })
-    expect(within(otherCurriculum).getByText('HTML文書の題名と本文を書き分ける')).not.toBeNull()
+    expect(within(otherCurriculum).getByText('HTMLで題名・見出し・段落を書く')).not.toBeNull()
     expect(otherCurriculum.textContent).not.toContain('リスト')
   })
 

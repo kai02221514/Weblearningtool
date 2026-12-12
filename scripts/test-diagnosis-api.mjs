@@ -98,6 +98,7 @@ async function signIn(user) {
 }
 
 const functionUrl = `${local.FUNCTIONS_URL}/make-server-f3d88633/diagnosis`
+const experimentUrl = `${functionUrl}?curriculum=experiment-v1`
 const answersA1 = {
   programming_experience: 'yes',
   rule_confidence: 'partial',
@@ -131,6 +132,15 @@ result = await jsonRequest(`${functionUrl}?userId=${users[1].id}`, {
   headers: authHeaders(tokenA),
 })
 assert.equal(result.response.status, 400, 'request-supplied owner query parameters must be rejected')
+
+for (const url of [
+  `${functionUrl}?curriculum=other`,
+  `${experimentUrl}&curriculum=experiment-v1`,
+  `${experimentUrl}&userId=${users[1].id}`,
+]) {
+  result = await jsonRequest(url, { headers: authHeaders(tokenA) })
+  assert.equal(result.response.status, 400, 'only a single supported curriculum parameter is allowed')
+}
 
 result = await jsonRequest(functionUrl, {
   method: 'PUT',
@@ -174,6 +184,9 @@ result = await jsonRequest(functionUrl, { headers: authHeaders(tokenA) })
 assert.equal(result.response.status, 200)
 assert.equal(result.body.status, 'complete')
 assert.deepEqual(result.body.diagnosis.answers, answersA2)
+
+result = await jsonRequest(experimentUrl, { headers: authHeaders(tokenA) })
+assert.deepEqual(result.body, { status: 'incomplete', reason: 'incompatible' })
 
 result = await jsonRequest(functionUrl, {
   method: 'PUT',
@@ -241,5 +254,27 @@ assert.equal(result.response.status, 204)
 
 result = await jsonRequest(functionUrl, { headers: authHeaders(tokenA) })
 assert.deepEqual(result.body, { status: 'incomplete', reason: 'incompatible' })
+
+for (const knowledge_concept of ['roles_correct', 'roles_swap_html_css', 'roles_swap_css_js', 'roles_unknown']) {
+  const answers = { ...answersA1, knowledge_concept }
+  result = await jsonRequest(functionUrl, {
+    method: 'PUT',
+    headers: authHeaders(tokenA),
+    body: JSON.stringify({ answers }),
+  })
+  assert.equal(result.response.status, 200)
+  assert.equal(result.body.diagnosis.diagnosisVersion, 'diagnosis-k/v2')
+  assert.deepEqual(result.body.diagnosis.answers, answers)
+
+  const restored = await jsonRequest(experimentUrl, { headers: authHeaders(tokenA) })
+  assert.equal(restored.response.status, 200)
+  assert.equal(restored.body.status, 'complete')
+  assert.deepEqual(restored.body.diagnosis, result.body.diagnosis)
+}
+
+result = await jsonRequest(functionUrl, { headers: authHeaders(tokenA) })
+assert.deepEqual(result.body, { status: 'incomplete', reason: 'incompatible' })
+result = await jsonRequest(functionUrl, { headers: authHeaders(tokenB) })
+assert.deepEqual(result.body.diagnosis.answers, answersB)
 
 console.log('Diagnosis API integration: PASS (synthetic local users A/B)')

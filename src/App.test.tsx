@@ -7,6 +7,7 @@ import type { DiagnosisAnswers, StoredDiagnosis } from '../supabase/functions/_s
 import App from './App'
 import { resolvePilotQuizByNodeId } from './features/quiz/quizUiModel'
 import { getDiagnosis, saveDiagnosis, signin, signup } from './utils/auth'
+import { loadCompletedNodes } from './utils/learningProgress'
 import { savePracticeReview } from './utils/learningRecords'
 
 vi.mock('./utils/metacognition', () => ({
@@ -242,6 +243,29 @@ describe('authenticated diagnosis flow', () => {
   afterEach(() => {
     persistence.enabled = false
     cleanup()
+  })
+
+  it('replaces an incompatible diagnosis, skips only the introduction and preserves earlier completions', async () => {
+    mockedGetDiagnosis.mockResolvedValueOnce({ status: 'incomplete', reason: 'incompatible' })
+    vi.mocked(loadCompletedNodes).mockResolvedValueOnce(['html-810'])
+    const answers = { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'roles_correct' } as const
+    mockedSaveDiagnosis.mockResolvedValueOnce({ ...storedDiagnosis(answers), diagnosisVersion: 'diagnosis-k/v2' })
+    const user = userEvent.setup()
+    render(<App curriculum="experiment-v1" experimentMode />)
+    await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
+    await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
+    await user.click(screen.getByRole('button', { name: 'ログインする' }))
+    expect(await screen.findByText(/もう一度3問/)).toBeTruthy()
+    expect(mockedGetDiagnosis).toHaveBeenCalledWith('synthetic-access-token', true)
+    expectDashboardAbsent()
+    await selectSurveyAnswer(user, 'プログラミングを行ったことはありますか？', 'はい')
+    await selectSurveyAnswer(user, 'HTMLのタグやCSSの指定の書き方を、どのくらい理解していますか？', '一部は理解している')
+    await selectSurveyAnswer(user, 'HTML・CSS・JavaScriptの役割', 'CSS → JavaScript → HTML')
+    await user.click(screen.getByRole('button', { name: '診断を保存して推薦を見る' }))
+    expect(mockedSaveDiagnosis).toHaveBeenCalledWith(answers, 'synthetic-access-token')
+    expect(await screen.findByTestId('route-recommendation-html-840')).toBeTruthy()
+    expect(screen.getByTestId('learning-node-html-800').textContent).toContain('診断でスキップ')
+    expect(within(screen.getByTestId('learning-node-html-810')).getByText('完了')).toBeTruthy()
   })
 
   it('turns a newly selected concept into a recommendation after unit completion', async () => {

@@ -1,3 +1,21 @@
+const experimentRoleQuestion = {
+  id: "knowledge_concept",
+  label: "HTML・CSS・JavaScriptの役割",
+  prompt: "やることリストを作ります。次の作業で主に使う言語を上から順に並べた組み合わせを一つ選んでください。",
+  tasks: [
+    "文字の色を決める",
+    "「追加」を押すと、入力した用事を一覧に加える",
+    "一覧の構造を作る",
+  ],
+  placeholder: "言語の組み合わせを選択してください",
+  options: [
+    { value: "roles_swap_html_css", label: "HTML → JavaScript → CSS" },
+    { value: "roles_correct", label: "CSS → JavaScript → HTML" },
+    { value: "roles_swap_css_js", label: "JavaScript → CSS → HTML" },
+    { value: "roles_unknown", label: "分からない" },
+  ],
+};
+
 export const questionConfig = [
   {
     weight: 2,
@@ -119,3 +137,12 @@ export const questionConfig = [
     ],
   },
 ];
+
+const diagnosisQuestionIds = new Set(["programming_experience", "rule_confidence", "knowledge_concept"]);
+export const standardDiagnosisQuestions = questionConfig.filter(question => diagnosisQuestionIds.has(question.id));
+export const experimentDiagnosisQuestions = standardDiagnosisQuestions.map(question => {
+  if (question.id === "rule_confidence") {
+    return { ...question, label: "HTMLのタグやCSSの指定の書き方を、どのくらい理解していますか？" };
+  }
+  return question.id === experimentRoleQuestion.id ? experimentRoleQuestion : question;
+});

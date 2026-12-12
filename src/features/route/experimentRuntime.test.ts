@@ -8,15 +8,17 @@ import { resolveQuizByNodeId } from '../quiz/quizUiModel'
 import { applyDiagnosis, completeRouteNode, createInitialRouteRuntimeState, recordPracticeErrorCheck } from './routeRuntime'
 
 describe('experiment curriculum', () => {
-  it('uses a self-contained scope with material, quiz and practice for each unit', () => {
+  it('has eight lessons and quizzes with practice starting at the second unit', () => {
     const state = applyDiagnosis(createInitialRouteRuntimeState(EXPERIMENT_CURRICULUM), {
       programming_experience: 'yes',
       rule_confidence: 'partial',
-      knowledge_concept: 'structure_style',
+      knowledge_concept: 'roles_correct',
     })
     expect(state.result.nextNodeId).toBe('html-810')
     expect(state.progress.assumedNodeIds).toEqual(['html-800'])
-    expect(state.result.catalogVersion).toBe('experiment-todo/v1')
+    expect(state.result.catalogVersion).toBe('experiment-todo/v2')
+    expect(state.progress.completedNodeIds).toEqual([])
+    expect(EXPERIMENT_NODE_IDS).toHaveLength(8)
     expect(state.result.dataVersion).toBe('experiment-errors/v1')
     expect(completeRouteNode(state, 'html-010')).toBe(state)
     expect(completeRouteNode(createInitialRouteRuntimeState(), 'html-810').progress.completedNodeIds).toEqual([])
@@ -24,7 +26,36 @@ describe('experiment curriculum', () => {
     for (const id of EXPERIMENT_NODE_IDS) {
       expect(resolveLearningMaterial(id)?.sections.length).toBeGreaterThan(0)
       expect(resolveQuizByNodeId(id)?.questions).toHaveLength(3)
-      expect(getExperimentPracticeChallenge(id)?.completionConditions.length).toBeGreaterThan(0)
+      if (id === 'html-800') expect(getExperimentPracticeChallenge(id)).toBeUndefined()
+      else expect(getExperimentPracticeChallenge(id)?.completionConditions.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('skips only the introduction when all three conditions hold, including after re-diagnosis', () => {
+    const initial = createInitialRouteRuntimeState(EXPERIMENT_CURRICULUM)
+    for (const programming_experience of ['yes', 'no', undefined]) {
+      for (const rule_confidence of ['none', 'low', 'partial', 'confident', undefined]) {
+        for (const knowledge_concept of [
+          'roles_correct', 'roles_swap_html_css', 'roles_swap_css_js', 'roles_unknown',
+          'structure_style', 'somewhat', 'unknown', 'visual_only', undefined,
+        ]) {
+          const answers = { programming_experience, rule_confidence, knowledge_concept }
+          const skip = programming_experience === 'yes' && ['partial', 'confident'].includes(rule_confidence ?? '')
+            && knowledge_concept === 'roles_correct'
+          const state = applyDiagnosis(initial, answers)
+          expect(state.result.nextNodeId).toBe(skip ? 'html-810' : 'html-800')
+          expect(state.result.effectiveAssumedNodeIds).toEqual(skip ? ['html-800'] : [])
+          if (skip) {
+            expect(state.diagnosis?.usedAnswers).toContainEqual({ questionId: 'knowledge_concept', value: 'roles_correct' })
+            const changed = applyDiagnosis(completeRouteNode(state, 'html-810'), {
+              ...answers, knowledge_concept: 'roles_unknown',
+            })
+            expect(changed.progress.assumedNodeIds).toEqual([])
+            expect(changed.progress.completedNodeIds).toEqual(['html-810'])
+            expect(changed.result.nextNodeId).toBe('html-800')
+          }
+        }
+      }
     }
   })
 

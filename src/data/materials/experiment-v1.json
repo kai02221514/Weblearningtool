@@ -1,70 +1,191 @@
 {
-  "version": "experiment-lessons/v6",
+  "version": "experiment-lessons/v7",
   "materials": [
     {
       "nodeId": "html-800",
-      "title": "HTMLで見出しと段落を書く",
+      "title": "HTML・CSS・JavaScriptの役割を知る",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "普段のWeb閲覧とHTMLファイルを結び付け、見出しと段落からページを読み解きます。",
+      "statusNote": "やることリストの「追加」ボタンを例に、ページの中身、見た目、操作に応じた処理を見分けます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "html-800",
       "sections": [
         {
           "sectionId": "html-800-roles",
-          "title": "1.1　HTMLで見出しと段落の役割を伝える",
+          "title": "1.1　「追加」を押す前と後を見比べる",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "「今日のやること」と「予定を一つずつ確かめます。」を、やることリストのページに載せます。どちらを見れば、何のページかが分かりますか。"
+              "content": "「本を返す」と入力して「追加」を押すと、やることリストに用事が一件増えます。ボタンを置くこと、ボタンを青くすること、押したときに用事を加えることには、それぞれ違う言語を使います。"
             },
             {
               "kind": "paragraph",
-              "content": "「今日のやること」はページの話題を伝える**見出し**です。使い方を説明する「予定を一つずつ確かめます。」は、一文でできた**段落**です。段落は内容のまとまりで、何文か続くこともあります。"
+              "content": "ChromeやSafariのようにページを開くアプリが **ブラウザー** です。そこで開いて読む一つの文書を **Webページ** と呼びます。やることリストのページを例に、HTML・CSS・JavaScriptがどのように役割を分けているかを見ていきます。"
             },
             {
               "kind": "paragraph",
-              "content": "ChromeやSafariのようにページを開くアプリが **ブラウザー** です。そこで開いて読む一つの文書を **Webページ** と呼びます。見出しや段落といった文章の役割をブラウザーに伝える言語が **HTML** です。決まった書き方で並べた文字や記号を**コード**といいます。まずはHTMLのコードと実際の表示を見比べましょう。"
+              "content": "「表示・動作」の枠に見本のページが開いています。文字を入れる場所（入力欄）と、その下の一覧を見比べましょう。「本を返す」はすでに入力してあるので、そのまま「追加」を押して試せます。"
+            },
+            {
+              "kind": "example",
+              "title": "見本01　やることリストに一件加える",
+              "html": "<label for=\"task-text\">やること</label>\n<input type=\"text\" id=\"task-text\" value=\"本を返す\">\n<button type=\"button\" id=\"add\">追加</button>\n<ul id=\"tasks\" aria-live=\"polite\">\n  <li>水をやる</li>\n</ul>",
+              "css": "button {\n  background-color: #1456a0;\n  color: white;\n  padding: 0.4rem 0.8rem;\n  border: none;\n  border-radius: 0.3rem;\n}",
+              "javascript": "const field = document.querySelector('#task-text');\nconst button = document.querySelector('#add');\nconst list = document.querySelector('#tasks');\n\nfunction addTask() {\n  const text = field.value.trim();\n  if (text === '') return;\n  const item = document.createElement('li');\n  item.textContent = text;\n  list.append(item);\n  field.value = '';\n}\n\nbutton.addEventListener('click', addTask);",
+              "observe": "最初は「本を返す」が入力欄にあり、一覧には「水をやる」だけがあります。青い「追加」を押すと、「水をやる」の下に「本を返す」が加わり、入力欄は空になります。「リセット」で初めの状態に戻せます。"
             }
           ]
         },
         {
           "sectionId": "html-800-browser",
-          "title": "1.2　ブラウザーはどこからHTMLを受け取るか",
+          "title": "1.2　HTMLでページの中身と構造を伝える",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "ページを開くと、画面に見えるのは見出しと説明です。もとのHTMLはどこから来るのでしょうか。"
+              "content": "見本の「やること」と「追加」はどちらも文字ですが、押して用事を加えるボタンになっているのは「追加」のほうです。ブラウザーはどうやって区別するのでしょうか。"
             },
             {
               "kind": "paragraph",
-              "content": "押すと別のページなどに移れる文字や画像を**リンク**といい、行き先の場所を **URL** で表します。インターネット上のやることリストを開くときの流れを追ってみましょう。"
+              "content": "**HTML** は、ページに載せる中身とその構造を表す言語です。「やること」は入力欄の説明、「追加」はボタンの文字、「水をやる」は一覧の一件、というように、文章や部品にどんな役割やつながりがあるかをブラウザーに伝えます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "こうした指示を決まった書き方で表した文字や記号を **コード** といいます。インターネット上のページを開くとき、HTMLは次のように届きます。"
             },
             {
               "kind": "list",
               "ordered": true,
               "items": [
-                "ブラウザーがリンク先のURLをもとにページのデータを求めます。",
-                "求められたデータを返す仕組みを **Webサーバー**といいます。ここではWebサーバーからHTMLが届きます。",
-                "ブラウザーがHTMLを読み、見出しと段落を表示します。"
+                "ブラウザーがページの場所を示すURLをもとに、ページのデータを求めます。",
+                "求められたデータを返す仕組みを **Webサーバー** といいます。ここではWebサーバーからHTMLが届きます。",
+                "ブラウザーがHTMLを読み、入力欄やボタン、一覧を表示します。"
               ]
-            },
-            {
-              "kind": "paragraph",
-              "content": "端末に保存した `index.html` などのファイルを直接開いても、ブラウザーがHTMLを読む点は同じです。末尾の `.html` はHTMLファイルの目印です。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "教材の見本には、もとのコードを載せた「HTML」と、仕上がりを試しに見る「表示・動作」があります。この仕上がりの表示を**プレビュー**と呼びます。"
             }
           ]
         },
         {
-          "sectionId": "html-800-elements",
-          "title": "1.3　h1とpの開始タグ・終了タグを見分ける",
+          "sectionId": "html-800-style",
+          "title": "1.3　CSSで同じボタンの見た目を変える",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "`<h1>今日のやること</h1>` を左から読むと、見出しの始まり、表示する文字、見出しの終わりの三つに分けられます。"
+              "content": "「追加」の文字はそのままで、背景を青く、文字を白くして、ボタンの中に少しゆとりを持たせています。色を変えたり、文字の周りの空き（余白）を広げたりするときに使うのが **CSS** です。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "CSSは、HTMLで用意したどの部分をどう見せるかを指定します。たとえばボタンの背景を青から緑に変えても、文字は「追加」のままです。押すと一覧に用事が加わる動きも変わりません。"
+            }
+          ]
+        },
+        {
+          "sectionId": "html-800-action",
+          "title": "1.4　JavaScriptで押した後の処理を決める",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "入力欄に文字が入っていても、それだけでは一覧に用事は増えません。見本では「追加」を押したときに、初めて入力欄の文字が一覧にも現れます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "このように、操作に応じて行う処理の手順を書く言語が **JavaScript** です。見本ではボタンを押すたびに、入力欄の文字を読み取ります。空白以外の文字があれば、一覧の最後に新しい一件を加えて入力欄を空にします。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "先にあった「水をやる」が残るのは、一覧の末尾に一件ずつ加える手順にしているからです。この見本では、加えた用事はページを開いている間だけ残ります。"
+            }
+          ]
+        },
+        {
+          "sectionId": "html-800-tools",
+          "title": "1.5　変えたいことから使う言語を選ぶ",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "ここまで見てきた「追加」ボタンを、今度は自分が作ると考えてみましょう。何を変えたいかによって、見直すコードが変わります。"
+            },
+            {
+              "kind": "table",
+              "headers": [
+                "変えたいこと",
+                "使う言語",
+                "その言語が担当すること"
+              ],
+              "rows": [
+                [
+                  "「追加」と書いたボタンをもう一つ置く",
+                  "**HTML**",
+                  "ページの中身と構造を表す"
+                ],
+                [
+                  "ボタンの文字を大きくする",
+                  "**CSS**",
+                  "見た目を指定する"
+                ],
+                [
+                  "押したら新しい用事を一覧の先頭に加える",
+                  "**JavaScript**",
+                  "操作に応じた処理を書く"
+                ]
+              ]
+            },
+            {
+              "kind": "paragraph",
+              "content": "この単元の確認テストでは、一つの画面の中で三つの言語がそれぞれ何を担当するかを考えます。コードを書き始めるのは、次のHTMLの単元からです。"
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "label": "MDN — JavaScriptとは",
+          "url": "https://developer.mozilla.org/ja/docs/Learn_web_development/Core/Scripting/What_is_JavaScript"
+        },
+        {
+          "label": "MDN — 基本的なHTMLの構文",
+          "url": "https://developer.mozilla.org/ja/docs/Learn_web_development/Core/Structuring_content/Basic_HTML_syntax"
+        },
+        {
+          "label": "MDN — CSSとは何か",
+          "url": "https://developer.mozilla.org/ja/docs/Learn_web_development/Core/Styling_basics/What_is_CSS"
+        },
+        {
+          "label": "MDN — ブラウザーでWebを閲覧する",
+          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Environment_setup/Browsing_the_web"
+        }
+      ]
+    },
+    {
+      "nodeId": "html-810",
+      "title": "HTMLで題名・見出し・段落を書く",
+      "reviewStatus": "実験教材案・研究者最終確認待ち",
+      "statusNote": "HTMLのタグの読み方から始めて、タブに使う文書の題名と本文の見出し・段落を書き分けます。",
+      "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
+      "sourceSection": "html-810",
+      "sections": [
+        {
+          "sectionId": "html-810-elements",
+          "title": "2.1　見出しと段落をタグで囲む",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "やることリストのページに「今日のやること」と「予定を一つずつ確かめます。」を載せます。「今日のやること」はページの話題を伝える **見出し** です。使い方を説明する「予定を一つずつ確かめます。」は、一文でできた **段落** です。段落は内容のまとまりで、何文か続くこともあります。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "ページの中身と構造を、ページを開くアプリ（ブラウザー）に伝える言語が **HTML** です。見出しや段落などの役割は、決まった書き方で文字や記号を並べた **コード** で表します。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "次の見本で、HTMLのコードと、仕上がりを試しに見る「表示・動作」の枠（プレビュー）を見比べましょう。"
+            },
+            {
+              "kind": "example",
+              "title": "見本02　見出しと説明を分ける",
+              "html": "<h1>今日のやること</h1>\n<p>予定を一つずつ確かめます。</p>",
+              "observe": "一行目は主な見出し、二行目は説明の段落です。記号は画面に出ず、通常は見出しが大きく表示されます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "文字の前後にある `<` と `>` で囲んだ目印を **タグ** と呼びます。一行目を左から読むと、三つに分けられます。"
             },
             {
               "kind": "list",
@@ -77,153 +198,45 @@
             },
             {
               "kind": "paragraph",
-              "content": "`<` と `>` で囲んだ目印を**タグ**と呼びます。見出しの場合、両端のタグとその間の文字を合わせた一まとまりが `h1` **要素**です。"
+              "content": "このように、両端のタグと間の文字を合わせた一まとまりが `h1` **要素** です。段落の `p` 要素も同じように、開始タグ `<p>` と終了タグ `</p>` で文章を囲みます。"
             },
             {
               "kind": "paragraph",
               "content": "タグの英数字と記号は半角で書きます。全角の `＜` は、半角の `<` と形が似ていてもタグの始まりとして扱われません。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "段落には `<p>` と `</p>` を使います。同じ文字を二通りのタグで囲むと、表示はどう変わるでしょうか。"
-            },
-            {
-              "kind": "example",
-              "title": "見本01　同じ文字を違う要素に置く",
-              "html": "<h1>今日のやること</h1>\n<p>今日のやること</p>",
-              "observe": "上は `h1` の見出し、下は `p` の段落です。タグの記号は画面に出ず、通常は上の文字のほうが大きく見えます。見た目を変えても、何が見出しかはタグを読めば分かります。"
             }
           ]
         },
         {
-          "sectionId": "html-800-reading",
-          "title": "1.4　見出しを残して段落の文章だけを変える",
+          "sectionId": "html-810-reading",
+          "title": "2.2　見出しを残して段落の文章だけを変える",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "次の見本で、見出し「今週の用事」の下にどんな説明が出ているかを確認し、コードの中から同じ文を探してください。"
+              "content": "見本02の説明だけを「終わったら印を付けます。」に変えたいときは、`<p>` と `</p>` の間の文字を入れ替えます。"
             },
             {
-              "kind": "example",
-              "title": "見本02　題名と説明を分ける",
-              "html": "<h1>今週の用事</h1>\n<p>終わった用事を一つずつ記録します。</p>",
-              "observe": "「終わった用事を一つずつ記録します。」は `<p>` と `</p>` の間にあります。この説明を「終わったら印を付けます。」に変えるとしたら、書き換えるのはその間の文字だけです。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "変更後の段落だけを抜き出すと、`<p>終わったら印を付けます。</p>` となります。`h1` の中身は同じなので、見出しは「今週の用事」のままです。コードが一行に続いていても、タグの組から書き換える範囲を決められます。"
-            }
-          ]
-        },
-        {
-          "sectionId": "html-800-tools",
-          "title": "1.5　HTML・CSS・JavaScriptを使い分ける",
-          "blocks": [
-            {
-              "kind": "paragraph",
-              "content": "用事を書く場所（入力欄）と「追加」ボタンを置いても、それだけでは入力した用事は一覧に増えません。ボタンを置くことと、押したときに何が起こるかを決めることは、別々の仕事です。"
-            },
-            {
-              "kind": "table",
-              "headers": [
-                "「追加」ボタンで実現したいこと",
-                "使う言語と役割"
-              ],
-              "rows": [
-                [
-                  "「追加」という文字の入ったボタンを置く",
-                  "**HTML** でページの部品や文章の役割を表す"
-                ],
-                [
-                  "ボタンの文字を青くする",
-                  "**CSS** で色や大きさなどの見た目を指定する"
-                ],
-                [
-                  "押すと入力欄の文字を読み取り、一覧に用事を一件加える",
-                  "**JavaScript** で操作に応じた処理の手順を書く"
-                ]
-              ]
+              "kind": "code",
+              "language": "html",
+              "content": "<h1>今日のやること</h1>\n<p>終わったら印を付けます。</p>"
             },
             {
               "kind": "paragraph",
-              "content": "同じ考え方で、段落の文字を大きくしたいときも、HTMLでは `p` を保ち、CSSで文字の大きさを指定できます。"
-            }
-          ]
-        },
-        {
-          "sectionId": "html-800-apply",
-          "title": "1.6　練習　説明を残して見出しを書き換える",
-          "blocks": [
-            {
-              "kind": "paragraph",
-              "content": "今度は見本02の説明を残し、見出しだけを「明日の用事」に変えます。どのタグの間を書き換えますか。さらに、説明を青くするときと、「追加」を押して用事を一覧に加える処理を書くときに、それぞれ使う言語を考えてください。"
-            }
-          ],
-          "answer": [
-            {
-              "kind": "paragraph",
-              "content": "ページの話題を変えるので、`<h1>` と `</h1>` の間を書き換えます。説明は `p` の中にそのまま残ります。文字色は見た目の指定なのでCSS、押したあとに入力を読み取って一覧を更新する処理にはJavaScriptを使います。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "確認テストの後の実践では、編集の土台になるコード（**ひな形**）が用意されています。今は下のほうにある `<h1></h1>` と、その次の `<p>` の行を見ます。上のほうの設定は次の単元で読みます。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "`<h1></h1>` に自分で考えた見出しを入れ、「条件を確認」「プレビューを実行」の順に押します。元の説明だけが見えたら、見出しの文字を入れた場所が `>` と次の `<` の間か確かめましょう。"
-            }
-          ]
-        }
-      ],
-      "references": [
-        {
-          "label": "MDN — HTMLの基本構文",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Basic_HTML_syntax"
-        },
-        {
-          "label": "MDN — 最初のWebサイト",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Your_first_website"
-        },
-        {
-          "label": "MDN — ブラウザーでWebを閲覧する",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Environment_setup/Browsing_the_web"
-        },
-        {
-          "label": "MDN — ファイルの名前と拡張子",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Environment_setup/Dealing_with_files"
-        }
-      ]
-    },
-    {
-      "nodeId": "html-810",
-      "title": "HTML文書の題名と本文を書き分ける",
-      "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "ブラウザーが使う文書情報と読み手が見る本文を分け、HTML全体と入れ子の関係を追います。",
-      "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
-      "sourceSection": "html-810",
-      "sections": [
-        {
-          "sectionId": "html-810-purpose",
-          "title": "2.1　ブラウザーのタブ名と本文の見出しを見分ける",
-          "blocks": [
-            {
-              "kind": "paragraph",
-              "content": "やることリストを一つのWebページとして開くと、ブラウザーのタブには「用事メモ｜練習」、本文には「今日のやること」と表示できます。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "**タブ**は、ブラウザーで開いているページを切り替えるための部分です。タブの名前はページを探すときに、本文の見出しは開いたページで何を扱うかを知るときに役立ちます。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "一つのページを作るHTML全体を **HTML文書**と呼びます。この文書のどこに、タブの名前と本文の見出しをそれぞれ書くのでしょうか。"
+              "content": "見出し「今日のやること」は `<h1>` と `</h1>` の間に残っています。見出しだけを変えるときは、この二つのタグの間を書き換えます。文字の大きさが変わっても、文章の役割はタグから読み取れます。"
             }
           ]
         },
         {
           "sectionId": "html-810-parts",
-          "title": "2.2　headとbodyに何を書くか",
+          "title": "2.3　文書の題名と本文をheadとbodyに分ける",
           "blocks": [
+            {
+              "kind": "paragraph",
+              "content": "ブラウザーで開いているページを切り替える部分を **タブ** と呼びます。タブに「用事メモ｜練習」、本文に「今日のやること」と表示したいときは、文書の題名と本文の見出しを別々に書きます。"
+            },
+            {
+              "kind": "paragraph",
+              "content": "一つのページを作るHTML全体を **HTML文書** と呼びます。文書の題名には `title` 要素を使います。これも開始タグと終了タグで文字を囲む書き方です。"
+            },
             {
               "kind": "paragraph",
               "content": "HTML文書を外側から読むと、`html` の開始タグ（見本03では `<html lang=\"ja\">`）と終了タグ `</html>` の間に、文書についての情報を入れる `head` と、本文を入れる `body` がこの順に並びます。"
@@ -245,6 +258,11 @@
                   "`body` の中",
                   "本文の主な見出しを `h1` で囲む",
                   "`<h1>今日のやること</h1>`"
+                ],
+                [
+                  "`body` の中",
+                  "説明の段落を `p` で囲む",
+                  "`<p>予定を一つずつ確かめます。</p>`"
                 ]
               ]
             },
@@ -260,7 +278,7 @@
         },
         {
           "sectionId": "html-810-document",
-          "title": "2.3　bodyの表示内容と文書の先頭の設定を読む",
+          "title": "2.4　本文の表示と文書の先頭の設定を読む",
           "blocks": [
             {
               "kind": "paragraph",
@@ -268,7 +286,7 @@
             },
             {
               "kind": "example",
-              "title": "見本03　文書のタイトルと本文の見出し",
+              "title": "見本03　文書の題名と本文の見出し・段落",
               "html": "<!doctype html>\n<html lang=\"ja\">\n  <head>\n    <meta charset=\"utf-8\">\n    <title>用事メモ｜練習</title>\n  </head>\n  <body>\n    <h1>今日のやること</h1>\n    <p>予定を一つずつ確かめます。</p>\n  </body>\n</html>",
               "observe": "枠の中には「今日のやること」と「予定を一つずつ確かめます。」が出ます。`title` の「用事メモ｜練習」は、この文書を単独で開いたときのタブ名です。見本は別のページの中に埋め込んであるため、教材を開いているタブの名前は変わりません。"
             },
@@ -287,13 +305,13 @@
             },
             {
               "kind": "paragraph",
-              "content": "実践では、この三つはひな形に書かれています。どの部分がすでに用意されているかを確かめてから、題名と本文に取りかかりましょう。"
+              "content": "確認テストの後の実践課題では、編集の土台になるコード（**ひな形**）が用意されています。この三つの設定は書かれているので、そのまま残して題名と本文に取りかかりましょう。"
             }
           ]
         },
         {
           "sectionId": "html-810-close",
-          "title": "2.4　入れ子のタグを内側から閉じる",
+          "title": "2.5　入れ子のタグを内側から閉じる",
           "blocks": [
             {
               "kind": "paragraph",
@@ -321,17 +339,20 @@
         },
         {
           "sectionId": "html-810-apply",
-          "title": "2.5　練習　本文を保ったままタブ名を変える",
+          "title": "2.6　練習　タブ名と見出しと説明を書き分ける",
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "見本03のタブ名を「用事メモ｜今週」に変え、ページには引き続き「今日のやること」と表示します。どの行を編集しますか。変更した文書を見本の枠に表示したら、何が変わるでしょうか。"
-            }
-          ],
-          "answer": [
+              "content": "明日の用事をまとめるページを作ります。タブに「用事メモ｜明日」、本文の見出しに「明日の用事」、その下に「出かける前に確認します。」と表示します。次の三つの □ に、タグも含めて一行ずつ書くならどうなりますか。"
+            },
+            {
+              "kind": "code",
+              "language": "html",
+              "content": "<head>\n  □\n</head>\n<body>\n  □\n  □\n</body>"
+            },
             {
               "kind": "paragraph",
-              "content": "`head` の中の `title` を探し、「用事メモ｜練習」の「練習」だけを「今週」に変えます。`body` の中の `h1` と `p` はそのままなので、枠の表示は変わりません。タブ名の変更はコードの `title` を見て確かめます。"
+              "content": "この文書を見本の枠に表示したとき、三つのうちどの文字が枠の中に見えるでしょうか。"
             },
             {
               "kind": "paragraph",
@@ -339,23 +360,34 @@
             },
             {
               "kind": "paragraph",
-              "content": "確認テストに続く実践のひな形には `<!-- titleを書く -->` というメモがあります。`<!--` から `-->` までは**コメント**と呼ばれ、その中に書いたタグはページの要素として働きません。"
+              "content": "実践のひな形には `<!-- titleを書く -->` のようなメモがあります。`<!--` から `-->` までは **コメント** と呼ばれ、その中に書いたタグはページの要素として働きません。三つのメモをそれぞれ記号ごと置き換えます。"
             },
             {
               "kind": "paragraph",
-              "content": "先頭の宣言と `html` の中の `head`、`body` の順序を保ち、二つのコメントをそれぞれ記号ごと置き換えましょう。`head` には自分で決めた文書の題名を、`body` には説明の段落を書きます。プレビューに説明が出なければ、`p` の周りにコメントの記号が残っていないかを確認してください。"
+              "content": "編集したら「条件を確認」「プレビューを実行」の順に押します。見出しや段落が表示されないときは、タグの周りにコメントの記号が残っていないかを確かめましょう。"
+            }
+          ],
+          "answer": [
+            {
+              "kind": "code",
+              "language": "html",
+              "content": "<head>\n  <title>用事メモ｜明日</title>\n</head>\n<body>\n  <h1>明日の用事</h1>\n  <p>出かける前に確認します。</p>\n</body>"
+            },
+            {
+              "kind": "paragraph",
+              "content": "枠の中に出るのは `body` の見出しと説明です。タブ名は `head` の中の `title` をコードで確認します。"
             }
           ]
         }
       ],
       "references": [
         {
-          "label": "MDN — HTMLの基本構文",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Basic_HTML_syntax"
+          "label": "MDN — 基本的なHTMLの構文",
+          "url": "https://developer.mozilla.org/ja/docs/Learn_web_development/Core/Structuring_content/Basic_HTML_syntax"
         },
         {
           "label": "MDN — headとページの文書情報",
-          "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Webpage_metadata"
+          "url": "https://developer.mozilla.org/ja/docs/Learn_web_development/Core/Structuring_content/Webpage_metadata"
         },
         {
           "label": "WHATWG — title要素",

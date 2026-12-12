@@ -23,11 +23,11 @@ vi.mock('./config/supabase', async importOriginal => ({
 
 vi.mock('./utils/auth', async importOriginal => ({
   ...await importOriginal<typeof import('./utils/auth')>(),
-  getDiagnosis: vi.fn(async () => ({
+  getDiagnosis: vi.fn(async (_token, experiment) => ({
     status: 'complete',
     diagnosis: {
-      answers: diagnosis,
-      diagnosisVersion: 'diagnosis-k/v1',
+      answers: experiment ? { ...diagnosis, knowledge_concept: 'roles_correct' } : diagnosis,
+      diagnosisVersion: experiment ? 'diagnosis-k/v2' : 'diagnosis-k/v1',
       completedAt: '2026-12-12T00:00:00Z',
       updatedAt: '2026-12-12T00:00:00Z',
     },
@@ -69,7 +69,9 @@ it.each(scenarios)('locks and reopens the dependent in the $name flow', async ({
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     const operation = String(url).split('/').at(-1)
     if (operation === 'get_experiment_survey') return Response.json(null)
-    if (operation === 'get_experiment_progress') return Response.json({ diagnosis, completed_node_ids: [] })
+    if (operation === 'get_experiment_progress') return Response.json({
+      diagnosis: { ...diagnosis, knowledge_concept: 'roles_correct' }, completed_node_ids: [],
+    })
     if (operation === 'log_experiment_survey_event') {
       const payload = JSON.parse(String(init?.body)) as { p_kind: string; p_data: RecommendationDisplay }
       if (payload.p_kind === 'display') displays.push(payload.p_data)
@@ -115,6 +117,10 @@ it.each(scenarios)('locks and reopens the dependent in the $name flow', async ({
   }
 
   await assertAvailability(true)
+  if (name === 'experiment') {
+    expect(screen.getByTestId('learning-node-html-800').textContent).toContain('診断でスキップ')
+    expect(screen.getByTestId('dashboard-session-progress').dataset.completedCount).toBe('0')
+  }
   await answerQuiz(false)
   await assertAvailability(false)
   await answerQuiz(true)

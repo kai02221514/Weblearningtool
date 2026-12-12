@@ -107,7 +107,7 @@ KAI-12／OQ-009について、研究者本人と指導教員が次の事項を�
 | `userId` | 認証済み利用者ID。通常APIではtokenから確定し、request bodyの他人IDを信用しない | 本人ごとの一意キー。研究用exportへ直接流用しない |
 | `answers.programming_experience` | 必須。`yes` または `no` | 再回答時に上書き |
 | `answers.rule_confidence` | 必須。`none`、`low`、`partial`、`confident`のいずれか | 再回答時に上書き |
-| `answers.knowledge_concept` | 必須。`visual_only`、`unknown`、`somewhat`、`structure_style`のいずれか | 再回答時に上書き |
+| `answers.knowledge_concept` | 必須。v1は `visual_only`、`unknown`、`somewhat`、`structure_style`。v2は下記の4値 | 再回答時に上書き |
 | `diagnosisVersion` | 必須の非空文字列。初回値は`diagnosis-k/v1` | 再回答時の版で上書き |
 | `completedAt` | サーバーが付与するUTC ISO 8601日時 | その回答一式が正常保存された完了時刻で上書き |
 | `updatedAt` | サーバーが付与するUTC ISO 8601日時 | 成功したupsertごとに更新。初回保存では`completedAt`と同時刻でよい |
@@ -117,6 +117,17 @@ KAI-12／OQ-009について、研究者本人と指導教員が次の事項を�
 - 空値、フィールド欠損、列挙外の値、余分な回答項目を、既定値への補完や黙示的変換で完了済みにしない。
 
 #### 1.4.3 完了判定と版互換性
+
+D-055の実験版では、本人用の読取に `GET /diagnosis?curriculum=experiment-v1` を使う。通常版・提出版は `GET /diagnosis` を使う。書込みは共通の `PUT /diagnosis` で、3項目からサーバーが版を決める。役割の設問は文字色、押した後の追加処理、一覧の構造の順に答える。
+
+| v2 の値 | 選択した答え |
+| --- | --- |
+| `roles_correct` | CSS → JavaScript → HTML |
+| `roles_swap_html_css` | HTML → JavaScript → CSS |
+| `roles_swap_css_js` | JavaScript → CSS → HTML |
+| `roles_unknown` | 分からない |
+
+v1 と v2 は相互に非互換。本人用は最新1件のため、教材版を切り替えて別の診断に回答すると、元の版に戻る際にも再回答が必要になる。研究用の3項目も第3問の値で版を区別する。本人用が非互換なら研究用の回答で補完しない。発行前だけ現行の本人用回答を研究用へ同期する。発行後は評価票と研究用診断を固定し、本人用だけ再回答できる。
 
 診断を完了済みとして再利用できる条件は、次のすべてを満たすことである。
 

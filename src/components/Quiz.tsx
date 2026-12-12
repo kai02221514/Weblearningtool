@@ -29,6 +29,7 @@ import {
   type QuizUiAnswerState,
 } from '../features/quiz/quizUiModel'
 import type { QuizId, QuizQuestion } from '../features/quiz/types'
+import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { LearningFlowProgress } from './LearningFlowProgress'
 
 interface QuizProps {
@@ -53,6 +54,7 @@ export function Quiz({
   includeReflection,
 }: QuizProps) {
   const quiz = resolveQuizByNodeId(nodeId)
+  const continueLabel = nodeId === EXPERIMENT_INTRO_ID ? '合格済み：振り返りへ進む' : '合格済み：実践課題へ進む'
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [answers, setAnswers] = useState<QuizUiAnswerState>(() =>
     quiz === null ? {} : createEmptyQuizAnswerState(quiz)
@@ -210,7 +212,7 @@ export function Quiz({
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="max-w-4xl mx-auto px-4">
           <div className="mb-6">
-            <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
+            <LearningFlowProgress currentStep="quiz" nodeId={nodeId} includeReflection={includeReflection} />
           </div>
           <Card className="shadow-lg border-amber-200">
             <CardHeader className="text-center">
@@ -245,11 +247,11 @@ export function Quiz({
     const percentage = Math.round((passedAttempt.score / passedAttempt.maxScore) * 100)
     return (
       <div className="mx-auto max-w-2xl space-y-4 p-6">
-        <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
+        <LearningFlowProgress currentStep="quiz" nodeId={nodeId} includeReflection={includeReflection} />
         <Card>
           <CardHeader><CardTitle>この確認テストは合格済みです</CardTitle></CardHeader>
           <CardContent className="flex flex-wrap gap-3">
-            <Button onClick={() => onComplete(percentage)}>合格済み：実践課題へ進む</Button>
+            <Button onClick={() => onComplete(percentage)}>{continueLabel}</Button>
             <Button variant="outline" onClick={onDashboard}>ダッシュボード</Button>
           </CardContent>
         </Card>
@@ -264,7 +266,7 @@ export function Quiz({
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="max-w-4xl mx-auto px-4">
           <div className="mb-6">
-            <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
+            <LearningFlowProgress currentStep="quiz" nodeId={nodeId} includeReflection={includeReflection} />
           </div>
           <Card className="shadow-lg">
             <CardHeader className="text-center">
@@ -351,7 +353,7 @@ export function Quiz({
 
                 {currentAttempt.passed && (
                   <Button onClick={() => onComplete(percentage)}>
-                    合格済み：実践課題へ進む
+                    {continueLabel}
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
                 )}
@@ -372,7 +374,7 @@ export function Quiz({
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-4xl mx-auto px-4">
         <div className="mb-6">
-          <LearningFlowProgress currentStep="quiz" includeReflection={includeReflection} />
+          <LearningFlowProgress currentStep="quiz" nodeId={nodeId} includeReflection={includeReflection} />
         </div>
         <div className="mb-6">
           <div className="quiz-header-layout flex mb-2">

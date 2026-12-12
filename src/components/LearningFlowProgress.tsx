@@ -1,4 +1,5 @@
 import { CheckCircle } from 'lucide-react'
+import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 
 const steps = [
   { id: 'learning', label: '教材' },
@@ -11,9 +12,13 @@ export type LearningFlowStep = typeof steps[number]['id']
 
 export function LearningFlowProgress({
   currentStep,
+  nodeId,
   includeReflection = true,
-}: { currentStep: LearningFlowStep; includeReflection?: boolean }) {
-  const visibleSteps = includeReflection ? steps : steps.filter(step => step.id !== 'reflection')
+}: { currentStep: LearningFlowStep; nodeId?: string; includeReflection?: boolean }) {
+  const visibleSteps = steps.filter(step =>
+    (step.id !== 'reflection' || includeReflection)
+    && (step.id !== 'practice' || nodeId !== EXPERIMENT_INTRO_ID),
+  )
   const currentIndex = visibleSteps.findIndex(step => step.id === currentStep)
 
   return (

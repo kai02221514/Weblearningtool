@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
 import { Textarea } from './ui/textarea'
+import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import type { LearningNodeId } from '../domain/mvpScope'
 import {
@@ -116,7 +117,7 @@ export function LearningReflectionForm({
             <Home className="mr-2 h-4 w-4" /> 学習一覧へ戻る
           </Button>
         )}
-        <LearningFlowProgress currentStep="reflection" />
+        <LearningFlowProgress currentStep="reflection" nodeId={metacognition?.nodeId} />
         <Card>
           <CardHeader>
             <h1 className="text-lg font-medium">
@@ -188,7 +189,9 @@ export function LearningReflectionForm({
                       <Textarea id="metacognition-note" maxLength={MAX_METACOGNITION_NOTE_LENGTH}
                         aria-describedby="metacognition-note-hint" value={note} disabled={isSaving}
                         onChange={event => setNote(event.target.value)}
-                        placeholder="たとえば「実践では正しく書けた。理由を説明するために、教材の例をもう一度見比べたい。」"
+                        placeholder={metacognition.nodeId === EXPERIMENT_INTRO_ID
+                          ? 'たとえば「ボタンの見た目と、押した後の動きをどの言語が担当するか、もう一度確かめたい。」'
+                          : 'たとえば「実践では正しく書けた。理由を説明するために、教材の例をもう一度見比べたい。」'}
                       />
                       {metacognition.saved && (
                         <p className="text-sm text-muted-foreground">

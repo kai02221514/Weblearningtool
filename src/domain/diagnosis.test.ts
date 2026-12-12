@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   CURRENT_DIAGNOSIS_VERSION,
+  EXPERIMENT_DIAGNOSIS_VERSION,
+  EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES,
+  KNOWLEDGE_CONCEPT_VALUES,
+  diagnosisVersionForAnswers,
   isCompatibleDiagnosisVersion,
+  isDiagnosisForCurriculum,
   validateDiagnosisAnswers,
   validateDiagnosisSaveRequest,
   validateStoredDiagnosis,
@@ -42,11 +47,35 @@ describe('diagnosis contract', () => {
     expect(validateDiagnosisSaveRequest(request)).toEqual({ success: false })
   })
 
-  it('allows only the explicitly compatible current version', () => {
+  it('requires the version of the selected curriculum', () => {
     expect(isCompatibleDiagnosisVersion(CURRENT_DIAGNOSIS_VERSION)).toBe(true)
+    expect(isCompatibleDiagnosisVersion(EXPERIMENT_DIAGNOSIS_VERSION)).toBe(false)
+    expect(isCompatibleDiagnosisVersion(EXPERIMENT_DIAGNOSIS_VERSION, true)).toBe(true)
+    expect(isCompatibleDiagnosisVersion(CURRENT_DIAGNOSIS_VERSION, true)).toBe(false)
     expect(isCompatibleDiagnosisVersion('diagnosis-k/v0')).toBe(false)
     expect(isCompatibleDiagnosisVersion('')).toBe(false)
   })
+
+  it.each([...KNOWLEDGE_CONCEPT_VALUES, ...EXPERIMENT_KNOWLEDGE_CONCEPT_VALUES])(
+    'derives the version of %s and rejects a mismatched stored record', knowledge_concept => {
+      const candidate = { ...answers, knowledge_concept }
+      const result = validateDiagnosisSaveRequest({ answers: candidate })
+      expect(result).toEqual({ success: true, data: candidate })
+      if (!result.success) throw new Error('Invalid diagnosis')
+      const experiment = knowledge_concept.startsWith('roles_')
+      const expected = experiment ? 'diagnosis-k/v2' : 'diagnosis-k/v1'
+      expect(diagnosisVersionForAnswers(result.data)).toBe(expected)
+      expect(isDiagnosisForCurriculum(result.data, experiment)).toBe(true)
+      expect(isDiagnosisForCurriculum(result.data, !experiment)).toBe(false)
+      const stored = {
+        answers: candidate, diagnosisVersion: expected,
+        completedAt: '2026-12-13T00:00:00Z', updatedAt: '2026-12-13T00:00:00Z',
+      }
+      expect(validateStoredDiagnosis(stored)).toEqual(stored)
+      expect(validateStoredDiagnosis({ ...stored, diagnosisVersion: experiment ? 'diagnosis-k/v1' : 'diagnosis-k/v2' }))
+        .toBeNull()
+    },
+  )
 
   it('accepts a complete compatible stored record and rejects invalid records', () => {
     const stored = {

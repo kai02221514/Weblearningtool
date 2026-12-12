@@ -111,12 +111,7 @@ export function applyDiagnosis(
   state: RouteRuntimeState,
   answers: DiagnosisAnswers,
 ): RouteRuntimeState {
-  const decision = decideStartNode(answers)
-  const diagnosis: StartNodeDecision = state.catalog === experimentRouteCatalog ? {
-    ...decision,
-    startNodeId: decision.startNodeId === 'html-010' ? 'html-810' : 'html-800',
-    assumedNodeIds: decision.assumedNodeIds.length ? ['html-800'] : [],
-  } : decision
+  const diagnosis = decideStartNode(answers, state.catalog === experimentRouteCatalog)
   const progress = {
     ...state.progress,
     assumedNodeIds: [...diagnosis.assumedNodeIds],
