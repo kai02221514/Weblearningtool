@@ -50,11 +50,11 @@ function serviceHeaders() {
   }
 }
 
-async function signup(email, displayName) {
+async function signup(email, displayName, researchConsent) {
   return jsonRequest(`${functionBase}/signup`, {
     method: 'POST',
     headers: publicHeaders(),
-    body: JSON.stringify({ email, password, displayName }),
+    body: JSON.stringify({ email, password, displayName, researchConsent }),
   })
 }
 
@@ -259,11 +259,22 @@ for (const [label, displayName] of [
   ['fifty-one', '名'.repeat(51)],
   ['newline', '合成\n利用者'],
   ['control', `合成${String.fromCharCode(0x7f)}利用者`],
+  ['email', 'private@example.invalid'],
+  ['fullwidth-email', '連絡先 private＠example．invalid'],
 ]) {
   const email = `kai32-invalid-${label}-${randomUUID()}@example.invalid`
   const result = await signup(email, displayName)
   assert.equal(result.response.status, 400, `${label} must fail before Auth creation`)
   await assertAuthEmailAbsent(email, `${label} must not leave an Auth user`)
+}
+
+for (const choice of [true, null, {}, { version: 'follow-up-consent/3', reflections: true },
+  { version: 'follow-up-consent/4', reflections: 'false' },
+  { version: 'follow-up-consent/4', reflections: true, user_id: randomUUID() }]) {
+  const email = `invalid-consent-${randomUUID()}@example.invalid`
+  const invalid = await signup(email, '合成ペンギン', choice)
+  assert.equal(invalid.response.status, 400, 'Invalid consent must fail before Auth creation')
+  await assertAuthEmailAbsent(email, 'invalid consent must not leave an Auth user')
 }
 
 const userA = {
@@ -296,6 +307,8 @@ result = await signin(userA.email)
 assert.equal(result.response.status, 200, `signin A failed: ${JSON.stringify(result.body)}`)
 assert.equal(result.body.displayName, userA.displayName)
 const tokenA = result.body.accessToken
+assert.equal((await experimentCall(tokenA, 'get_experiment_progress')).response.status, 403,
+  'A signup without explicit consent must remain personal only')
 
 result = await signin(userB.email)
 assert.equal(result.response.status, 200, `signin B failed: ${JSON.stringify(result.body)}`)

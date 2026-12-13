@@ -12,6 +12,11 @@ export type DisplayNameValidationResult =
 
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f-\u009f]/u
 
+// Reject address-like substrings on input, without changing existing profiles.
+export function isEmailNickname(value: string): boolean {
+  return /[^\s@]+@[^\s@.]+\.[^\s@.]+/u.test(value.normalize('NFKC'))
+}
+
 function codePointLength(value: string): number {
   return Array.from(value).length
 }

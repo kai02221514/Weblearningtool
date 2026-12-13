@@ -98,7 +98,7 @@ async function completeCourse(client) {
 
 it.skipIf(!workdir)('isolated Supabase returns all three exports only to the researcher', async () => {
   const { config, sql, adminKey } = isolatedStack()
-  // Administrative access is used only to create and remove synthetic accounts.
+  // Only the researcher is provisioned manually. Learners use the signup Edge function.
   const admin = makeClient(config.origin, adminKey).auth.admin
   const created = []
   async function account() {
@@ -109,15 +109,30 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     created.push(id)
     return { id, login }
   }
+  async function register(reflections) {
+    const login = { email: `signup-${randomUUID()}@example.invalid`, password: `Synthetic-${randomUUID()}!` }
+    const response = await fetch(config.origin + '/functions/v1/make-server-f3d88633/signup', {
+      method: 'POST', headers: { apikey: config.key, 'Content-Type': 'application/json' },
+      redirect: 'error', signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ ...login, displayName: '青いペンギン',
+        researchConsent: { version: 'follow-up-consent/4', reflections } }),
+    })
+    expect(response.status).toBe(200)
+    const { userId: id, emailConfirmationRequired } = await response.json()
+    expect(id).toMatch(/^[0-9a-f-]{36}$/)
+    created.push(id)
+    expect(emailConfirmationRequired).toBe(false)
+    expect(sql(`select consent_version,reflection_consent_version,metrics_scope is not null
+      from experiment_private.participants where user_id='${id}'`))
+      .toBe(`follow-up-consent/4|${reflections ? 'metacognition-consent/1' : ''}|t`)
+    return { id, login }
+  }
   let cleanup
   try {
     const operator = await account()
-    const learner = await account()
-    sql(`begin;
-      insert into experiment_private.research_operators(user_id) values ('${operator.id}');
-      insert into experiment_private.participants(user_id,consent_version,consented_at,reflection_consent_version,reflection_consented_at)
-        values ('${learner.id}','follow-up-consent/4',now(),'metacognition-consent/1',now());
-      commit;`)
+    sql(`insert into experiment_private.research_operators(user_id) values ('${operator.id}');`)
+    const basic = await register(false)
+    const learner = await register(true)
     const client = makeClient(config.origin, config.key)
     const { error } = await client.auth.signInWithPassword(learner.login)
     if (error) throw new Error('Synthetic learner login failed')
@@ -131,7 +146,7 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     const bundles = await fetchResearch(config, { ...operator.login, families })
     expect(bundles.map(b => b.family)).toEqual(families)
     const { tables } = combine(bundles)
-    expect(tables.participants.length).toBe(1)
+    expect(tables.participants.length).toBe(2)
     expect(tables.visits.filter(v => v.completed === 'true').length).toBe(8)
     expect(tables.answers.filter(r => r.survey_id === ticket && r.survey_version === 'follow-up/3'
       && r.state === 'answered' && r.score === '4').length).toBe(17)
@@ -139,7 +154,8 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     expect(tables.reflections.some(r => r.node_id === 'css-811' && r.note === '単元の合成メモ')).toBe(true)
     expect(tables.diagnoses.length).toBe(1)
     const output = JSON.stringify(bundles)
-    for (const user of [operator, learner]) {
+    expect(output).not.toContain('青いペンギン')
+    for (const user of [operator, basic, learner]) {
       expect([user.id, user.login.email, user.login.password].some(value => output.includes(value))).toBe(false)
     }
   } finally {
