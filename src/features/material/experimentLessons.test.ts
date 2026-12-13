@@ -26,7 +26,7 @@ function loadExample(example: LearningMaterialExample) {
 afterEach(() => document.body.replaceChildren())
 
 it('keeps 44 sections and 19 numbered examples with exercises starting in the second unit', () => {
-  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v8')
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v9')
   const units = EXPERIMENT_NODES.map(node => resolveLearningMaterial(node.id)!)
   expect(units.map(unit => unit.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
   const sections = units.flatMap(unit => unit.sections)
@@ -178,4 +178,13 @@ it('appends literal text, clears successful entries and rejects blanks without l
   expect(doc.querySelector('#tasks b')).toBeNull()
   expect(doc.querySelector('#message')?.textContent).toBe('')
   expect(field.value).toBe('')
+})
+
+it('shows a worked code example in each answer and puts practice instructions outside the answer', () => {
+  const exercises = EXPERIMENT_NODES.flatMap(node =>
+    resolveLearningMaterial(node.id)!.sections.filter(section => section.answer))
+  for (const exercise of exercises) {
+    expect(exercise.answer!.some(block => block.kind === 'code'), exercise.title).toBe(true)
+    expect(JSON.stringify(exercise.answer), exercise.title).not.toMatch(/実践のひな形|実践で確かめること|プレビューを実行/)
+  }
 })

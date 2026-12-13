@@ -37,8 +37,27 @@
 .material-section > ol,
 .material-section > ul {
   max-inline-size: 41rem;
+  color: #344e66;
   line-height: 1.9;
   overflow-wrap: anywhere;
+}
+
+/* Restore the markers removed by the global list reset, including in answers. */
+.material-section > :is(ol, ul) {
+  padding-inline-start: 1.75rem;
+}
+
+.material-section > ol {
+  list-style-type: decimal;
+}
+
+.material-section > ul {
+  list-style-type: disc;
+}
+
+.material-section > :is(ol, ul) > li::marker {
+  color: #1e4a72;
+  font-weight: 650;
 }
 
 .material-section > :is(ol, ul) > li + li {
@@ -91,7 +110,6 @@
   background: #f6f8fb;
 }
 
-.material-block-code,
 .material-block-table {
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -182,8 +200,12 @@
   font-weight: 650;
 }
 
-.material-example-code > pre {
+.material-example-source pre {
   max-block-size: 16rem;
+}
+
+.material-example-code > pre {
+  white-space: pre;
   overflow: auto;
   padding: .7rem;
   font-size: .875rem;

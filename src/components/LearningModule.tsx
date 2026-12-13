@@ -24,7 +24,7 @@ import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { LearningExample } from './LearningExample'
-import { MaterialText } from './MaterialText'
+import { MaterialCode, MaterialText } from './MaterialText'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import './learning-material.css'
 
@@ -51,21 +51,14 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
   }
 
   if (block.kind === 'code') {
-    return (
-      <pre tabIndex={0} aria-label={block.language + ' の抜粋'} className="material-block-code overflow-x-auto rounded-lg bg-slate-950 p-4 text-sm text-slate-50">
-        <code>{block.content}</code>
-      </pre>
-    )
+    const language = { html: 'HTML', css: 'CSS', javascript: 'JavaScript' }[block.language]
+    return <MaterialCode language={language} excerpt>{block.content}</MaterialCode>
   }
 
   if (block.kind === 'list') {
     const List = block.ordered ? 'ol' : 'ul'
     return (
-      <List
-        className={block.ordered
-          ? 'list-decimal space-y-2 pl-6 text-muted-foreground'
-          : 'list-disc space-y-2 pl-6 text-muted-foreground'}
-      >
+      <List className="text-muted-foreground">
         {block.items.map(item => <li key={item}><MaterialText>{item}</MaterialText></li>)}
       </List>
     )
@@ -311,7 +304,7 @@ export function LearningModule({
                 <p className="material-example-guide">
                   {currentNodeId === EXPERIMENT_INTRO_ID
                     ? 'この単元では見本を読み、確認テストの後に振り返ります。コードを書くのは次の単元からです。'
-                    : 'コードと「表示・動作」の枠を見比べてみましょう。見本の入力欄やボタンは操作できます。コードの編集は実践課題で行います。'}
+                    : 'コードと「表示・動作」の枠を見比べてみましょう。見本の入力欄やボタンは操作できます。節末の練習では答えを考えてから「答えと理由を読む」を開きます。コードの編集は実践課題で行います。'}
                   {activeTab === 'slides' && 'スライドを移ると見本は初期状態に戻ります。前の見本を試しながら読むにはテキスト形式を使ってください。'}
                 </p>
               )}

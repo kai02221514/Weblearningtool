@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type { LearningMaterialExample } from '../features/material/types'
 import { createPracticePreviewDocument } from '../features/practice/previewDocument'
-import { MaterialText } from './MaterialText'
+import { MaterialCode, MaterialText } from './MaterialText'
 import { Button } from './ui/button'
 
 export function LearningExample({ example }: { example: LearningMaterialExample }) {
@@ -23,10 +23,7 @@ export function LearningExample({ example }: { example: LearningMaterialExample 
   const code = (
     <div className="material-example-source">
       {sources.map(([language, source]) => source && (
-        <div key={language} className="material-example-code">
-          <p>{language}</p>
-          <pre tabIndex={0} aria-label={language + ' のコード'}><code>{source}</code></pre>
-        </div>
+        <MaterialCode key={language} language={language}>{source}</MaterialCode>
       ))}
     </div>
   )

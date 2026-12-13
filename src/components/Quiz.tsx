@@ -29,6 +29,7 @@ import type { QuizId } from '../features/quiz/types'
 import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import { QuizAnswers } from './QuizAnswers'
+import { QuizChoiceText, QuizPrompt } from './QuizContent'
 
 interface QuizProps {
   nodeId: string
@@ -413,7 +414,9 @@ export function Quiz({
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              <div id={question.questionId} className="text-lg whitespace-pre-wrap">{question.prompt}</div>
+              <div id={question.questionId} className="text-lg">
+                <QuizPrompt prompt={question.prompt} />
+              </div>
 
               {question.type === 'single-choice' && (
                 <RadioGroup
@@ -440,15 +443,9 @@ export function Quiz({
                           aria-label={`${index + 1}. ${choice.label}`}
                           aria-keyshortcuts={String(index + 1)}
                         />
-                        <span className="min-w-0 flex-1" style={{ overflowWrap: 'anywhere' }}>
+                        <span className="quiz-choice-text">
                           <kbd className="quiz-choice-key" aria-hidden="true">{index + 1}</kbd>
-                          {choice.presentation === 'code' ? (
-                            <pre className="inline-block align-top whitespace-pre-wrap font-mono text-sm">
-                              {choice.label}
-                            </pre>
-                          ) : (
-                            choice.label
-                          )}
+                          <QuizChoiceText choice={choice} />
                         </span>
                       </Label>
                     )

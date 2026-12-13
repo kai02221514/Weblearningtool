@@ -1,9 +1,10 @@
 import type { ExperimentNodeId } from '../../domain/experimentCurriculum'
-import type { QuizDefinition } from './types'
+import type { QuizChoice, QuizDefinition } from './types'
 
 type Question = {
   prompt: string
   answers: readonly [string, string, string]
+  presentation?: QuizChoice['presentation']
   correctIndex: 0 | 1 | 2
   explanation: string
   review?: ExperimentNodeId
@@ -39,13 +40,14 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
       review: 'html-800',
     },
     {
-      prompt: '本文の見出しと段落を残して、ブラウザーのタブ名だけを変えます。どの文字を書き換えますか？\n<head><title>用事メモ</title></head>\n<body><h1>日曜日</h1><p>本を返す</p></body>',
+      prompt: '本文の見出しと段落を残して、ブラウザーのタブ名だけを変えます。どの文字を書き換えますか？\n<head>\n  <title>用事メモ</title>\n</head>\n<body>\n  <h1>日曜日</h1>\n  <p>本を返す</p>\n</body>',
       answers: ['日曜日', '用事メモ', '本を返す'],
       correctIndex: 1,
       explanation: 'タブ名に使う題名は head の中の title に書きます。body の中の h1 と p は本文なので、そのまま残します。',
     },
     {
       prompt: '本文に「本を返す」という段落を置きます。「本」だけを strong で囲み、内側から順に閉じているのはどれですか？',
+      presentation: 'code',
       answers: ['<p><strong>本</strong>を返す</p>', '<p><strong>本を返す</strong></p>', '<p><strong>本</p>を返す</strong>'],
       correctIndex: 0,
       explanation: '「本」の直後で内側の strong を閉じ、「を返す」まで書いてから外側の p を閉じます。',
@@ -54,12 +56,13 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
   'html-840': [
     {
       prompt: '順番を指定しない一覧で、すべての項目をまとめて囲む要素はどれですか？',
+      presentation: 'code',
       answers: ['ul', 'li', 'ol'],
       correctIndex: 0,
       explanation: '順番を指定しない一覧全体を ul で囲みます。li はその中の一件を表します。',
     },
     {
-      prompt: '「読む」の次に、同じ一覧の二件目のタスクとして <li>書く</li> を入れます。どの位置ですか？\n<ul><li>読む</li></ul>',
+      prompt: '「読む」の次に、同じ一覧の二件目のタスクとして <li>書く</li> を入れます。どの位置ですか？\n<ul>\n  <li>読む</li>\n</ul>',
       answers: ['<ul> と <li> の間', '</ul> の直後', '</li> と </ul> の間'],
       correctIndex: 2,
       explanation: '一件目の </li> の後で、一覧が </ul> で閉じる前に入れます。先頭に入れると「書く」が一件目になります。',
@@ -95,6 +98,7 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
   'css-811': [
     {
       prompt: '一件目だけに class="memo" を付けました。このクラスの項目を選ぶセレクターはどれですか？',
+      presentation: 'code',
       answers: ['memo', '.task', '.memo'],
       correctIndex: 2,
       explanation: 'クラス名 memo の前にドットを付けて .memo と書きます。memo だけでは要素名を探します。',
@@ -115,6 +119,7 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
   'js-810': [
     {
       prompt: 'この入力欄を id で探します。document.querySelector(□) に渡すのはどれですか？\n<input type="text" id="memo-text" name="memo">',
+      presentation: 'code',
       answers: ['"#memo-text"', '"#memo"', '".memo-text"'],
       correctIndex: 0,
       explanation: 'id の値 memo-text の前に # を付けます。memo は name の値で、ドットで始めるとクラス名を探します。',
@@ -122,6 +127,7 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
     },
     {
       prompt: '入力欄を field と呼びます。「読む」を「書く」に変えてからボタンを押しました。その時点の「書く」を読み取るのはどれですか？',
+      presentation: 'code',
       answers: ['field.id', 'field.value', 'field.name'],
       correctIndex: 1,
       explanation: '押した時点で field.value を読むと、今の入力が得られます。入力し直しても欄の id と name は変わりません。',
@@ -144,6 +150,7 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
     },
     {
       prompt: '案内ボタンを押したときに関数 showHint を呼びます。登録する時点では呼ばないように、□ に何を入れますか？\nguide.addEventListener("click", □);',
+      presentation: 'code',
       answers: ['showHint()', 'showHint', '"showHint"'],
       correctIndex: 1,
       explanation: 'showHint は関数そのものです。showHint() はその場で関数を呼び、引用符で囲んだ "showHint" は文字列になります。',
@@ -158,6 +165,7 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
   'js-830': [
     {
       prompt: 'この入力欄を含むフォームを form と呼びます。const data = new FormData(form); で作ったデータから、この欄の値を取り出すにはどれを使いますか？\n<input type="text" id="task-text" name="plan">',
+      presentation: 'code',
       answers: ['data.get("task-text")', 'data.get("plan")', 'data.get("#task-text")'],
       correctIndex: 1,
       explanation: 'get に渡すキーは name の値 plan です。id や、要素を探すときの # 付きの指定は使いません。',
@@ -171,6 +179,7 @@ const questions: Record<ExperimentNodeId, readonly [Question, Question, Question
     },
     {
       prompt: '一覧 list に二件目の用事を加えます。タグの記号もそのまま表示するには、□ に何を書きますか？\nconst text = "<b>見本</b>";\nconst item = document.createElement("li");\n□\nlist.append(item);',
+      presentation: 'code',
       answers: ['item.innerHTML = text;', 'list.textContent = text;', 'item.textContent = text;'],
       correctIndex: 2,
       explanation: '新しい item の textContent に入れると、タグの記号も文字として残ります。innerHTML はタグを解釈し、一覧全体の textContent を変えると一件目が消えます。',
@@ -189,8 +198,8 @@ const catalog = new Map(Object.entries(questions).map(([id, items]) => {
     passScore: 2,
     maxScore: items.length,
     sourceDocumentPath: 'docs/content/experiment-question-audit.md',
-    questions: items.map(({ prompt, answers, correctIndex, explanation, review }, index) => {
-      const options = answers.map((label, choice) => ({ id: `choice-${choice + 1}`, label, presentation: 'text' as const }))
+    questions: items.map(({ prompt, answers, presentation = 'text', correctIndex, explanation, review }, index) => {
+      const options = answers.map((label, choice) => ({ id: `choice-${choice + 1}`, label, presentation }))
       return {
         questionId: `${nodeId}-q${index + 1}`,
         nodeId,

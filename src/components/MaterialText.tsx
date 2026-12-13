@@ -7,3 +7,16 @@ export function MaterialText({ children }: { children: string }) {
     return <strong key={index}>{text.slice(2, -2)}</strong>
   })
 }
+
+export function MaterialCode({ language, children, excerpt = false }: {
+  language: string
+  children: string
+  excerpt?: boolean
+}) {
+  return (
+    <div className="material-example-code">
+      <p>{language}</p>
+      <pre tabIndex={0} aria-label={language + (excerpt ? ' の抜粋' : ' のコード')}><code>{children}</code></pre>
+    </div>
+  )
+}

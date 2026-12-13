@@ -82,3 +82,33 @@ it('leaves Enter to the answer disclosure on the last slide instead of opening t
   expect(onComplete).not.toHaveBeenCalled()
   expect(answer.open).toBe(true)
 })
+
+it('uses one ordered list for the browser request, response and display in both formats', async () => {
+  const user = userEvent.setup()
+  render(<LearningModule currentNodeId="html-800" currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
+  function expectSteps() {
+    const section = screen.getByRole('heading', { name: /^1\.2/ }).closest('section')!
+    const steps = section.querySelectorAll('ol > li')
+    expect([...steps].map(step => step.textContent)).toEqual([
+      'ブラウザーがページの場所を示すURLをもとに、ページのデータを求めます。',
+      '求められたデータを返す仕組みを Webサーバー といいます。ここではWebサーバーからHTMLが届きます。',
+      'ブラウザーがHTMLを読み、入力欄やボタン、一覧を表示します。',
+    ])
+    expect(steps[1].querySelector('strong')?.textContent).toBe('Webサーバー')
+  }
+  expectSteps()
+  await user.click(screen.getByRole('tab', { name: 'スライド形式' }))
+  await user.click(screen.getByRole('button', { name: '次へ' }))
+  expectSteps()
+})
+
+it('keeps the writing exercise apart from the editor instructions and preserves indentation in its answer', async () => {
+  const user = userEvent.setup()
+  render(<LearningModule currentNodeId="html-810" currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
+  const section = screen.getByRole('heading', { name: /^2\.6/ }).closest('section')!
+  expect(section.textContent).not.toMatch(/実践で書く場所|titleを書く|条件を確認|プレビューを実行/)
+  await user.click(screen.getByText('答えと理由を読む'))
+  expect(section.querySelector('details pre code')?.textContent).toContain(
+    '<head>\n  <title>用事メモ｜明日</title>\n</head>\n<body>\n  <h1>明日の用事</h1>\n  <p>出かける前に確認します。</p>\n</body>',
+  )
+})

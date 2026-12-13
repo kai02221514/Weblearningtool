@@ -1,0 +1,33 @@
+.quiz-source,
+.quiz-inline-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.quiz-source {
+  display: block;
+  margin-top: .65rem;
+  padding: .7rem .85rem;
+  color: #15263a;
+  background: #f2f5f9;
+  border: 1px solid #d9e2ea;
+  border-radius: .5rem;
+  font-size: .9rem;
+}
+
+.quiz-choice-text {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.quiz-choice-text .quiz-source {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
