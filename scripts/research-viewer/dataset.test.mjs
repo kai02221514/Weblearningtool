@@ -263,3 +263,18 @@ it('改訂版でも振り返りが参照する履修を検証し、別の履修�
   const files = await exportedFiles(data)
   expect(() => parseResearchDataset(files)).toThrow('履修参照')
 })
+
+it('checks v4 support eligibility and the reference origin on the same participant', async () => {
+  const data = analysis()
+  for (const table of ['surveys', 'questions', 'answers']) data[table][0].survey_version = 'follow-up/4'
+  Object.assign(data.questions[0], { question_id: 'error_explanation', target: 'explanation' })
+  Object.assign(data.answers[0], { question_id: 'error_explanation', reference_visit_id: '' })
+  data.errors[0].origin = 'seeded'
+  expect(parseResearchDataset(await exportedFiles(data)).tables.surveys[0].error_id).toBe('error-a')
+  data.errors[0].origin = 'unknown'
+  const unknown = await exportedFiles(data)
+  expect(() => parseResearchDataset(unknown)).toThrow(/対象外のエラー/)
+  data.surveys[0].error_id = ''
+  const missing = await exportedFiles(data)
+  expect(() => parseResearchDataset(missing)).toThrow(/表示記録/)
+})

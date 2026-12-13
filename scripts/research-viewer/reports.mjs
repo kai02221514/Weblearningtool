@@ -8,7 +8,7 @@ const revisedItems = new Map([
 ])
 
 export function isRevisedItem(question) {
-  return question.survey_version === 'follow-up/3' && revisedItems.has(question.question_id)
+  return ['follow-up/3', 'follow-up/4'].includes(question.survey_version) && revisedItems.has(question.question_id)
 }
 
 const units = new Map(Object.entries({
@@ -24,7 +24,7 @@ const names = {
   select: '希望を指定', keep: '前回の希望を維持', clear: '希望を解除',
   recommendation: '推薦', list: '単元一覧', support: 'エラー支援',
   quiz: '確認テスト', practice: '実践', reflection: '振り返り',
-  natural: '自発', seeded: '仕込み', unknown: '由来不明',
+  natural: '自発', seeded: '教材由来', unknown: '由来不明',
 }
 const label = key => Object.hasOwn(names, key) ? names[key] : key
 const unit = id => units.has(id) ? id + ' ' + units.get(id) : id
@@ -159,21 +159,21 @@ export function reports(t) {
       events.filter(e => e.kind === 'timer').map(r => [r.participant_id, label(r.action), r.occurrence, r.event_sequence]))
   }
   if (t.surveys) {
-    const errors = new Map(t.errors.map(e => [key(e, 'error_id'), e.visit_id]))
-    add('surveys', 'アンケート発行', '発行時に固定した参照先です。', ['提出状況', '版', '評価票ID', '推薦表示ID', '推薦単元', '推薦履修ID', 'エラーID', '発生履修ID'],
+    const errors = new Map(t.errors.map(e => [key(e, 'error_id'), e]))
+    add('surveys', 'アンケート発行', '発行時に固定した参照先です。', ['提出状況', '版', '評価票ID', '推薦表示ID', '推薦単元', '推薦履修ID', 'エラーID', '発生履修ID', '参照したエラーの由来'],
       t.surveys.map(r => [r.participant_id, surveyState(r), r.survey_version, r.survey_id, r.display_id, unit(r.node_id),
-        r.visit_id, r.error_id, errors.get(key(r, 'error_id'))]))
+        r.visit_id, r.error_id, errors.get(key(r, 'error_id'))?.visit_id, label(errors.get(key(r, 'error_id'))?.origin)]))
     const questionKey = r => JSON.stringify([r.survey_version, r.question_id])
     const questions = new Map(t.questions.map(q => [questionKey(q), q]))
     const visitsById = new Map(visits.map(v => [key(v, 'visit_id'), v]))
-    add('answers', 'アンケート回答', '数値回答を票の版・設問ごとに集計します。未提出・未体験・無回答・対象外は別々に扱います。',
+    add('answers', 'アンケート回答', '票の版・設問ごとに集計し、/4のエラー設問は由来別に表示します。表示人数は由来間で重複します。未提出・未体験・無回答・対象外は別々に扱います。',
       ['設問', '状態', '点数', '回答', '版', '設問ID', '評価票ID', '参照履修ID', '区分', '設問順'], t.answers.map(r => {
         const question = questions.get(questionKey(r))
         const answer = r.score && JSON.parse(question.scale).find(o => o.value === +r.score)?.label
         return [r.participant_id, question.question_text, answerStates[r.state], r.score, answer,
           r.survey_version, r.question_id, r.survey_id, r.reference_visit_id, question.section, question.position]
       }))
-    const revised = t.surveys.filter(s => s.survey_version === 'follow-up/3')
+    const revised = t.surveys.filter(s => ['follow-up/3', 'follow-up/4'].includes(s.survey_version))
     if (revised.length) {
       const bySurvey = groupRows(t.answers.filter(isRevisedItem), r => r.survey_id)
       add('revised', '改訂4項目', '改訂版を受け取った参加者を1人1行で表示します。各項目は1〜5点で、対象外・提出前は点数に含めません。下の設問別集計で文面と選択肢を確認できます。',
@@ -213,14 +213,16 @@ export function toCsv({ fields, rows }) {
 }
 
 export function questionReport(questions) {
+  const support = questions.some(q => q.originLabel)
   return {
     id: 'distribution',
     fields: ['アンケート版', '設問ID', '設問', '区分', '対象人数', '数値回答人数', '未体験', '無回答', '未提出', '対象外',
-      '中央値', '最小値', '最大値', '選択肢の値', '選択肢', '選択人数'],
+      '中央値', '最小値', '最大値', '選択肢の値', '選択肢', '選択人数',
+      ...(support ? ['エラーの由来', '発行者中の支援表示人数', 'エラー参照人数'] : [])],
     rows: questions.flatMap(q => q.distribution.map(option => [
       q.survey_version, q.question_id, q.question_text, q.section, q.applicable, q.counts.answered, q.counts.unseen,
       q.counts.unanswered, q.counts.unsubmitted, q.counts.not_applicable, q.median, q.range?.[0], q.range?.[1],
-      option.value, option.label, option.count,
+      option.value, option.label, option.count, ...(support ? [q.originLabel, q.displayed, q.referenced] : []),
     ])),
   }
 }

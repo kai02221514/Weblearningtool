@@ -40,25 +40,59 @@ export function summarize(tables, filters) {
     (!filters.survey_version || allSurveys.get(id)?.survey_version === filters.survey_version))
   const selected = new Set(participants)
   const surveys = tables.surveys.filter(row => selected.has(row.participant_id))
+  const errors = tables.errors.filter(row => selected.has(row.participant_id))
   const submitted = surveys.filter(row => row.submitted === 'true').length
   return {
     participants,
     issued: surveys.length,
     submitted,
     visits: tables.visits.filter(row => selected.has(row.participant_id)),
-    errors: tables.errors.filter(row => selected.has(row.participant_id)),
-    questions: summarizeQuestions(tables.questions, tables.answers.filter(row => selected.has(row.participant_id)), surveys),
+    errors,
+    questions: summarizeQuestions(tables.questions, tables.answers.filter(row => selected.has(row.participant_id)), surveys, errors),
   }
 }
 
-function summarizeQuestions(questions, answers, surveys) {
+// Only issued v4 tickets form this cohort. A learner may have seen both origins,
+// but only the single error frozen on the ticket supplies their survey reference.
+function supportGroups(surveys, errors) {
+  const cohort = new Map(surveys.filter(s => s.survey_version === 'follow-up/4').map(s => [s.participant_id, s]))
+  const shown = new Map()
+  const referenced = new Map()
+  for (const e of errors) {
+    const survey = cohort.get(e.participant_id)
+    if (!survey) continue
+    if (e.error_id === survey.error_id) referenced.set(e.participant_id, e.origin)
+    for (const [id, flag] of [['error_explanation', e.explanation_shown], ['review_guidance', e.review_shown]]) {
+      if (flag !== 'true') continue
+      const key = id + '/' + e.origin
+      if (!shown.has(key)) shown.set(key, new Set())
+      shown.get(key).add(e.participant_id)
+    }
+  }
+  return (question, rows) => {
+    if (question.survey_version !== 'follow-up/4'
+      || !['error_explanation', 'review_guidance'].includes(question.question_id)) return [{ question, rows }]
+    const groups = groupRows(rows, r => referenced.get(r.participant_id) ?? 'none')
+    return [['natural', '自発'], ['seeded', '教材由来'], ['none', '参照なし']]
+      .filter(([origin]) => origin !== 'none' || groups.has(origin))
+      .map(([origin, originLabel]) => ({
+        question: { ...question, originLabel,
+          displayed: origin === 'none' ? null : shown.get(question.question_id + '/' + origin)?.size ?? 0,
+          referenced: origin === 'none' ? 0 : groups.get(origin)?.length ?? 0 },
+        rows: groups.get(origin) ?? [],
+      }))
+  }
+}
+
+function summarizeQuestions(questions, answers, surveys, errors) {
+  const split = supportGroups(surveys, errors)
   const keyFor = row => JSON.stringify([row.survey_version, row.question_id])
   const answersByQuestion = groupRows(answers, keyFor)
   const versions = new Set(surveys.map(row => row.survey_version))
   return questions.filter(question => versions.has(question.survey_version))
     .sort((a, b) => a.survey_version.localeCompare(b.survey_version) || Number(a.position) - Number(b.position))
-    .map(question => {
-      const rows = answersByQuestion.get(keyFor(question)) ?? []
+    .flatMap(question => split(question, answersByQuestion.get(keyFor(question)) ?? []))
+    .map(({ question, rows }) => {
       const counts = Object.fromEntries(Object.keys(answerStates).map(state => [state, 0]))
       const scores = new Map()
       const numbers = []
