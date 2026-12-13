@@ -563,6 +563,51 @@ it('accepts a diagnostic skip without marking the skipped unit complete', async 
   expect(screen.getByText('100%')).toBeTruthy()
 })
 
+it.each(['survey', 'progress'])('retries a temporary %s failure before the first diagnosis', async failed => {
+  const request = stubExperimentResponses(
+    ...(failed === 'progress' ? [Response.json(null)] : []),
+    new Response(null, { status: 503 }),
+    Response.json(null), Response.json({
+      diagnosis: null, completed_node_ids: [], metrics_scope: 'new-scope', needs_initial_assessment: true,
+    }),
+  )
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+  expect(await screen.findByText(/研究への参加状況を確認できませんでした/)).toBeTruthy()
+  expect(screen.queryByRole('combobox')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'もう一度確認する' }))
+  expect(await screen.findByText(/研究参加後の初回診断/)).toBeTruthy()
+  expect(request).toHaveBeenCalledTimes(failed === 'progress' ? 4 : 3)
+})
+
+it('preserves the first diagnosis and consent scope for retry when its research save fails', async () => {
+  const request = stubExperimentResponses(
+    Response.json(null), Response.json({
+      diagnosis: null, completed_node_ids: [], metrics_scope: 'new-scope', needs_initial_assessment: true,
+    }),
+    new Response(null, { status: 503 }), new Response(null, { status: 204 }), new Response(null, { status: 204 }),
+  )
+  const personal = {
+    answers: { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'roles_unknown' },
+    diagnosisVersion: 'diagnosis-k/v2', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
+  } as const
+  vi.mocked(saveDiagnosis).mockResolvedValueOnce(personal).mockResolvedValueOnce(personal)
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+  const fields = await screen.findAllByRole('combobox')
+  // Type the first character of each choice using the select's keyboard search.
+  for (const [index, key] of ['い', 'ほ', '分'].entries()) fireEvent.keyDown(fields[index], { key })
+  const submit = screen.getByRole('button', { name: '診断を保存して推薦を見る' })
+  await user.click(submit)
+  expect(await screen.findByText(/研究用の初回診断の保存を確認できませんでした/)).toBeTruthy()
+  expect(screen.queryByTestId('route-recommendation-html-800')).toBeNull()
+  await user.click(submit)
+  await screen.findByTestId('route-recommendation-html-800')
+  const writes = request.mock.calls.filter(([url]) => String(url).endsWith('/answer_initial_assessment'))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  expect(writes).toEqual(Array(2).fill({
+    p_scope: 'new-scope', p_programming_experience: 'no', p_rule_confidence: 'none', p_knowledge_concept: 'roles_unknown',
+  }))
+})
+
 it('does not copy a personal diagnosis into the new consent period', async () => {
   vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: {
     answers: { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'roles_correct' },
