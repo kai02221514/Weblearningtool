@@ -62,6 +62,10 @@ export function comparison(t) {
     const choices = opportunitiesForPerson.filter(r => r.開始可能数 > 1)
     const linked = choices.filter(r => r.推薦経由開始数)
     const survey = rows('surveys')[0]
+    const refs = rows('route_references').filter(r => r.survey_id === survey?.survey_id)
+    const fixed = refs.find(r => r.question_id === 'initial_recommendation_fit')
+    const fixedOrder = ordered(refs.filter(r => r.question_id === 'learning_sequence_fit'), 'position')
+    const noReference = !survey ? '未発行' : survey.survey_version === 'follow-up/5' ? '対象外' : '版に設問なし'
     const error = rows('errors').find(r => r.error_id === survey?.error_id)
     const diagnosis = rows('diagnoses')[0]
     const reflections = rows('reflections')
@@ -105,6 +109,10 @@ export function comparison(t) {
       完了単元数: new Set(visits.filter(v => v.completed === 'true').map(v => v.node_id)).size,
       履修回数: visits.length, 記録上の最初の候補: initial, 初回単元: first?.node_id ?? unavailable,
       初回入口: first?.entry ?? unavailable, 開始単元の一致: [unknown, noBase].includes(initial) ? unknown : paired(initial, first?.node_id),
+      発行時の開始候補: fixed?.node_id ?? noReference,
+      発行時候補と実際の一致: fixed ? paired(fixed.node_id, first?.node_id) : noReference,
+      発行時候補とログの一致: fixed ? paired(fixed.node_id, initial) : noReference,
+      発行時の初回開始順: fixedOrder.length ? join(fixedOrder.map(r => r.node_id)) : noReference,
       候補なし表示: opportunitiesForPerson.filter(r => !r.開始可能数).length,
       単一候補表示: opportunitiesForPerson.filter(r => r.開始可能数 === 1).length,
       複数候補表示: choices.length, うち推薦経由開始あり: linked.length,

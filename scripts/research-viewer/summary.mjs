@@ -52,10 +52,10 @@ export function summarize(tables, filters) {
   }
 }
 
-// Only issued v4 tickets form this cohort. A learner may have seen both origins,
+// Separate each instrument before counting people. A learner may have seen both origins,
 // but only the single error frozen on the ticket supplies their survey reference.
-function supportGroups(surveys, errors) {
-  const cohort = new Map(surveys.filter(s => s.survey_version === 'follow-up/4').map(s => [s.participant_id, s]))
+function supportGroups(surveys, errors, version) {
+  const cohort = new Map(surveys.filter(s => s.survey_version === version).map(s => [s.participant_id, s]))
   const shown = new Map()
   const referenced = new Map()
   for (const e of errors) {
@@ -70,7 +70,7 @@ function supportGroups(surveys, errors) {
     }
   }
   return (question, rows) => {
-    if (question.survey_version !== 'follow-up/4'
+    if (question.survey_version !== version
       || !['error_explanation', 'review_guidance'].includes(question.question_id)) return [{ question, rows }]
     const groups = groupRows(rows, r => referenced.get(r.participant_id) ?? 'none')
     return [['natural', '自発'], ['seeded', '教材由来'], ['none', '参照なし']]
@@ -85,7 +85,9 @@ function supportGroups(surveys, errors) {
 }
 
 function summarizeQuestions(questions, answers, surveys, errors) {
-  const split = supportGroups(surveys, errors)
+  const support = new Map(['follow-up/4', 'follow-up/5'].map(version =>
+    [version, supportGroups(surveys, errors, version)]))
+  const split = (q, rows) => support.get(q.survey_version)?.(q, rows) ?? [{ question: q, rows }]
   const keyFor = row => JSON.stringify([row.survey_version, row.question_id])
   const answersByQuestion = groupRows(answers, keyFor)
   const versions = new Set(surveys.map(row => row.survey_version))

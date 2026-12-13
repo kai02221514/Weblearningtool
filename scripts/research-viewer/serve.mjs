@@ -8,6 +8,7 @@ const assets = new Map([
   ['/', ['./index.html', 'text/html; charset=utf-8']],
   ['/transport.mjs', ['./transport.mjs', 'text/javascript; charset=utf-8']],
   ['/app.mjs', ['./app.mjs', 'text/javascript; charset=utf-8']],
+  ['/comparison.mjs', ['./comparison.mjs', 'text/javascript; charset=utf-8']],
   ['/reports.mjs', ['./reports.mjs', 'text/javascript; charset=utf-8']],
   ['/sample.mjs', ['./sample.mjs', 'text/javascript; charset=utf-8']],
   ['/dataset.mjs', ['./dataset.mjs', 'text/javascript; charset=utf-8']],

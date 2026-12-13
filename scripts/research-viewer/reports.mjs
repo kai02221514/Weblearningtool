@@ -1,3 +1,4 @@
+import { comparison } from './comparison.mjs'
 import { answerStates, groupRows, summarize, repairSummary } from './summary.mjs'
 
 const revisedItems = new Map([
@@ -8,7 +9,7 @@ const revisedItems = new Map([
 ])
 
 export function isRevisedItem(question) {
-  return ['follow-up/3', 'follow-up/4'].includes(question.survey_version) && revisedItems.has(question.question_id)
+  return ['follow-up/3', 'follow-up/4', 'follow-up/5'].includes(question.survey_version) && revisedItems.has(question.question_id)
 }
 
 const units = new Map(Object.entries({
@@ -80,9 +81,14 @@ function referenceRows(t, questions, questionKey, errors, visits, quizzes, activ
     const anchor = recommendation ? survey.visit_id : error?.visit_id || answer.reference_visit_id
     const visitKey = JSON.stringify([answer.participant_id, anchor])
     const visit = applicable && anchor ? visits.get(visitKey) : undefined
-    const node = recommendation ? survey.node_id : visit?.node_id
+    const refs = (t.route_references ?? []).filter(r => r.participant_id === answer.participant_id &&
+      r.survey_id === answer.survey_id && r.question_id === answer.question_id).sort((a, b) => +a.position - +b.position)
+    const initial = refs.find(r => r.display_id)
+    const node = initial?.node_id ?? (recommendation ? survey.node_id : visit?.node_id)
     let context = '参照記録なし'
     if (!applicable) context = answerStates[answer.state]
+    else if (initial) context = '初回診断後の推薦'
+    else if (target === 'first_visits') context = refs.map(r => unit(r.node_id)).join(' → ')
     else if (target === 'learning_started') context = '学習全体'
     else if (recommendation && node) context = visit ? '推薦から開始' : '候補表示のみ'
     else if (error) context = label(error.origin) + 'のエラー'
@@ -97,7 +103,8 @@ function referenceRows(t, questions, questionKey, errors, visits, quizzes, activ
     const seconds = visit ? duration(times.get(visitKey) ?? []) : ''
     return [answer.participant_id, question.position, question.question_text, answerStates[answer.state], answer.score,
       unit(node), context, comparison, visit?.visit_sequence, visit?.visit_id,
-      recommendation ? survey.display_id : '', recommendation ? ranks.get(rankKey(survey)) : '',
+      initial?.display_id ?? (recommendation ? survey.display_id : ''),
+      initial || recommendation ? ranks.get(rankKey(initial ?? survey)) : '',
       error?.error_code, error && flag(error.explanation_shown), error && flag(error.review_shown),
       attempts?.[0]?.score, visit && t.events ? attempts?.length ?? 0 : '', seconds,
       answer.survey_version, answer.survey_id, answer.question_id]
@@ -138,6 +145,23 @@ export function reports(t) {
   ].filter(([, loaded]) => loaded)
   add('overview', '参加者一覧', '参加者IDを選ぶと個別の結果に絞り込めます。「—」は該当する記録がない項目です。',
     columns.map(([title]) => title), t.participants.map(({ participant_id: id }) => [id, ...columns.map(([, , get]) => get(id))]))
+
+  const { people, displays, history } = comparison(t)
+  function addRecords(id, title, note, records) {
+    if (!records.length) return
+    const fields = Object.keys(records[0])
+    add(id, title, note, fields.slice(1), records.map(record => fields.map(field => record[field])))
+  }
+  addRecords('comparison', '参加者別の比較',
+    '1人1行。参加者IDから履修明細を確認できます。開始位置と順序は発行時の参照を使います。修正の主集計と補足は合算しません。希望一致の分母は直後の履修がある明示的な選択です。', people)
+  addRecords('route-displays', '推薦の選択機会',
+    '1表示1行。開始可能な候補に限ります。開始との紐付けがない表示を拒否とは扱いません。', displays)
+  addRecords('route-history', '初回と再訪の明細',
+    '1履修1行。表示順と履修順は独立です。初回得点と計測時間はこの履修の記録だけを使います。', history)
+  if (t.route_references?.length) add('route-references', '発行時の学習経路',
+    '新版の追加2問に提示した単元です。開始位置は表示、初回開始順は履修を参照します。',
+    ['評価票ID', '設問ID', '順番', '単元', '表示ID', '履修ID'],
+    t.route_references.map(r => [r.participant_id, r.survey_id, r.question_id, r.position, unit(r.node_id), r.display_id, r.visit_id]))
 
   if (t.events || t.activity || t.visits) {
     const groups = groupRows([...visits, ...quizzes, ...attempts, ...hints, ...activity], row => key(row, 'node_id'))
@@ -226,7 +250,7 @@ export function reports(t) {
     const questionKey = r => JSON.stringify([r.survey_version, r.question_id])
     const questions = new Map(t.questions.map(q => [questionKey(q), q]))
     const visitsById = new Map(visits.map(v => [key(v, 'visit_id'), v]))
-    add('answers', 'アンケート回答', '票の版・設問ごとに集計し、/4のエラー設問は由来別に表示します。表示人数は由来間で重複します。未提出・未体験・無回答・対象外は別々に扱います。',
+    add('answers', 'アンケート回答', '票の版・設問ごとに集計し、/4・/5のエラー設問は由来別に表示します。表示人数は由来間で重複します。未提出・未体験・無回答・対象外は別々に扱います。',
       ['設問', '状態', '点数', '回答', '版', '設問ID', '評価票ID', '参照履修ID', '区分', '設問順'], t.answers.map(r => {
         const question = questions.get(questionKey(r))
         const answer = r.score && JSON.parse(question.scale).find(o => o.value === +r.score)?.label
@@ -238,7 +262,7 @@ export function reports(t) {
       ['設問順', '設問', '状態', '点数', '対象単元', '参照内容', '推薦との比較', '履修順', '履修ID', '表示ID', '順位',
         'エラーコード', '説明表示', '復習表示', '初回得点', '受験回数', '学習秒数', '版', '評価票ID', '設問ID'],
       referenceRows(t, questions, questionKey, errors, visitsById, quizzes, activity))
-    const revised = t.surveys.filter(s => ['follow-up/3', 'follow-up/4'].includes(s.survey_version))
+    const revised = t.surveys.filter(s => ['follow-up/3', 'follow-up/4', 'follow-up/5'].includes(s.survey_version))
     if (revised.length) {
       const bySurvey = groupRows(t.answers.filter(isRevisedItem), r => r.survey_id)
       add('revised', '改訂4項目', '改訂版を受け取った参加者を1人1行で表示します。各項目は1〜5点で、対象外・提出前は点数に含めません。下の設問別集計で文面と選択肢を確認できます。',
