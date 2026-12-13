@@ -33,6 +33,7 @@ interface Props {
   onDashboard: () => void
   onComplete: () => void
   onStartLearning: (nodeId: string) => void
+  onErrorReview?: (nodeId: string) => void
   canStartLearning: (nodeId: string) => boolean
   onPracticeCheck?: (checks: readonly ExperimentPracticeErrorCheck[]) => void
   onHint?: () => void
@@ -42,7 +43,7 @@ interface Props {
 
 export function ExperimentPractice({
   challenge, draftCode, navigationPending = false, surveyError, onDraftChange,
-  onDashboard, onComplete, onStartLearning, canStartLearning,
+  onDashboard, onComplete, onStartLearning, onErrorReview = onStartLearning, canStartLearning,
   onErrorCheck, onErrorDisplay, onHint, onPracticeCheck,
 }: Props) {
   const [code, setCode] = useState(draftCode ?? challenge.initialCode)
@@ -238,7 +239,7 @@ export function ExperimentPractice({
     const node = experimentLearningNodes.find(item => item.id === nodeId)
     if (!node || !canStartLearning(node.id)) return null
     return (
-      <Button key={node.id} type="button" variant="outline" size="sm" disabled={navigationPending} onClick={() => onStartLearning(node.id)}>
+      <Button key={node.id} type="button" variant="outline" size="sm" disabled={navigationPending} onClick={() => onErrorReview(node.id)}>
         {node.title}を復習
       </Button>
     )

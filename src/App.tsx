@@ -19,7 +19,7 @@ import { PostLearningSurvey } from './components/PostLearningSurvey'
 import { LearningReflections } from './components/LearningReflections'
 import { LearningReflectionForm } from './components/LearningReflectionForm'
 import { getMvpLearningNodes, isLearningNodeId, type LearningNode } from './domain/mvpScope'
-import type { QuizAttemptResult } from './features/quiz/attempts'
+import { getQuizAttemptState, type QuizAttemptResult } from './features/quiz/attempts'
 import { resolveQuizByNodeId } from './features/quiz/quizUiModel'
 import { resolveLearningMaterialWithVersion } from './features/material/pilotMaterials'
 import {
@@ -165,6 +165,7 @@ export default function App({
   const surveyReady = completedRequiredUnits(routeState)
   const evaluateExperience = studyMode && experimentSurveyEnabled && researchActive && !evaluationSurvey
   const [progress, setProgress] = useState<Progress>(() => createInitialProgress(learningNodes))
+  const [returnPracticeId, setReturnPracticeId] = useState<string | null>(null)
   const practiceDrafts = useRef<Record<string, string>>({})
   const activeSession = useRef<LearnerAccess | null>(null)
   const [logoutStatus, setLogoutStatus] = useState<'pending' | 'unconfirmed' | null>(null)
@@ -194,6 +195,7 @@ export default function App({
     : learningNodes.some(node => node.id === nodeId) && getUnmetPrerequisites(nodeId, prerequisiteProgress).length === 0
 
   const clearResearchAccess = useCallback(() => {
+    setReturnPracticeId(null)
     setResearchActive(false)
     setMetricsScope(undefined)
     activitySession.current = { id: '', lastInteraction: 0 }
@@ -476,9 +478,14 @@ export default function App({
     }
   }
 
-  const handleStartLearning = (nodeId: string, entry: LearningEntry = 'list') => {
-    if (!evaluateExperience) {
+  const handleStartLearning = (nodeId: string, entry: LearningEntry = 'list', errorReview = false) => {
+    const samePractice = errorReview && phase === 'practice' && nodeId === progress.currentNodeId
+    const enterLesson = () => {
+      setReturnPracticeId(samePractice ? nodeId : null)
       openLearningUnit(nodeId)
+    }
+    if (!evaluateExperience) {
+      enterLesson()
       return
     }
     if (!isLearningNodeId(nodeId) || !canStartLearning(nodeId)) return
@@ -497,7 +504,7 @@ export default function App({
       if (activeSession.current !== session) return
       pendingVisit.current = null
       surveyVisit.current = { id: visit.id, nodeId, stages: new Set() }
-      openLearningUnit(nodeId)
+      enterLesson()
     })
   }
 
@@ -517,7 +524,19 @@ export default function App({
     setPhase(stage)
   }
 
-  const handleLearningComplete = () => advanceLearningStage('quiz')
+  const handleLearningComplete = () => {
+    setReturnPracticeId(null)
+    advanceLearningStage('quiz')
+  }
+
+  const reviewedQuiz = phase === 'learning' && returnPracticeId === progress.currentNodeId
+    ? resolveQuizByNodeId(returnPracticeId) : null
+  const returnToPractice = reviewedQuiz && getQuizAttemptState(quizAttemptHistory, reviewedQuiz).latestAttempt?.passed
+    ? () => {
+      // Stay in the support visit. Do not replay the quiz or create a third visit.
+      setReturnPracticeId(null)
+      advanceLearningStage('practice')
+    } : undefined
 
   const handleQuizComplete = () => advanceLearningStage(
     progress.currentNodeId === EXPERIMENT_INTRO_ID ? 'reflection' : 'practice',
@@ -710,6 +729,7 @@ export default function App({
     setResumeCheckpoint(null)
     setRouteState(createInitialRouteRuntimeState(activeCurriculum))
     setQuizAttemptHistory([])
+    setReturnPracticeId(null)
     practiceDrafts.current = {}
     setDiagnosisError(null)
     setDashboardNotice(null)
@@ -719,6 +739,7 @@ export default function App({
   }
 
   const handleDashboard = () => {
+    setReturnPracticeId(null)
     setPhase(savedDiagnosisAnswers ? 'dashboard' : 'survey')
   }
 
@@ -867,6 +888,7 @@ export default function App({
         <LearningModule
           key={progress.currentNodeId}
           onComplete={handleLearningComplete}
+          onReturnToPractice={returnToPractice}
           onDashboard={handleDashboard}
           currentNodeId={progress.currentNodeId}
           currentNodeName={progress.currentNodeName}
@@ -906,6 +928,7 @@ export default function App({
           onDraftChange={code => { practiceDrafts.current[progress.currentNodeId] = code }}
           onComplete={handlePracticeComplete}
           onDashboard={handleDashboard}
+          onErrorReview={nodeId => handleStartLearning(nodeId, 'support', true)}
           onStartLearning={nodeId => handleStartLearning(nodeId, 'support')}
           canStartLearning={canStartLearning}
           onErrorCheck={handleErrorCheck}

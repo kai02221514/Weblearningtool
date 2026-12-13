@@ -762,3 +762,104 @@ it('re-authenticates the same learner after a 401 without dropping the pending s
   expectLogout(6, renewed.accessToken)
   expect(screen.queryByText(/ログアウトを確認できません/)).toBeNull()
 })
+
+const returnName = '元の実践課題に戻る'
+
+async function openExperimentPractice(node: 'css-811' | 'js-810') {
+  const request = stubExperimentResponses(Response.json(null), Response.json({
+    diagnosis: { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'roles_unknown' },
+    completed_node_ids: ['html-800', 'html-810', 'html-840', 'html-880'],
+    survey_stage_tracking: true, metrics_scope: 'scope',
+  }))
+  const saved = () => new Response(null, { status: 204 })
+  request.mockImplementation(async () => saved())
+  const events = () => request.mock.calls
+    .filter(([url]) => /\/(log_experiment_survey_event|record_learning_metric)$/.test(String(url)))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+  const card = await screen.findByTestId('route-recommendation-' + node)
+  await user.click(within(card).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(await screen.findByRole('button', { name: '教材を完了して確認テストへ' }))
+  expect(screen.queryByText(returnName)).toBeNull()
+  const quiz = resolveQuizByNodeId(node)!
+  for (const [index, question] of quiz.questions.entries()) {
+    if (question.type !== 'single-choice') throw new Error('Expected single choice')
+    fireEvent.click(screen.getAllByRole('radio')[question.choices.findIndex(c => c.id === question.correctChoiceId)])
+    fireEvent.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
+  }
+  await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: /のコード/ })
+  const draft = editor.value.replace('<title>', '<title>合成の下書き')
+  fireEvent.change(editor, { target: { value: draft } })
+  await user.click(screen.getByRole('button', { name: '条件を確認' }))
+  return { request, events, user, draft, saved }
+}
+
+it('復習の再試行後も下書きを保持し、同じ単元の支援先で1回だけ実践に戻り完了する', async () => {
+  const { user, events, draft, request, saved } = await openExperimentPractice('css-811')
+  let fail = true
+  request.mockImplementation(async (_, init) => {
+    const body = JSON.parse(String(init?.body))
+    if (fail && body.p_kind === 'start') {
+      fail = false
+      return new Response(null, { status: 503 })
+    }
+    return saved()
+  })
+  const review = () => screen.getByRole('button', { name: 'CSSで一覧の色と余白を変えるを復習' })
+  await user.click(review())
+  expect(screen.queryByText(returnName)).toBeNull()
+  await user.click(review())
+  const buttons = await screen.findAllByRole('button', { name: returnName })
+  expect(buttons).toHaveLength(2)
+  buttons[1].focus()
+  await user.keyboard('{Enter}')
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: /のコード/ })
+  expect(editor.value).toBe(draft)
+  expect(screen.queryByText('CSS宣言の区切りの欠落')).toBeNull()
+  fireEvent.change(editor, { target: { value: draft.replace('color: navy', 'color: navy;') } })
+  for (const name of ['条件を確認', 'プレビューを実行']) await user.click(screen.getByRole('button', { name }))
+  await user.click(screen.getByRole('checkbox', { name: /プレビューを目視確認/ }))
+  await user.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
+  await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+  const byKind = (kind: string) => events().filter(e => e.p_kind === kind)
+  await waitFor(() => expect(byKind('complete')).toHaveLength(1))
+  const [first, failed, retry] = byKind('start')
+  expect(byKind('start')).toHaveLength(3)
+  expect(retry.p_id).toBe(failed.p_id)
+  expect(retry.p_id).not.toBe(first.p_id)
+  expect(retry.p_data.entry).toBe('support')
+  expect(byKind('quiz')).toHaveLength(1)
+  expect(byKind('stage').filter(e => e.p_id === retry.p_id).map(e => e.p_data.stage)).toEqual(['practice', 'reflection'])
+  expect(byKind('practice').map(e => [e.p_visit, e.p_data.E_EXP_CSS_DECLARATION_SEPARATOR]))
+    .toEqual([[first.p_id, 'detected'], [retry.p_id, 'corrected']])
+  expect(byKind('complete')[0].p_id).toBe(retry.p_id)
+  expect(JSON.stringify(events())).not.toContain('合成の下書き')
+})
+
+it('別単元の支援先には直接復帰を表示しない', async () => {
+  const { user } = await openExperimentPractice('js-810')
+  await user.click(screen.getByRole('button', { name: '入力欄とボタンでフォームを作るを復習' }))
+  await screen.findByRole('button', { name: '教材を完了して確認テストへ' })
+  expect(screen.queryByText(returnName)).toBeNull()
+})
+
+it.each(['dashboard', 'quiz'])('同じ単元の復習から従来の経路を選ぶと復帰操作を解除する %s', async route => {
+  const { user, events, draft } = await openExperimentPractice('css-811')
+  const review = screen.getByRole('button', { name: 'CSSで一覧の色と余白を変えるを復習' })
+  fireEvent.click(review)
+  fireEvent.click(review)
+  await screen.findAllByText(returnName)
+  expect(events().filter(e => e.p_kind === 'start')).toHaveLength(2)
+  if (route === 'dashboard') {
+    await user.click(screen.getByRole('button', { name: 'ダッシュボード' }))
+    await user.click(await screen.findByRole('button', { name: '続きから再開' }))
+    await screen.findByRole('button', { name: '教材を完了して確認テストへ' })
+  } else {
+    await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+    await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /のコード/ }).value).toBe(draft)
+  }
+  expect(screen.queryByText(returnName)).toBeNull()
+  expect(events().filter(e => e.p_kind === 'quiz')).toHaveLength(1)
+})
