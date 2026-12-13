@@ -190,6 +190,8 @@ D-048の `follow-up/2` はマイグレーション適用直後に無効の状態
 
 DB管理者が研究者本人用の専用認証アカウントを1件だけ作り、管理接続からその認証IDを `experiment_private.research_operators` に登録する。研究者のアカウントは参加者に登録しない。参加者を登録すると、研究用のランダムな仮名IDが `experiment_private.research_participant_ids` に作られる。対応表は管理接続で扱い、参加者用APIやCSVでは公開しない。
 
+[研究ログ閲覧ページの直接取得](research-analysis-viewer.md#supabaseから直接取得する)では同じ専用アカウントと権限を使用し、事前のCSV作成を省略できる。以下は管理コマンドを使う場合の手順。
+
 研究者の管理端末で `RESEARCH_SUPABASE_URL`、`RESEARCH_SUPABASE_PUBLISHABLE_KEY`、`RESEARCH_OPERATOR_EMAIL` を環境変数に指定する。URLはHTTPSを使用し、ループバックの合成環境はHTTPでも検証できる。公開用キー（`sb_publishable_…`）を使い、パスワードは非表示の端末プロンプトで入力する。操作ごとに認証し、DBは作成から5分以内で有効な専用アカウントのセッションを確認する。
 
 - 内部出力は `npm run research:operations -- export <新規ディレクトリ>`。CSVはUTF-8。ディレクトリを新規作成し、ファイルは所有者だけが読める権限で保存する。出力の完了は `manifest.csv` の存在で確認する。
