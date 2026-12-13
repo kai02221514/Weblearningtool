@@ -781,6 +781,15 @@ async function openExperimentPractice(node: 'css-811' | 'js-810') {
   await user.click(within(card).getByRole('button', { name: 'この単元を始める' }))
   await user.click(await screen.findByRole('button', { name: '教材を完了して確認テストへ' }))
   expect(screen.queryByText(returnName)).toBeNull()
+  await passPracticeQuiz(node, user)
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: /のコード/ })
+  const draft = editor.value.replace('<title>', '<title>合成の下書き')
+  fireEvent.change(editor, { target: { value: draft } })
+  await user.click(screen.getByRole('button', { name: '条件を確認' }))
+  return { request, events, user, draft, saved }
+}
+
+async function passPracticeQuiz(node: 'css-811' | 'js-810', user: ReturnType<typeof userEvent.setup>) {
   const quiz = resolveQuizByNodeId(node)!
   for (const [index, question] of quiz.questions.entries()) {
     if (question.type !== 'single-choice') throw new Error('Expected single choice')
@@ -788,12 +797,51 @@ async function openExperimentPractice(node: 'css-811' | 'js-810') {
     fireEvent.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
   }
   await user.click(await screen.findByRole('button', { name: '合格済み：実践課題へ進む' }))
-  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: /のコード/ })
-  const draft = editor.value.replace('<title>', '<title>合成の下書き')
-  fireEvent.change(editor, { target: { value: draft } })
-  await user.click(screen.getByRole('button', { name: '条件を確認' }))
-  return { request, events, user, draft, saved }
 }
+
+it.each(['reload', 'other learner'])('復習中の下書きと直接復帰を次のセッションに持ち越さない %s', async mode => {
+  const { user, request } = await openExperimentPractice('css-811')
+  await user.click(screen.getByRole('button', { name: 'CSSで一覧の色と余白を変えるを復習' }))
+  await screen.findAllByText(returnName)
+  if (mode === 'reload') {
+    cleanup()
+  } else {
+    await user.click(screen.getByRole('button', { name: 'ダッシュボード' }))
+    await user.click(await screen.findByRole('button', { name: 'ログイン画面へ戻る' }))
+    await screen.findByLabelText('パスワード')
+    vi.mocked(signin).mockResolvedValueOnce({
+      success: true, accessToken: 'another-synthetic-token', userId: '22222222-2222-4222-8222-222222222222',
+      email: 'second@example.invalid', displayName: '別の合成利用者',
+    })
+  }
+  request.mockResolvedValueOnce(Response.json(null))
+    .mockResolvedValueOnce(progressResponse(['html-800', 'html-810', 'html-840', 'html-880'], true, false, 'roles_unknown'))
+  if (mode === 'reload') await signIn(EXPERIMENT_CURRICULUM)
+  else {
+    await user.type(screen.getByLabelText('メールアドレス'), 'second@example.invalid')
+    await user.type(screen.getByLabelText('パスワード'), 'another-password')
+    await user.click(screen.getByRole('button', { name: 'ログインする' }))
+  }
+  const card = await screen.findByTestId('route-recommendation-css-811')
+  await user.click(within(card).getByRole('button', { name: 'この単元を始める' }))
+  const quiz = await screen.findByRole('button', { name: '教材を完了して確認テストへ' })
+  expect(screen.queryByText(returnName)).toBeNull()
+  await user.click(quiz)
+  await passPracticeQuiz('css-811', user)
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /のコード/ }).value).not.toContain('合成の下書き')
+})
+
+it('直接復帰ボタンを連打しても支援先の実践到達を重ねて送らない', async () => {
+  const { user, events } = await openExperimentPractice('css-811')
+  await user.click(screen.getByRole('button', { name: 'CSSで一覧の色と余白を変えるを復習' }))
+  const [button] = await screen.findAllByText(returnName)
+  await user.dblClick(button)
+  await screen.findByRole('textbox', { name: /のコード/ })
+  const starts = events().filter(e => e.p_kind === 'start')
+  expect(starts).toHaveLength(2)
+  await waitFor(() => expect(events().filter(e => e.p_kind === 'stage' && e.p_id === starts[1].p_id)
+    .map(e => e.p_data.stage)).toEqual(['practice']))
+})
 
 it('復習の再試行後も下書きを保持し、同じ単元の支援先で1回だけ実践に戻り完了する', async () => {
   const { user, events, draft, request, saved } = await openExperimentPractice('css-811')
