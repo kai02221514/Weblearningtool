@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LearningReflectionForm } from './LearningReflectionForm'
+import { LearningReviewContext } from './LearningFlowProgress'
 import { LearningReflections } from './LearningReflections'
 import { METACOGNITION_NONE_LABEL, METACOGNITION_VERSION, type MetacognitionRecord } from '../features/learning/metacognition'
 
@@ -35,6 +36,65 @@ function renderForm(record?: MetacognitionRecord, previousRecommendations: strin
 const submit = () => screen.getByRole('button', { name: '振り返りを確定して単元を完了する' })
 
 afterEach(cleanup)
+
+it('keeps shortcuts available after clicking instructions or leaving the memo by clicking blank space', async () => {
+  const { user, onComplete } = renderForm()
+  const concept = screen.getByRole<HTMLInputElement>('checkbox', { name: '内側の要素から先に閉じる' })
+  await user.click(screen.getByText(/数字キーで選択/))
+  await user.keyboard('2')
+  expect(concept.checked).toBe(true)
+  await user.click(document.body)
+  await user.keyboard('01{Enter}2')
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('1\n2')
+  await user.click(document.body)
+  await user.keyboard('{Enter}')
+  expect(document.activeElement).toBe(submit())
+  expect(onComplete).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(
+    { goalAttainment: null, difficulty: '', nextAction: '' },
+    undefined,
+    { conceptIds: ['inner-first'], note: '1\n2' },
+    ['inner-first'],
+  )
+})
+
+it('resumes numbered choices after a review returns focus to its navigation button', async () => {
+  const user = userEvent.setup()
+  const onComplete = vi.fn()
+  render(<LearningReviewContext.Provider value={() => <p>前のステップ</p>}>
+    <LearningReflectionForm currentNodeName="導入" learningObjective="三言語の役割を知る"
+      showPersonalReflection={false} metacognition={{ nodeId: 'html-800' }}
+      onComplete={onComplete} onDashboard={vi.fn()} />
+  </LearningReviewContext.Provider>)
+  const review = screen.getByRole('button', { name: '確認テストを見返す' })
+  const concept = screen.getByRole<HTMLInputElement>('checkbox', { name: /HTMLで入力欄/ })
+  review.focus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  await user.keyboard('1{Escape}')
+  await waitFor(() => expect(document.activeElement).toBe(review))
+  expect(concept.checked).toBe(false)
+  await user.keyboard('1')
+  expect(concept.checked).toBe(true)
+  expect(document.activeElement).toBe(concept)
+  expect(onComplete).not.toHaveBeenCalled()
+})
+
+it('leaves other controls alone and suspends shortcuts while a save is in flight', async () => {
+  const { user, onComplete } = renderForm()
+  const other = render(<button>別の操作</button>).getByRole('button', { name: '別の操作' })
+  other.focus()
+  await user.keyboard('20{Enter}')
+  expect(document.activeElement).toBe(other)
+  onComplete.mockReturnValueOnce(new Promise<void>(() => {}))
+  await user.click(document.body)
+  await user.keyboard('{Enter}{Enter}')
+  expect(screen.getByRole('button', { name: /保存しています/ })).toBeTruthy()
+  for (const key of ['2', '0', 'Enter']) expect(fireEvent.keyDown(document.body, { key })).toBe(true)
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox').every(input => !input.checked)).toBe(true)
+  expect(onComplete).toHaveBeenCalledOnce()
+})
 
 it('selects concepts and preferences by number and requires a separate Enter to confirm', async () => {
   const { user, onComplete } = renderForm(undefined, ['CSSの基本'])
