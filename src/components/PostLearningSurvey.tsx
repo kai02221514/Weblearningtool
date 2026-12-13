@@ -101,6 +101,7 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
   const canSubmit = survey.answers === null && questions.length > 0 && missing === 0
   const recommendation = survey.recommendation_node_id ? nodeTitles.get(survey.recommendation_node_id) : undefined
   const errorLabel = survey.error_code ? errorLabels[survey.error_code] ?? EXPERIMENT_PRACTICE_ERRORS.find(item => item.errorId === survey.error_code)?.label : undefined
+  const errorUnit = survey.error_node_id && nodeTitles.get(survey.error_node_id)
   const hasReferenceContext = survey.recommendation_node_id !== undefined || survey.error_code !== undefined
 
   useLayoutEffect(() => {
@@ -141,7 +142,7 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
               エラーの設問では、練習中に自分で生じさせたエラーで、案内が表示された最後のものを振り返ってください。
             </p>
           )}
-          {(recommendation || errorLabel) && (
+          {(recommendation || (errorLabel && !survey.error_origin)) && (
             <dl className="post-survey-context">
               {recommendation && (
                 <div>
@@ -149,7 +150,7 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
                   <dd>{recommendation}</dd>
                 </div>
               )}
-              {errorLabel && (
+              {errorLabel && !survey.error_origin && (
                 <div>
                   <dt>エラー支援の設問で振り返るエラー</dt>
                   <dd>{errorLabel}</dd>
@@ -166,6 +167,15 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
               return (
                 <section key={questions[0].id} className="post-survey-section" aria-labelledby={titleId}>
                   {title && <h2 id={titleId}>{title}</h2>}
+                  {survey.error_origin && errorLabel && questions.some(q =>
+                    q.id === 'error_explanation' || q.id === 'review_guidance'
+                  ) && (
+                    <p className="post-survey-reference">
+                      {errorUnit && <strong>「{errorUnit}」</strong>}
+                      {survey.error_origin === 'seeded' ? '課題のひな形に含まれていた' : '実践中の編集で生じた'}
+                      「{errorLabel}」について、表示された案内を思い出してください。
+                    </p>
+                  )}
                   {questions.map(question => (
                     <SurveyQuestionField
                       key={question.id}

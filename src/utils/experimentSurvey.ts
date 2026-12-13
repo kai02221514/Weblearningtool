@@ -32,6 +32,8 @@ export interface ExperimentSurvey {
   feedback?: string | null
   recommendation_node_id?: LearningNodeId | null
   error_code?: PracticeErrorId | null
+  error_origin?: 'natural' | 'seeded'
+  error_node_id?: LearningNodeId
 }
 
 export interface RecommendationDisplay {

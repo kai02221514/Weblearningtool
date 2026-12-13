@@ -204,3 +204,22 @@ it.each([15, 17])('requires all %i eligible ratings and allows an empty comment'
   await userEvent.setup().click(submit)
   expect(onSubmit).toHaveBeenCalledExactlyOnceWith(Object.fromEntries(ids.map(id => [id, 3])))
 })
+
+it.each([
+  ['seeded', '課題のひな形に含まれていた'],
+  ['natural', '実践中の編集で生じた'],
+] as const)('shows the %s reference beside the actual support questions', (origin, text) => {
+  const survey: ExperimentSurvey = {
+    ...legacySurvey, version: 'follow-up/4', error_origin: origin, error_node_id: 'css-811',
+    error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR',
+    questions: [
+      { id: 'error_explanation', section: 'エラー支援', text: '原因が分かりましたか。', available: true },
+      { id: 'review_guidance', section: 'エラー支援', text: '復習先は分かりましたか。', available: false },
+    ],
+  }
+  render(<SurveyWithDraft survey={survey} onSubmit={vi.fn()} />)
+  const support = screen.getByRole('region', { name: 'エラー支援' })
+  expect(support.textContent).toContain('CSSで一覧の色と余白を変える')
+  expect(support.textContent).toContain(text + '「CSS宣言の区切りの欠落」')
+  expect(screen.queryByText('復習先は分かりましたか。')).toBeNull()
+})

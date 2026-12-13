@@ -10,6 +10,7 @@ vi.mock('../utils/auth', () => ({ signin: vi.fn(), signup: vi.fn() }))
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllEnvs()
   vi.resetAllMocks()
 })
 
@@ -132,4 +133,16 @@ it('keeps submitted signup values locked during the request and editable after a
   expect(fields.every(field => !field.disabled)).toBe(true)
   expect(fields.map(field => field.value)).toEqual([account.displayName, account.email, account.password])
   expect(consent().checked).toBe(false)
+})
+
+it('requests v5 only for explicit participation in the new survey build', async () => {
+  vi.stubEnv('VITE_ENABLE_SUPPORT_SURVEY', '1')
+  vi.mocked(signup).mockResolvedValue({ success: true, emailConfirmationRequired: true })
+  const { user } = await openSignup()
+  expect(screen.getByText(/課題のひな形に含まれる誤り/)).toBeTruthy()
+  expect(consent().checked).toBe(false)
+  await user.click(consent())
+  expect(reflections()?.checked).toBe(false)
+  await user.click(submit())
+  expect(signup).toHaveBeenCalledWith({ ...account, researchConsent: { version: 'follow-up-consent/5', reflections: false } })
 })

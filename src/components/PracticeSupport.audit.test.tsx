@@ -527,7 +527,7 @@ it('combines the CSS separator hints but retains the location, other errors and 
   clickButton('CSSで一覧の色と余白を変えるを復習')
   expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('css-811')
   expect(onErrorDisplay).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-    error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', explanation_shown: true, review_shown: true,
+    error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', origin: 'seeded', explanation_shown: true, review_shown: true,
   }))
   const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
   fireEvent.click(screen.getByRole('button', { name: /行 .*列へ/ }))
@@ -567,4 +567,24 @@ it('moves to the preview on a narrow screen and restores the same editor selecti
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('distinguishes an initial edit from a new error after a successful check', () => {
+  const challenge = getExperimentPracticeChallenge('css-811')!
+  const onErrorDisplay = vi.fn()
+  render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+    onDraftChange={vi.fn()} onStartLearning={vi.fn()} onErrorCheck={vi.fn()}
+    onErrorDisplay={onErrorDisplay} canStartLearning={() => false} />)
+  const editor = screen.getByRole('textbox')
+  for (const value of [
+    challenge.initialCode + ' ',
+    challenge.initialCode.replace('color: navy', 'color: navy;'),
+    challenge.initialCode,
+  ]) {
+    fireEvent.change(editor, { target: { value } })
+    clickButton(checkLabel)
+  }
+  expect(onErrorDisplay.mock.calls.map(([event]) => event.origin)).toEqual(['unknown', 'natural'])
+  expect(onErrorDisplay).toHaveBeenLastCalledWith(expect.objectContaining({ explanation_shown: true, review_shown: false }))
+  expect(screen.queryByRole('button', { name: 'CSSで一覧の色と余白を変えるを復習' })).toBeNull()
 })
