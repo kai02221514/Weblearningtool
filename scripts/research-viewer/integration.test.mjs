@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { expect, it } from 'vitest'
-import { combine } from './dataset.mjs'
+import { csvExports } from '../research-csv-schema.mjs'
+import { combine, loadSelection } from './dataset.mjs'
 import { connection, fetchResearch, ViewerError } from './supabase.mjs'
 import { summarize } from './summary.mjs'
-import { questionReport, toCsv } from './reports.mjs'
+import { questionReport, reports, scoringSheet, toCsv } from './reports.mjs'
 
 // Opt in only on an empty, disposable stack with v3 or v4 activated.
 const workdir = process.env.WLT_VIEWER_TEST_WORKDIR
@@ -56,7 +57,17 @@ function makeClient(origin, key) {
   })
 }
 
-async function completeCourse(client, version) {
+function csvFolder({ family, version, exportedAt, tables }) {
+  const layout = Object.values(csvExports).find(spec => spec.versions[version]).versions[version]
+  return Object.entries(layout).map(([table, fields]) => {
+    const rows = table === 'manifest' ? [[version, exportedAt]] : tables[table].map(record => fields.map(key => record[key]))
+    const name = table + '.csv'
+    const file = new Blob([toCsv({ fields, rows })])
+    return { name, webkitRelativePath: family + '/' + name, size: file.size, arrayBuffer: () => file.arrayBuffer() }
+  })
+}
+
+async function completeCourse(client, version, onlyRecommendCss = false) {
   async function rpc(name, args = {}) {
     const { data, error, status } = await client.rpc(name, args)
     if (error) throw new Error(`${name} failed (HTTP ${status})`)
@@ -66,9 +77,12 @@ async function completeCourse(client, version) {
   const { metrics_scope } = await rpc('get_experiment_progress')
   await rpc('answer_initial_assessment', { p_scope: metrics_scope, p_programming_experience: 'no',
     p_rule_confidence: 'none', p_knowledge_concept: 'roles_unknown' })
+  const metric = (p_visit, p_kind, p_data) => rpc('record_learning_metric', {
+    p_scope: metrics_scope, p_id: randomUUID(), p_visit, p_kind, p_data,
+  })
   for (const node_id of ['html-800', 'html-810', 'html-840', 'html-880', 'css-811', 'js-810', 'js-820', 'js-830']) {
-    const visit = randomUUID()
-    if (node_id === 'css-811') {
+    let visit = randomUUID()
+    if (node_id === 'css-811' || (version === 'follow-up/4' && !onlyRecommendCss && node_id === 'js-830')) {
       const display_id = randomUUID()
       await event('display', display_id, {
         route_version: 'route-spec/1.2', catalog_version: 'experiment-todo/v2', data_version: 'experiment-errors/v1',
@@ -79,10 +93,18 @@ async function completeCourse(client, version) {
       await event('start', visit, { node_id, entry: 'list' })
     }
     await event('stage', visit, { stage: 'quiz' })
+    await metric(visit, 'quiz', { score: 3, passed: true, max_score: 3, pass_score: 2 })
     if (node_id !== 'html-800') await event('stage', visit, { stage: 'practice' })
     if (node_id === 'css-811') {
+      await metric(visit, 'practice', { E_EXP_CSS_DECLARATION_SEPARATOR: 'detected' })
       await event('error', randomUUID(), { visit_id: visit, origin: version === 'follow-up/4' ? 'seeded' : 'natural',
         error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', explanation_shown: true, review_shown: true })
+      if (version === 'follow-up/4') {
+        visit = randomUUID()
+        await event('start', visit, { node_id, entry: 'support' })
+        await event('stage', visit, { stage: 'practice' })
+      }
+      await metric(visit, 'practice', { E_EXP_CSS_DECLARATION_SEPARATOR: 'corrected' })
     }
     await event('stage', visit, { stage: 'reflection' })
     if (node_id === 'css-811') {
@@ -95,6 +117,12 @@ async function completeCourse(client, version) {
   expect(form.version).toBe(version)
   if (version === 'follow-up/4') expect(form).toMatchObject({ error_origin: 'seeded', error_node_id: 'css-811' })
   const ratings = Object.fromEntries(form.questions.filter(q => q.available).map(q => [q.id, 4]))
+  if (onlyRecommendCss) {
+    // The recommended visit remains incomplete when its support visit completes instead.
+    expect(form.questions.filter(q => !q.available).map(q => q.id)).toEqual(['timing_fit'])
+    expect(Object.keys(ratings)).toHaveLength(16)
+    return form.id
+  }
   expect(Object.keys(ratings).length).toBe(17)
   await rpc('submit_experiment_survey', { p_id: form.id, p_answers: { ...ratings, _feedback: '改訂票の合成回答' } })
   return form.id
@@ -143,6 +171,11 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     if (error) throw new Error('Synthetic learner login failed')
     const ticket = await completeCourse(client, version)
     await client.auth.signOut({ scope: 'local' })
+    if ((await client.auth.signInWithPassword(learner.login)).error) throw new Error('Synthetic re-login failed')
+    const restored = await client.rpc('get_experiment_survey')
+    expect(restored.data?.id).toBe(ticket)
+    expect(Object.keys(restored.data.answers)).toHaveLength(17)
+    await client.auth.signOut({ scope: 'local' })
     for (const family of families) {
       const status = await fetchResearch(config, { ...learner.login, families: [family] })
         .then(() => 200, err => err instanceof ViewerError ? err.status : 0)
@@ -151,6 +184,11 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     const bundles = await fetchResearch(config, { ...operator.login, families })
     expect(bundles.map(b => b.family)).toEqual(families)
     const { tables } = combine(bundles)
+    for (const bundle of bundles) {
+      expect((await loadSelection(csvFolder(bundle), true)).bundles).toEqual([bundle])
+    }
+    const imported = combine((await loadSelection(bundles.flatMap(csvFolder), true)).bundles)
+    expect(imported.tables).toEqual(tables)
     expect(tables.participants.length).toBe(2)
     expect(tables.visits.filter(v => v.completed === 'true').length).toBe(8)
     expect(tables.answers.filter(r => r.survey_id === ticket && r.survey_version === version
@@ -158,6 +196,21 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     expect(tables.comments.some(r => r.survey_id === ticket && r.feedback === '改訂票の合成回答')).toBe(true)
     expect(tables.reflections.some(r => r.node_id === 'css-811' && r.note === '単元の合成メモ')).toBe(true)
     expect(tables.diagnoses.length).toBe(1)
+    const list = reports(tables)
+    const repairs = list.find(r => r.id === 'repairs')
+    const references = list.find(r => r.id === 'references')
+    const css = references.rows.find(row => row.at(-1) === 'practice_difficulty_css')
+    expect(references.rows).toHaveLength(17)
+    expect(scoringSheet(tables.reflections).rows).toHaveLength(1)
+    expect(tables.events.filter(row => row.kind === 'quiz')).toHaveLength(8)
+    if (version === 'follow-up/4') {
+      expect(repairs.rows[0].slice(3, 5)).toEqual(['後続判定なし', '条件達成'])
+      expect(css.slice(7, 10)).toEqual(['別単元', '6', repairs.rows[0][8]])
+      expect(css[15]).toBeUndefined()
+    } else {
+      expect(repairs.rows[0].slice(3, 5)).toEqual(['条件達成', '対象外'])
+      expect(css[15]).toBe('3')
+    }
     if (version === 'follow-up/4') {
       const summary = summarize(tables, {}).questions.filter(q => q.question_id === 'error_explanation')
       expect(summary).toMatchObject([
@@ -180,6 +233,14 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     const after = await fetchResearch(config, { ...operator.login, families })
     expect(JSON.stringify(after)).not.toContain(subject)
     expect(combine(after).tables.participants).toHaveLength(1)
+    if (version === 'follow-up/4') {
+      if ((await client.auth.signInWithPassword(basic.login)).error) throw new Error('Synthetic learner login failed')
+      const pending = await completeCourse(client, version, true)
+      await client.auth.signOut({ scope: 'local' })
+      const remaining = combine(await fetchResearch(config, { ...operator.login, families })).tables
+      expect(remaining.answers.filter(r => r.survey_id === pending && r.state === 'unsubmitted')).toHaveLength(16)
+      expect(remaining.reflections).toHaveLength(0)
+    }
   } finally {
     cleanup = await Promise.allSettled(created.map(id => admin.deleteUser(id)))
   }
