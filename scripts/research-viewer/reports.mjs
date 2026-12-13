@@ -1,4 +1,4 @@
-import { answerStates, groupRows, summarize } from './summary.mjs'
+import { answerStates, groupRows, summarize, repairSummary } from './summary.mjs'
 
 const revisedItems = new Map([
   ['reason_acceptance', '理由への納得'],
@@ -135,6 +135,24 @@ export function reports(t) {
         r.passed === 'true' ? '合格' : '不合格', r.event_sequence, r.visit_id]))
     add('practice', '実践判定・修正', '1行が1回の判定です。同じ履修で同じエラーを検出し、その後に条件を満たしたときだけ「検出後に修正」と示します。',
       ['単元', '何回目', 'エラー別の判定', '記録順', '履修ID'], practiceLabels(attempts))
+  }
+  if (t.visits || t.events) {
+    const result = repairSummary(t.visits, attempts)
+    const { main, support, overlaps, unavailable, ordered } = result
+    const counts = x => '後続判定なし ' + x.missing + '件、判定不能 ' + x.unknown + '件、再検出 ' + x.repeated + '件'
+    const primary = main.total ? main.met + '/' + main.total + '件（' + counts(main) + '）' : '対象なし'
+    const extra = support.met + '/' + support.total + '件（主集計との重複 ' + overlaps + '件、' + counts(support) + '）'
+    const supplement = !ordered && !support.total ? '照合不可。履修順を含む通常出力が必要です。'
+      : (support.total ? extra : '対象なし') + (unavailable ? '。ほかに履修順を照合できない検出 ' + unavailable + '件' : '')
+    const note = t.events
+      ? '主集計｜同じ履修内で修正 ' + primary + '\n補足｜直後の同じ単元の支援先で条件達成 ' + supplement
+        + '\n参加者・履修・誤りコードごとに1件。両欄は合算しません。支援の効果や特定のリンクの利用は判定できません。'
+      : '照合不可。実践判定を含む追加記録が必要です。'
+    add('repairs', '修正と直後の復習', note,
+      ['単元', 'エラーコード', '主判定', '補足判定', '両方で達成', '履修ID', '履修順', '直後の履修ID', '直後の履修順', '直後の単元', '直後の入口'],
+      result.details.map(r => [r.id, unit(r.unit), r.code, r.main, r.support, r.overlap ? 'あり' : '',
+        r.visit, r.source?.visit_sequence, r.following?.visit_id, r.following?.visit_sequence,
+        unit(r.following?.node_id), label(r.following?.entry)]))
   }
   if (t.errors) add('errors', 'エラー支援', '説明や復習が表示された記録です。判定の経過は「実践判定・修正」で確認できます。',
     ['エラーコード', '発生区分', '説明表示', '復習表示', '履修ID', 'エラーID'], t.errors.map(r => [r.participant_id,
