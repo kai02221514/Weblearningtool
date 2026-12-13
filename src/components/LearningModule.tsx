@@ -31,6 +31,7 @@ import './learning-material.css'
 
 interface LearningModuleProps {
   onComplete: () => void
+  onReturnToPractice?: () => void
   onDashboard: () => void
   currentNodeId: string
   currentNodeName: string
@@ -176,6 +177,7 @@ function readingIndex(sections: HTMLElement[]) {
 
 export function LearningModule({
   onComplete,
+  onReturnToPractice,
   onDashboard,
   currentNodeId,
   currentNodeName,
@@ -191,6 +193,13 @@ export function LearningModule({
   const formatChange = useRef(false)
   const destination = reviewReturnLabel ?? '確認テストへ'
   const nextLabel = reviewReturnLabel ?? '教材を完了して確認テストへ'
+
+  const practiceReturn = onReturnToPractice && (
+    <Button type="button" onClick={onReturnToPractice} className="my-3">
+      元の実践課題に戻る
+      <ArrowRight className="ml-2 h-4 w-4" />
+    </Button>
+  )
 
   const focusSlides = () => {
     slideControls.current?.closest<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true })
@@ -331,6 +340,7 @@ export function LearningModule({
         {!reviewReturnLabel && <div className="mb-6">
           <LearningFlowProgress currentStep="learning" nodeId={currentNodeId} includeReflection={includeReflection} />
         </div>}
+        {practiceReturn}
         <Card>
           {!experimentLesson && (
             <CardHeader>
@@ -468,6 +478,7 @@ export function LearningModule({
             ) : null}
           </CardContent>
         </Card>
+        {practiceReturn}
       </main>
     </div>
   )
