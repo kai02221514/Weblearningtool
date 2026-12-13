@@ -14,15 +14,16 @@
         <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#087563"/><path d="M10 23v-6m7 6V10m7 13V14" stroke="white" stroke-width="3.5" stroke-linecap="round"/></svg>
         <h1>研究ログ閲覧</h1><span>Weblearningtool</span>
       </div>
-      <div class="privacy">この端末内のみ</div>
+      <div class="privacy">研究者専用</div>
     </div>
   </header>
   <main class="container">
     <section id="source" class="panel">
       <div class="line">
-        <div><h2 id="intro">研究データを読み込む</h2><p id="manifest"></p></div>
+        <div><h2 id="intro">研究データを取得</h2><p id="manifest"></p></div>
         <div class="controls">
-          <button id="choose-folder" class="primary">
+          <button id="connect" class="primary" aria-haspopup="dialog">Supabaseから取得</button>
+          <button id="choose-folder">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>
             フォルダーを選ぶ
           </button>
@@ -32,10 +33,30 @@
           <button id="clear" hidden>データを消去</button>
         </div>
       </div>
-      <p id="folder-help">管理コマンドの最新出力を選択してください。通常出力と追加記録は、別々のフォルダーのまま一緒に読み込めます。</p>
+      <p id="folder-help">研究者アカウントで最新の記録を取得できます。保存済みのCSVも開けます。</p>
       <p id="status" role="status"></p>
       <p id="failure" role="alert" hidden></p>
     </section>
+    <dialog id="login" aria-labelledby="login-title">
+      <form id="sign-in" method="dialog" autocomplete="off">
+        <h2 id="login-title">Supabaseから取得</h2>
+        <p id="destination"></p>
+        <fieldset id="options">
+          <legend>取得するデータ</legend>
+          <label><input type="checkbox" name="family" value="analysis" checked>通常出力（推薦・履修・アンケート）</label>
+          <label><input type="checkbox" name="family" value="metrics" checked>追加記録（テスト・実践・自由記述など）</label>
+          <label><input type="checkbox" name="family" value="reflections" checked>単元の振り返り（概念・メモ）</label>
+        </fieldset>
+        <label class="field">研究者のメールアドレス<input type="email" id="email" autocomplete="off" required maxlength="254"></label>
+        <label class="field">パスワード<input type="password" id="password" autocomplete="off" required maxlength="1024"></label>
+        <p>取得のたびに再認証します。取得を開始すると現在の閲覧データは消去されます。</p>
+        <p id="login-message" role="alert" hidden></p>
+        <div class="controls">
+          <button type="button" id="cancel">キャンセル</button>
+          <button type="submit" class="primary" id="fetch-data" disabled>認証して取得</button>
+        </div>
+      </form>
+    </dialog>
     <section id="welcome">
       <div class="line"><h2>確認できるデータ</h2><button id="sample">サンプルで試す <span aria-hidden="true">→</span></button></div>
       <div class="catalog">
@@ -55,7 +76,7 @@
           <p>フォルダーまたは個別のCSVを選択</p><code>export-reflections</code>
         </article>
       </div>
-      <details class="guide"><summary>CSVの取得方法と読み込み方</summary>
+      <details class="guide"><summary>保存済みCSVを使う場合の手順</summary>
         <p>研究者用の端末で再認証後、必要な出力を取得します。保護された保存先に study フォルダーを用意し、下のパスを置き換えてください。</p>
         <pre>npm run research:operations -- export /path/to/study/analysis
 npm run research:operations -- export-metrics /path/to/study/metrics
@@ -95,7 +116,7 @@ npm run research:operations -- export-reflections /path/to/study/reflections</pr
         </section>
       </div>
     </div>
-    <footer>データは外部に送信されません。再読み込みで閲覧内容が消えます。撤回の反映には最新の出力をご利用ください。</footer>
+    <footer>閲覧データはこのタブのメモリー上で扱います。撤回を反映するには再取得してください。保存済みのCSVは自動更新されません。</footer>
   </main>
 </body>
 </html>

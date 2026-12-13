@@ -116,3 +116,15 @@ footer { padding: 24px 0; color: var(--muted); font-size: 12px; }
   .privacy { font-size: 11px; }
   #totals { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+dialog { width: min(480px, 94vw); border: 1px solid var(--border); border-radius: 16px; padding: 24px; color: inherit; }
+dialog::backdrop { background: #132e2c77; }
+dialog form { display: grid; gap: 14px; }
+dialog .controls { justify-content: end; }
+dialog p { font-size: 13px; overflow-wrap: anywhere; }
+#destination { margin-top: -8px; }
+#login-message { color: #9b310f; }
+fieldset { display: grid; gap: 6px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; min-width: 0; }
+legend { font-weight: 600; padding: 0 4px; }
+fieldset label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+input[type=checkbox] { accent-color: var(--accent); height: 16px; width: 16px; flex-shrink: 0; }
+.field input { min-width: 0; width: 100%; border: 1px solid #bdcec9; border-radius: 8px; padding: 9px 12px; font-size: 16px; }
