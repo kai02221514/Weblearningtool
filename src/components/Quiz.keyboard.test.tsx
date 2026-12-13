@@ -10,18 +10,19 @@ afterEach(cleanup)
 function renderQuiz(nodeId = 'html-000') {
   const onAttemptFinalized = vi.fn()
   const onDashboard = vi.fn()
+  const onComplete = vi.fn()
   render(
     <Quiz
       nodeId={nodeId}
       nodeName="HTML"
-      onComplete={vi.fn()}
+      onComplete={onComplete}
       onDashboard={onDashboard}
       onReturnToLearning={vi.fn()}
       onAttemptFinalized={onAttemptFinalized}
       attemptHistory={[]}
     />,
   )
-  return { onAttemptFinalized, onDashboard, user: userEvent.setup() }
+  return { onAttemptFinalized, onDashboard, onComplete, user: userEvent.setup() }
 }
 
 it('focuses the quiz heading on entry and keeps the first action in the tab order', async () => {
@@ -65,10 +66,11 @@ it('preserves native Tab and Enter activation on quiz navigation buttons', async
   expect(onDashboard).toHaveBeenCalledTimes(1)
 })
 
-it('handles question shortcuts inside the question and preserves modified keys', async () => {
+it('accepts shortcuts immediately on entry, scopes them to the quiz and preserves modified keys', async () => {
   const { user } = renderQuiz()
   await user.keyboard('1')
-  expect(screen.getByRole('button', { name: '次の問題' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: '次の問題' }).hasAttribute('disabled')).toBe(false)
+  expect(document.activeElement).toBe(screen.getAllByRole('radio')[0])
 
   screen.getByRole('region', { name: '文書の構造や意味を表すのはどれですか。' }).focus()
   await user.keyboard('1{ArrowDown}')
@@ -92,6 +94,7 @@ it('keeps code input editing and submits only on an unmodified, non-composing En
   }
 
   const answer = screen.getByRole('textbox')
+  expect(document.activeElement).toBe(answer)
   await user.type(answer, 'boy')
   await user.keyboard('{ArrowLeft}d')
   expect((answer as HTMLInputElement).value).toBe('body')
@@ -101,6 +104,61 @@ it('keeps code input editing and submits only on an unmodified, non-composing En
   expect(onAttemptFinalized).not.toHaveBeenCalled()
   await user.keyboard('{Enter}')
   expect(onAttemptFinalized).toHaveBeenCalledTimes(1)
+})
+
+it('allows a complete introductory quiz by number, arrows and Enter without a mouse or Tab', async () => {
+  const { onComplete, onAttemptFinalized, user } = renderQuiz('html-800')
+  const guide = () => document.getElementById('quiz-shortcuts')?.textContent
+  expect(guide()).toContain('1〜3')
+  expect(guide()).toContain('次の問題へ')
+  await user.keyboard('{Enter}{ArrowRight}4')
+  expect(screen.getByText('問題 1 / 3')).toBeTruthy()
+  expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+  await user.keyboard('2{ArrowRight}{ArrowDown}{ArrowLeft}')
+  expect(screen.getByText('問題 1 / 3')).toBeTruthy()
+  expect(screen.getByRole('radio', { checked: true })).toBe(screen.getAllByRole('radio')[1])
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('radio', { checked: true })).toBe(screen.getAllByRole('radio')[0])
+  await user.keyboard('{Enter}{ArrowUp}{ArrowRight}')
+  expect(guide()).toContain('採点する')
+  expect(screen.getByText('問題 3 / 3')).toBeTruthy()
+  expect(onAttemptFinalized).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  expect(onAttemptFinalized).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ score: 3, passed: true }))
+  expect(screen.getByText('合格おめでとうございます！')).toBe(document.activeElement)
+  fireEvent.keyDown(document.activeElement!, { key: 'Enter', repeat: true })
+  await user.keyboard('{Shift>}{Enter}{/Shift}')
+  expect(onComplete).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(100)
+})
+
+it('ignores shortcuts under a review or login dialog, during IME composition or on held keys', async () => {
+  const { user } = renderQuiz('html-800')
+  const heading = screen.getByRole('heading', { name: '確認テスト: HTML' })
+  const dialog = render(<dialog open>教材</dialog>)
+  await user.keyboard('1{ArrowDown}')
+  dialog.rerender(<div role="dialog">教材</div>)
+  await user.keyboard('3')
+  dialog.rerender(<div role="alertdialog">再認証</div>)
+  await user.keyboard('2')
+  dialog.unmount()
+  fireEvent.keyDown(heading, { key: '1', repeat: true })
+  fireEvent.keyDown(heading, { key: 'ArrowDown', keyCode: 229 })
+  fireEvent.keyDown(heading, { key: '2', isComposing: true })
+  await user.keyboard('{Control>}1{/Control}{Alt>}2{/Alt}')
+  expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+})
+
+it('returns to question one on a deliberate Enter after failure without adding a second attempt', async () => {
+  const { user, onAttemptFinalized, onComplete } = renderQuiz('html-800')
+  await user.keyboard('1{Enter}2{Enter}1{Enter}')
+  expect(screen.getByText('もう少し復習が必要です')).toBe(document.activeElement)
+  await user.keyboard('{Enter}2')
+  expect(screen.getByText('問題 1 / 3')).toBeTruthy()
+  expect(screen.getByRole('radio', { checked: true })).toBe(screen.getAllByRole('radio')[1])
+  expect(onAttemptFinalized).toHaveBeenCalledTimes(1)
+  expect(onComplete).not.toHaveBeenCalled()
 })
 
 it('advances and submits once with Enter on a selected radio option', async () => {

@@ -34,6 +34,7 @@ interface LearningModuleProps {
   currentNodeId: string
   currentNodeName: string
   includeReflection?: boolean
+  reviewReturnLabel?: string
 }
 
 type LearningFormat = 'slides' | 'text'
@@ -101,7 +102,7 @@ function MaterialBlock({ block }: { block: LearningMaterialBlock }) {
 function MaterialSection({ section, anchor }: { section: LearningMaterialSection; anchor?: string }) {
   return (
     <section id={anchor} className="material-section" data-material-section={section.sectionId}>
-      <h2>{section.title}</h2>
+      <h2 tabIndex={-1}>{section.title}</h2>
       {section.blocks.map((block, index) => (
         <MaterialBlock key={`${section.sectionId}-${index}`} block={block} />
       ))}
@@ -123,12 +124,17 @@ export function LearningModule({
   currentNodeId,
   currentNodeName,
   includeReflection,
+  reviewReturnLabel,
 }: LearningModuleProps) {
   const material = resolveLearningMaterial(currentNodeId)
   const experimentLesson = isExperimentNodeId(currentNodeId)
   const [activeTab, setActiveTab] = useState<LearningFormat>(experimentLesson ? 'text' : 'slides')
   const [slideIndex, setSlideIndex] = useState(0)
   const slideControls = useRef<HTMLDivElement>(null)
+  const textPanel = useRef<HTMLDivElement>(null)
+  const formatChange = useRef(false)
+  const destination = reviewReturnLabel ?? '確認テストへ'
+  const nextLabel = reviewReturnLabel ?? '教材を完了して確認テストへ'
 
   const focusSlides = () => {
     slideControls.current?.closest<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true })
@@ -141,6 +147,14 @@ export function LearningModule({
   }
 
   useLayoutEffect(() => {
+    if (!formatChange.current) return
+    formatChange.current = false
+    const panel = (activeTab === 'text' ? textPanel : slideControls).current?.closest<HTMLElement>('[role="tabpanel"]')
+    panel?.focus({ preventScroll: true })
+    panel?.closest('[data-slot="tabs"]')?.scrollIntoView?.({ block: 'start' })
+  }, [activeTab])
+
+  useLayoutEffect(() => {
     const controls = slideControls.current
     if (controls && controls.getBoundingClientRect().top < 0) {
       controls.scrollIntoView({ block: 'start' })
@@ -148,17 +162,43 @@ export function LearningModule({
   }, [slideIndex])
 
   useEffect(() => {
-    if (!material || activeTab !== 'slides') return
+    if (!material) return
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 ||
-        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        isInteractiveLearningShortcutTarget(event.target) ||
+        document.querySelector('[role="alertdialog"]')) return
+
+      if (event.key === '1' || event.key === '2') {
+        const format = event.key === '1' ? 'slides' : 'text'
+        formatChange.current = format !== activeTab
+        setActiveTab(format)
+        event.preventDefault()
+        return
+      }
+
+      if (activeTab === 'text') {
+        if (!['ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) return
+        const sections = Array.from(textPanel.current?.querySelectorAll<HTMLElement>('[data-material-section]') ?? [])
+        if (!sections.length) return
+        const current = sections.findIndex(section => section.contains(document.activeElement))
+        if (event.key === 'Enter' && current === sections.length - 1) {
+          onComplete()
+        } else {
+          const index = Math.max(0, Math.min(sections.length - 1, current + (event.key === 'ArrowLeft' ? -1 : 1)))
+          sections[index].querySelector('h2')?.focus({ preventScroll: true })
+          sections[index].scrollIntoView?.({ block: 'start' })
+        }
+        event.preventDefault()
+        return
+      }
 
       const action = getLearningShortcutAction({
         key: event.key,
         slideIndex,
         sectionCount: material.sections.length,
-        isInteractiveTarget: isInteractiveLearningShortcutTarget(event.target),
+        isInteractiveTarget: false,
       })
 
       if (action === 'previous') {
@@ -215,8 +255,8 @@ export function LearningModule({
     : [])
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="border-b bg-white">
+    <div className={reviewReturnLabel ? 'material-review' : 'min-h-screen bg-gray-50'}>
+      {!reviewReturnLabel && <header className="border-b bg-white">
         <div className="mx-auto max-w-4xl px-4 py-4">
           <div className="learning-header-layout flex gap-4">
             <Button onClick={onDashboard} variant="outline" size="sm">
@@ -228,12 +268,12 @@ export function LearningModule({
             </div>
           </div>
         </div>
-      </header>
+      </header>}
 
-      <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="mb-6">
+      <main className={reviewReturnLabel ? undefined : 'mx-auto max-w-4xl px-4 py-8'}>
+        {!reviewReturnLabel && <div className="mb-6">
           <LearningFlowProgress currentStep="learning" nodeId={currentNodeId} includeReflection={includeReflection} />
-        </div>
+        </div>}
         <Card>
           {!experimentLesson && (
             <CardHeader>
@@ -250,16 +290,23 @@ export function LearningModule({
                 if (isLearningFormat(value)) setActiveTab(value)
               }}
             >
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="slides" className="flex items-center gap-2" onClick={focusSlides}>
+              <TabsList className="material-formats grid w-full grid-cols-2">
+                <TabsTrigger value="slides" aria-keyshortcuts="1" className="flex items-center gap-2" onClick={focusSlides}>
                   <Play className="h-4 w-4" />
                   スライド形式
+                  <kbd aria-hidden="true">1</kbd>
                 </TabsTrigger>
-                <TabsTrigger value="text" className="flex items-center gap-2">
+                <TabsTrigger value="text" aria-keyshortcuts="2" className="flex items-center gap-2" onClick={() => textPanel.current?.closest<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true })}>
                   <FileText className="h-4 w-4" />
                   テキスト形式
+                  <kbd aria-hidden="true">2</kbd>
                 </TabsTrigger>
               </TabsList>
+              <p className="learning-key-guide">
+                <span><kbd>1</kbd> <kbd>2</kbd> 形式を切り替え</span>
+                <span><kbd>←</kbd> <kbd>→</kbd> {activeTab === 'slides' ? 'ページ' : '見出し'}を移動</span>
+                <span><kbd>Enter</kbd> 次へ（最後は{destination}）</span>
+              </p>
               {experimentLesson && (
                 <p className="material-example-guide">
                   {currentNodeId === EXPERIMENT_INTRO_ID
@@ -296,16 +343,13 @@ export function LearningModule({
                         </Button>
                       </div>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      ← → で移動 / Enter で次へ（最後のページでは確認テストへ）
-                    </p>
                   </CardHeader>
                   <CardContent className="space-y-6">
                     <MaterialSection key={currentSection.sectionId} section={currentSection} />
                     {slideIndex === material.sections.length - 1 && (
                       <div className="text-center">
                         <Button onClick={onComplete}>
-                          教材を完了して確認テストへ
+                          {nextLabel}
                           <ArrowRight className="ml-2 h-4 w-4" />
                         </Button>
                       </div>
@@ -314,8 +358,8 @@ export function LearningModule({
                 </Card>
               </TabsContent>
 
-              <TabsContent value="text" className="mt-6">
-                <div className="material-text">
+              <TabsContent value="text" className="mt-6" aria-keyshortcuts="ArrowLeft ArrowRight Enter">
+                <div ref={textPanel} className="material-text">
                   {experimentLesson && (
                     <nav className="material-text-nav" aria-label="教材の目次">
                       <p>この単元の内容</p>
@@ -344,7 +388,7 @@ export function LearningModule({
                   ))}
                   <div className="text-center">
                     <Button onClick={onComplete}>
-                      教材を完了して確認テストへ
+                      {nextLabel}
                       <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
                   </div>
