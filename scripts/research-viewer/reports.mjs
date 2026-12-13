@@ -1,5 +1,16 @@
 import { answerStates, groupRows, summarize } from './summary.mjs'
 
+const revisedItems = new Map([
+  ['reason_acceptance', '理由への納得'],
+  ['timing_fit', '学習時点の適合'],
+  ['reflection_future_practice', '今後の練習・復習'],
+  ['learning_continuation_intent', '学習継続意欲'],
+])
+
+export function isRevisedItem(question) {
+  return question.survey_version === 'follow-up/3' && revisedItems.has(question.question_id)
+}
+
 const units = new Map(Object.entries({
   'html-800': '3言語の役割', 'html-810': '見出しと段落', 'html-840': '一覧',
   'html-880': 'フォーム', 'css-811': '色と余白', 'js-810': '入力の表示',
@@ -154,16 +165,39 @@ export function reports(t) {
         r.visit_id, r.error_id, errors.get(key(r, 'error_id'))]))
     const questionKey = r => JSON.stringify([r.survey_version, r.question_id])
     const questions = new Map(t.questions.map(q => [questionKey(q), q]))
-    add('answers', 'アンケート回答', '数値回答のみを設問ごとに集計します。未提出・未体験・無回答・対象外は別々に扱います。',
-      ['設問', '状態', '点数', '回答', '版', '設問ID', '評価票ID', '参照履修ID'], t.answers.map(r => {
+    const visitsById = new Map(visits.map(v => [key(v, 'visit_id'), v]))
+    add('answers', 'アンケート回答', '数値回答を票の版・設問ごとに集計します。未提出・未体験・無回答・対象外は別々に扱います。',
+      ['設問', '状態', '点数', '回答', '版', '設問ID', '評価票ID', '参照履修ID', '区分', '設問順'], t.answers.map(r => {
         const question = questions.get(questionKey(r))
         const answer = r.score && JSON.parse(question.scale).find(o => o.value === +r.score)?.label
         return [r.participant_id, question.question_text, answerStates[r.state], r.score, answer,
-          r.survey_version, r.question_id, r.survey_id, r.reference_visit_id]
+          r.survey_version, r.question_id, r.survey_id, r.reference_visit_id, question.section, question.position]
       }))
+    const revised = t.surveys.filter(s => s.survey_version === 'follow-up/3')
+    if (revised.length) {
+      const bySurvey = groupRows(t.answers.filter(isRevisedItem), r => r.survey_id)
+      add('revised', '改訂4項目', '改訂版を受け取った参加者を1人1行で表示します。各項目は1〜5点で、対象外・提出前は点数に含めません。下の設問別集計で文面と選択肢を確認できます。',
+        [...revisedItems.values(), '推薦単元', '振り返り単元', '版', '評価票ID'],
+        revised.map(s => {
+          const responses = new Map((bySurvey.get(s.survey_id) ?? []).map(r => [r.question_id, r]))
+          const scores = Array.from(revisedItems.keys(), id => {
+            const r = responses.get(id)
+            if (!r) return '記録なし'
+            return r.state === 'answered' ? r.score : answerStates[r.state]
+          })
+          const ref = responses.get('reflection_future_practice')?.reference_visit_id
+          const visit = ref && visitsById.get(key({ participant_id: s.participant_id, visit_id: ref }, 'visit_id'))
+          return [s.participant_id, ...scores, unit(s.node_id), unit(visit?.node_id), s.survey_version, s.survey_id]
+        }))
+    }
   }
-  if (t.comments) add('comments', '自由記述', '提出済みアンケートの任意回答です。原文や保存したCSVは外部に共有しないでください。',
-    ['記入状況', '回答原文', '評価票ID'], t.comments.map(r => [r.participant_id, r.feedback ? '記入あり' : '記入なし', r.feedback, r.survey_id]))
+  if (t.comments) {
+    const versions = t.surveys && new Map(t.surveys.map(s => [s.survey_id, s.survey_version]))
+    add('comments', '自由記述', '提出済みアンケートの任意回答です。原文や保存したCSVは外部に共有しないでください。',
+      ['記入状況', '回答原文', '評価票ID', ...(versions ? ['版'] : [])],
+      t.comments.map(r => [r.participant_id, r.feedback ? '記入あり' : '記入なし', r.feedback, r.survey_id,
+        ...(versions ? [versions.get(r.survey_id)] : [])]))
+  }
   if (t.reflections) add('reflections', '単元の振り返り', '別途同意を得た単元メモです。アンケートの自由記述とは別に扱います。',
     ['単元', '概念ID', 'メモ', '定義版'], t.reflections.map(r => [r.participant_id, unit(r.node_id), JSON.parse(r.concept_ids).join('、'), r.note, r.version]))
   return result

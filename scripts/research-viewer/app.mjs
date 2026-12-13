@@ -1,6 +1,6 @@
 import { combine, loadSelection } from './dataset.mjs'
 import { answerStates, summarize, visitVersions } from './summary.mjs'
-import { reports, scope, toCsv, questionReport } from './reports.mjs'
+import { reports, scope, toCsv, questionReport, isRevisedItem } from './reports.mjs'
 import { sampleFiles } from './sample.mjs'
 
 const element = id => document.getElementById(id)
@@ -40,8 +40,8 @@ function showQuestions(questions) {
   for (const question of questions) {
     const detail = node('details')
     detail.className = 'question'
-    const summary = node('summary', question.question_text)
-    detail.append(summary, node('p', [question.survey_version, question.section].filter(Boolean).join(' ・ ')))
+    const summary = node('summary', question.survey_version + '　' + question.question_text)
+    detail.append(summary, node('p', [question.question_id, question.section].filter(Boolean).join(' ・ ')))
     const range = question.range?.join('〜') ?? '—'
     detail.append(node('p', '対象 ' + question.applicable + '人 ／ 数値回答 ' + question.counts.answered +
       '人 ／ 中央値 ' + (question.median ?? '—') + ' ／ 範囲 ' + range))
@@ -150,10 +150,11 @@ function redraw() {
   element('note').textContent = current.note
   element('download').disabled = !current.rows.length
   element('download').title = '選択した条件の全' + current.rows.length + '件を保存'
-  element('questions').hidden = current.id !== 'answers'
+  element('questions').hidden = !['answers', 'revised'].includes(current.id)
   element('question-results').replaceChildren()
-  if (current.id === 'answers') {
-    const questions = summarize(rows, {}).questions
+  if (!element('questions').hidden) {
+    const allQuestions = summarize(rows, {}).questions
+    const questions = current.id === 'revised' ? allQuestions.filter(isRevisedItem) : allQuestions
     showQuestions(questions)
     element('save-summary').disabled = !questions.length
     element('save-summary').onclick = () => download(questionReport(questions))

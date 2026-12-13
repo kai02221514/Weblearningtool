@@ -22,6 +22,13 @@ export function sampleFiles() {
   const code = 'E_EXP_CSS_DECLARATION_SEPARATOR'
   const scale = JSON.stringify(['易しい', 'やや易しい', 'ちょうどよかった', 'やや難しい', '難しい']
     .map((label, i) => ({ label, value: i + 1 })))
+  // Show a subset of both versions to demonstrate the comparison report.
+  const version = 'follow-up/3'
+  const agreement = JSON.stringify(['全くそう思わない', 'あまりそう思わない', 'どちらともいえない', 'ややそう思う', 'とてもそう思う']
+    .map((label, i) => ({ label, value: i + 1 })))
+  const cssQuestion = position => ['material_difficulty_css', position, 'CSSの教材の難しさはどうでしたか？', 'material_css', scale, '教材の難しさ']
+  const recommendation = '推薦について'
+  const reflection = '振り返り・今後の学習'
   folder('export', 'analysis/3', {
     participants: [[a], [b], [c]],
     displays: [[a, 'D1', 'demo', 'demo', 'demo', 1]],
@@ -31,9 +38,23 @@ export function sampleFiles() {
       [b, 'V4', css, 'list', '', true, 1, 'demo', 'demo'], [c, 'V5', css, 'list', '', false, 1, 'demo', 'demo']],
     visit_stages: [[a, 'V1', 'quiz'], [a, 'V1', 'practice'], [a, 'V2', 'reflection'], [b, 'V4', 'quiz']],
     errors: [[a, 'E1', 'V1', code, 'natural', true, true]],
-    surveys: [[a, 'S1', 'follow-up/2', 'D1', css, 'V1', 'E1', true], [b, 'S2', 'follow-up/2', '', '', '', '', false]],
-    questions: [['follow-up/2', 'Q1', 1, 'CSSの教材の難しさはどうでしたか？', 'material_css', scale, '教材の難しさ']],
-    answers: [[a, 'S1', 'follow-up/2', 'Q1', 'answered', 3, 'V1'], [b, 'S2', 'follow-up/2', 'Q1', 'unsubmitted', '', 'V4']],
+    surveys: [[a, 'S1', version, 'D1', css, 'V1', 'E1', true], [b, 'S2', 'follow-up/2', '', '', '', '', false]],
+    questions: [
+      ['follow-up/2', ...cssQuestion(8)],
+      [version, 'reason_acceptance', 4, '表示された理由を読んで、この単元が今の自分に勧められたことに納得できましたか。', 'reason', agreement, recommendation],
+      [version, 'timing_fit', 5, 'それまでに学んだ内容を考えると、この単元をこの時点で学ぶのは、自分に合っていましたか。', 'completed_recommendation', agreement, recommendation],
+      [version, ...cssQuestion(9)],
+      [version, 'reflection_future_practice', 15, '振り返りは、今後練習したいことや、もう一度確認したいことを決める手がかりになりましたか。', 'reflection', agreement, reflection],
+      [version, 'learning_continuation_intent', 17, '今回の学習を終えた今、これからもプログラミングの学習を続けたいと思いますか。', 'learning_started', agreement, reflection],
+    ],
+    answers: [
+      [a, 'S1', version, 'reason_acceptance', 'answered', 4, ''],
+      [a, 'S1', version, 'timing_fit', 'answered', 3, ''],
+      [a, 'S1', version, 'material_difficulty_css', 'answered', 3, 'V1'],
+      [a, 'S1', version, 'reflection_future_practice', 'answered', 2, 'V2'],
+      [a, 'S1', version, 'learning_continuation_intent', 'answered', 5, ''],
+      [b, 'S2', 'follow-up/2', 'material_difficulty_css', 'unsubmitted', '', 'V4'],
+    ],
   })
   folder('export-metrics', 'metrics/1', {
     diagnoses: [[a, 'no', 'partial', 'roles_correct'], [b, 'yes', 'confident', 'roles_correct'], [c, 'no', 'low', 'roles_unknown']],

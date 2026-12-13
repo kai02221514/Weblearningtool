@@ -1,7 +1,7 @@
 import { summarize } from './summary.mjs'
 import { describe, expect, it } from 'vitest'
 import { loadSelection, combine } from './dataset.mjs'
-import { scope, reports, toCsv, questionReport } from './reports.mjs'
+import { scope, reports, toCsv, questionReport, isRevisedItem } from './reports.mjs'
 import { sampleFiles } from './sample.mjs'
 
 function file(name, text, dir = 'extra') {
@@ -61,8 +61,8 @@ describe('研究データの選択と照合', () => {
 describe('表示とCSV保存', () => {
   it('人・版・種類の選択を保存にも適用し、ほかの記録や自由記述を含めない', async () => {
     const { tables } = await sample()
-    const { rows, ids } = scope(tables, { survey_version: 'follow-up/2' }, 'DEMO-01')
-    expect(ids).toEqual(['DEMO-01', 'DEMO-02'])
+    const { rows, ids } = scope(tables, { survey_version: 'follow-up/3' }, 'DEMO-01')
+    expect(ids).toEqual(['DEMO-01'])
     const quiz = report(rows, 'quiz')
     expect(quiz.rows.map(r => r[6])).toEqual(['不合格', '合格'])
     const csv = toCsv(quiz)
@@ -70,7 +70,7 @@ describe('表示とCSV保存', () => {
     expect(csv).not.toContain('DEMO-02')
     expect(csv).not.toContain('ヒント')
     expect(report(rows, 'overview').rows[0].slice(1, 6)).toEqual([3, 2, 1, 2, 541.5])
-    expect(report(rows, 'answers').rows).toHaveLength(1)
+    expect(report(rows, 'answers').rows).toHaveLength(5)
     expect(report(rows, 'units').rows[0].slice(2)).toEqual([1, 2, 1, 2, 1, 231.5])
   })
   it('同じ履修で検出した後だけ修正と判定する', async () => {
@@ -89,6 +89,28 @@ describe('表示とCSV保存', () => {
 it('選択肢別に未提出と中央値を区別し、参加者の選択を集計にも適用する', async () => {
   const { tables } = await sample()
   const aggregate = selected => questionReport(summarize(scope(tables, {}, selected).rows, {}).questions)
-  expect(aggregate('').rows[2].slice(4)).toEqual([2, 1, 0, 0, 1, 0, 3, 3, 3, 3, 'ちょうどよかった', 1])
+  const sameQuestion = aggregate('').rows.filter(r => r[1] === 'material_difficulty_css' && r[13] === 3)
+  expect(sameQuestion.map(r => [r[0], ...r.slice(4, 11)])).toEqual([
+    ['follow-up/2', 1, 0, 0, 0, 1, 0, null],
+    ['follow-up/3', 1, 1, 0, 0, 0, 0, 3],
+  ])
   expect(aggregate('DEMO-02').rows[2].slice(4)).toEqual([1, 0, 0, 0, 1, 0, null, undefined, undefined, 3, 'ちょうどよかった', 0])
+})
+
+it('改訂4項目の個人別CSVと設問別CSVに旧版・自由記述や他の項目を含めない', async () => {
+  const { tables } = await sample()
+  const revised = report(tables, 'revised')
+  expect(revised.rows).toEqual([['DEMO-01', '4', '3', '2', '5', 'css-811 色と余白', 'html-880 フォーム', 'follow-up/3', 'S1']])
+  expect(toCsv(revised)).toContain('"理由への納得","学習時点の適合","今後の練習・復習","学習継続意欲"')
+  expect(report(tables, 'comments').rows[0].at(-1)).toBe('follow-up/3')
+  expect(report(scope(tables, {}, 'DEMO-02').rows, 'revised')).toBeUndefined()
+  const items = summarize(tables, {}).questions.filter(isRevisedItem)
+  expect(items.map(q => q.question_id)).toEqual([
+    'reason_acceptance', 'timing_fit', 'reflection_future_practice', 'learning_continuation_intent',
+  ])
+  expect(questionReport(items).rows).toHaveLength(20)
+  expect(toCsv(questionReport(items))).not.toMatch(/follow-up\/2|ヒント|material_difficulty/)
+  Object.assign(tables.answers[0], { state: 'not_applicable', score: '' })
+  Object.assign(tables.answers[1], { state: 'unsubmitted', score: '' })
+  expect(report(tables, 'revised').rows[0].slice(1, 3)).toEqual(['対象外', '提出前'])
 })

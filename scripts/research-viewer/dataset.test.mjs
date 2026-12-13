@@ -251,3 +251,15 @@ it('研究者用コマンドの metrics/1 で空欄、改行、判定JSON、小�
   expect(tables.events[0].score).toBe('0')
   expect(tables.events[1].checks).toContain('detected')
 })
+
+it('改訂版でも振り返りが参照する履修を検証し、別の履修を混ぜない', async () => {
+  const data = analysis()
+  for (const table of ['surveys', 'questions', 'answers']) data[table][0].survey_version = 'follow-up/3'
+  data.questions[0].target = 'reflection'
+  data.questions[0].question_id = data.answers[0].question_id = 'reflection_future_practice'
+  data.visit_stages.push({ participant_id: 'participant-a', visit_id: 'visit-a', stage: 'reflection' })
+  expect(parseResearchDataset(await exportedFiles(data)).tables.answers[0].reference_visit_id).toBe('visit-a')
+  data.answers[0].reference_visit_id = ''
+  const files = await exportedFiles(data)
+  expect(() => parseResearchDataset(files)).toThrow('履修参照')
+})

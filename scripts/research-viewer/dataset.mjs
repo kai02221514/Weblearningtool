@@ -198,10 +198,11 @@ function checkAnswerVisit(record, target, visits, lastVisits) {
   const { participant_id, survey_version, state, reference_visit_id } = record.data
   if (reference_visit_id === undefined) return // analysis/1 has no per-question visit column.
   if (reference_visit_id) reference(record, visits, participant_id, reference_visit_id)
-  if (survey_version !== 'follow-up/1' && survey_version !== 'follow-up/2') return
+  const hasAnchors = ['follow-up/2', 'follow-up/3'].includes(survey_version)
+  if (survey_version !== 'follow-up/1' && !hasAnchors) return
 
   // References are fixed at issuance, including unanswered and unsubmitted questions.
-  const needsVisit = survey_version === 'follow-up/2' && state !== 'not_applicable'
+  const needsVisit = hasAnchors && state !== 'not_applicable'
     && (target === 'reflection' || /^(material|practice)_(html|css|js)$/.test(target))
   if (!needsVisit) {
     check(record, !reference_visit_id, 'この設問の履修参照は空欄である必要があります。')
