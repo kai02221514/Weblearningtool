@@ -1,0 +1,66 @@
+import { build } from 'vite'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+export function releaseConfig(env) {
+  const origin = env.VITE_SUPABASE_URL
+  const key = env.VITE_SUPABASE_PUBLISHABLE_KEY
+  const loopback = env.WLT_LOCAL_REHEARSAL === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
+  if ((!loopback && !/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(origin))
+    || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)
+    || env.VITE_ENABLE_EXPERIMENT_SIGNUP === '1' || env.VITE_ENABLE_LOCAL_LEARNING_PROGRESS === '1') {
+    throw new Error('配布用の接続先、公開用キー、参加受付または進捗設定を確認してください。')
+  }
+  const headers = {
+    'Cache-Control': 'private, no-store',
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  }
+  const csp = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src " + origin
+  // The learner's sandboxed srcdoc exercises inherit the parent document policy.
+  const study = csp + "; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src 'none'"
+  const viewer = csp + "; script-src 'self'; style-src 'self'"
+  return {
+    version: 3,
+    routes: [
+      { src: '/research/?', dest: '/research/index.html', headers: { ...headers, 'Content-Security-Policy': viewer } },
+      { src: '/research/(.*)', headers: { ...headers, 'Content-Security-Policy': viewer }, continue: true },
+      { src: '/(index.html)?', headers: { ...headers, 'Content-Security-Policy': study }, continue: true },
+      { handle: 'filesystem' },
+    ],
+  }
+}
+
+async function release() {
+  const config = releaseConfig(process.env)
+  // Never inherit an ignored local project's DB, function, or registration flags.
+  Object.assign(process.env, {
+    VITE_ENABLE_EXPERIMENT_SIGNUP: '0', VITE_ENABLE_LOCAL_LEARNING_PROGRESS: '0',
+    VITE_SUPABASE_FUNCTION_NAME: 'make-server-f3d88633',
+  })
+  const output = resolve('dist/participant/.vercel/output')
+  const outDir = resolve(output, 'static')
+  const viewer = resolve('scripts/research-viewer')
+  await mkdir(output, { recursive: true })
+  if ((await readdir(output)).length) throw new Error('既存の配布物と混在させず、新しい作業ディレクトリで実行してください。')
+  await build({ mode: 'experiment', build: { outDir } })
+  await build({
+    root: viewer, configFile: false, publicDir: false, envDir: false,
+    base: '/research/', mode: 'experiment',
+    resolve: { alias: { './transport.mjs': resolve(viewer, 'hosted.mjs') } },
+    build: { outDir: resolve(outDir, 'research'), target: 'esnext' },
+  })
+  for (const name of await readdir(outDir, { recursive: true })) {
+    if (['research', 'assets', 'research/assets'].includes(name)) continue
+    if (!/^(research\/)?(index\.html|assets\/[\w-]+\.(css|js))$/.test(name)) throw new Error('配布対象外のファイルがあります。')
+    const file = await readFile(resolve(outDir, name), 'utf8')
+    if (/sb_secret_|\/api\/snapshot|SUPABASE_SERVICE_ROLE_KEY|\.env\.local/.test(file)) throw new Error('公開用バンドルに許可されない設定があります。')
+  }
+  await writeFile(resolve(output, 'config.json'), JSON.stringify(config))
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await release()
