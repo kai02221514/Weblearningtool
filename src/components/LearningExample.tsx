@@ -95,11 +95,11 @@ export function LearningExample({ example, id, sectionLabel }: {
   )
 }
 
-export function Comparison({ block }: { block: MaterialComparison }) {
+export function Comparison({ block, id }: { block: MaterialComparison; id: string }) {
   const [revision, setRevision] = useState(0)
   const interactive = block.language === 'javascript'
   return (
-    <div className="material-example">
+    <div id={id} tabIndex={-1} role="group" aria-label="二つの例の比較" className="material-example">
       <p className="material-example-task"><MaterialText>{block.task}</MaterialText></p>
       <div className="material-example-grid material-comparison">
         {block.cases.map(item => {

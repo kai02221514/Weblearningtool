@@ -1,5 +1,5 @@
 {
-  "version": "experiment-lessons/v12",
+  "version": "experiment-lessons/v13",
   "materials": [
     {
       "nodeId": "html-800",
@@ -1435,7 +1435,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "実践では、結果を表示する段落が初めは空です。用事を入力して「文字を表示」を押しても何も出ないときは、`<script>` 内の `const taskInput` で始まる行を見ます。`#` の後ろと、入力欄の `id` を見比べましょう。"
+              "content": "実践では、HTMLの `<script>` と `</script>` の間にJavaScriptが書かれています。結果を表示する段落は初めは空です。用事を入力して「文字を表示」を押しても何も出ないときは、`<script>` 内の `const taskInput` で始まる行を見ます。`#` の後ろと、入力欄の `id` を見比べましょう。"
             }
           ],
           "troubleshooting": {
@@ -1955,7 +1955,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "実践のひな形では、`get` で取り出した値を `title` と呼びます。`get` に渡す名前を、入力欄の `name` と比べてください。次の行では、値が文字列か、前後の空白を取っても文字が残るかを調べています。この判定はそのまま使えます。"
+              "content": "見本では `new FormData(form)` でデータを作り、次の行で `get` を使いました。実践のひな形では、この二つの処理を一行にまとめ、取り出した値を `title` と呼びます。`get` に渡す名前を、入力欄の `name` と比べてください。次の行では、値が文字列か、前後の空白を取っても文字が残るかを調べています。この判定はそのまま使えます。"
             },
             {
               "kind": "code",

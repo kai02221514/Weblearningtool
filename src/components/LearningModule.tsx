@@ -44,9 +44,7 @@ function isLearningFormat(value: string): value is LearningFormat {
   return value === 'slides' || value === 'text'
 }
 
-function MaterialBlock({ block }: { block: Exclude<LearningMaterialBlock, { kind: 'example' | 'exampleRef' }> }) {
-
-  if (block.kind === 'comparison') return <Comparison block={block} />
+function MaterialBlock({ block }: { block: Exclude<LearningMaterialBlock, { kind: 'example' | 'exampleRef' | 'comparison' }> }) {
 
   if (block.kind === 'paragraph') {
     if (block.summary) return (
@@ -106,10 +104,12 @@ function MaterialSection({ section, anchor, sources }: {
   anchor?: string
   sources: ReturnType<typeof exampleSources>
 }) {
-  const sectionRef = useRef<HTMLElement>(null)
   const examples = section.blocks.filter(block => block.kind === 'example' || block.kind === 'exampleRef')
+  const comparisonId = section.sectionId + '-comparison'
+  const hasComparison = section.blocks.some(block => block.kind === 'comparison')
 
   function renderBlock(block: LearningMaterialBlock, index: number) {
+    if (block.kind === 'comparison') return <Comparison key={index} block={block} id={comparisonId} />
     if (block.kind !== 'example' && block.kind !== 'exampleRef') return <MaterialBlock key={index} block={block} />
     const example = block.kind === 'exampleRef' ? resolveExample(sources, block) : block
     const sectionNumber = section.title.split('　')[0]
@@ -118,24 +118,29 @@ function MaterialSection({ section, anchor, sources }: {
       example={example} sectionLabel={sectionNumber + position} />
   }
 
-  function showExample(index: number) {
-    const figure = sectionRef.current?.querySelectorAll<HTMLElement>('figure')[index]
-    figure?.focus({ preventScroll: true })
-    figure?.scrollIntoView?.({ block: 'start' })
+  function showExample(event: MouseEvent<HTMLButtonElement>) {
+    const example = document.getElementById(event.currentTarget.getAttribute('aria-controls')!)
+    example?.focus({ preventScroll: true })
+    example?.scrollIntoView?.({ block: 'start' })
   }
 
   return (
-    <section id={anchor} ref={sectionRef} className="material-section" data-material-section={section.sectionId}>
+    <section id={anchor} tabIndex={anchor ? -1 : undefined} className="material-section" data-material-section={section.sectionId}>
       <h2 tabIndex={-1}>{section.title}</h2>
-      {examples.length > 0 && (
+      {(examples.length > 0 || hasComparison) && (
         <div className="material-example-links">
           {examples.map((block, index) => (
-            <button type="button" key={index} onClick={() => showExample(index)}
+            <button type="button" key={index} onClick={showExample}
               aria-controls={section.sectionId + '-example-' + section.blocks.indexOf(block)}>
               見本{block.exampleNumber}へ{examples.length > 1 && examples.some(other =>
                 other !== block && other.exampleNumber === block.exampleNumber) && `（${index + 1}）`}
             </button>
           ))}
+          {hasComparison && (
+            <button type="button" onClick={showExample} aria-controls={comparisonId}>
+              比較を試す
+            </button>
+          )}
         </div>
       )}
       {section.blocks.map(renderBlock)}
@@ -149,6 +154,24 @@ function MaterialSection({ section, anchor, sources }: {
       )}
     </section>
   )
+}
+
+function readingIndex(sections: HTMLElement[]) {
+  const viewport = sections[0].closest('.learning-review-body')?.getBoundingClientRect()
+  const top = viewport?.top ?? 0
+  const bottom = viewport?.bottom ?? window.innerHeight
+  const bounds = sections.map(section => section.getBoundingClientRect())
+  const focused = sections.findIndex(section => section.contains(document.activeElement))
+  if (focused !== -1) {
+    const rect = bounds[focused]
+    if (!rect.height || (rect.top < bottom && rect.bottom > top)) return focused
+  }
+  // Manual scrolling can leave focus on a previous heading or on the page.
+  // Before the text starts, the first key should still go to the first heading.
+  if (bounds[0].top > top) return -1
+  const visible = bounds.map(rect => Math.min(rect.bottom, bottom) - Math.max(rect.top, top))
+  const largest = Math.max(...visible)
+  return largest > 0 ? visible.indexOf(largest) : -1
 }
 
 export function LearningModule({
@@ -201,7 +224,7 @@ export function LearningModule({
       if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         isInteractiveLearningShortcutTarget(event.target) ||
-        document.querySelector('[role="alertdialog"]')) return
+        document.querySelector('dialog[open], [role="dialog"]:not(.learning-review), [role="alertdialog"]')) return
 
       if (event.key === '1' || event.key === '2') {
         const format = event.key === '1' ? 'slides' : 'text'
@@ -215,7 +238,7 @@ export function LearningModule({
         if (!['ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) return
         const sections = Array.from(textPanel.current?.querySelectorAll<HTMLElement>('[data-material-section]') ?? [])
         if (!sections.length) return
-        const current = sections.findIndex(section => section.contains(document.activeElement))
+        const current = readingIndex(sections)
         if (event.key === 'Enter' && current === sections.length - 1) {
           onComplete()
         } else {

@@ -115,3 +115,27 @@ it('switches formats with numbers and moves through the text headings without a 
   await user.keyboard('{Enter}')
   expect(onComplete).toHaveBeenCalledTimes(1)
 })
+
+it('continues from the section reached by an anchor or by scrolling past a focused heading', async () => {
+  const { user, onComplete } = renderLesson()
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-material-section]')]
+  const link = screen.getByRole('navigation', { name: '教材の目次' }).querySelectorAll('a')[2]
+  const target = document.getElementById(link.hash.slice(1))!
+  expect(target).toBe(sections[2])
+  // jsdom does not perform the browser's fragment focus transfer.
+  target.focus()
+  expect(document.activeElement).toBe(target)
+  await user.keyboard('{ArrowRight}')
+  expect(document.activeElement).toBe(sections[3].querySelector('h2'))
+
+  const height = window.innerHeight
+  sections.forEach((section, index) => {
+    vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, (index - 1) * height, 800, height))
+  })
+  await user.keyboard('{Enter}')
+  expect(document.activeElement).toBe(sections[2].querySelector('h2'))
+  await user.click(document.body)
+  await user.keyboard('{ArrowLeft}')
+  expect(document.activeElement).toBe(sections[0].querySelector('h2'))
+  expect(onComplete).not.toHaveBeenCalled()
+})

@@ -250,3 +250,18 @@ it.each([
     expect(frames.every(frame => !frame.isConnected)).toBe(true)
   }
 })
+
+it.each([
+  ['css-811', '5.5'],
+  ['js-820', '7.1'],
+])('jumps to the two examples in %s and places keyboard focus there', (id, number) => {
+  render(<LearningModule currentNodeId={id} currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
+  const section = within(sectionAt(number))
+  const jump = section.getByRole('button', { name: '比較を試す' })
+  const comparison = section.getByRole('group', { name: '二つの例の比較' })
+  expect(jump.getAttribute('aria-controls')).toBe(comparison.id)
+  comparison.scrollIntoView = vi.fn()
+  fireEvent.click(jump)
+  expect(document.activeElement).toBe(comparison)
+  expect(comparison.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+})
