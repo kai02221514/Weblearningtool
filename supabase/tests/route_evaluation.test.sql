@@ -23,6 +23,7 @@ select throws_ok($$select pg_temp.enroll(3,'follow-up-consent/6')$$,'55000',null
 update experiment_private.survey_versions set active=false where active;
 update experiment_private.survey_versions set active=true where version='follow-up/5';
 select throws_ok($$select pg_temp.enroll(3,'follow-up-consent/5')$$,'55000',null,'reject stale form');
+select pg_temp.enroll(6,'follow-up-consent/6');
 select pg_temp.enroll(n,'follow-up-consent/6') from generate_series(3,4) n;
 select is(experiment_private.survey_version_for('d6100000-0000-4000-8000-000000000001'),'follow-up/3','keep /3');
 select is(experiment_private.survey_version_for('d6100000-0000-4000-8000-000000000002'),'follow-up/4','keep /4');
@@ -55,11 +56,12 @@ begin
       {"node_id":"html-840","position":3,"startable":true,"reasons":["NEXT_UNLOCKED"]}]}');
   perform public.answer_initial_assessment(scope,'yes','partial','roles_correct');
   foreach unit in array array['html-800','html-810','html-840','html-880','css-811','js-810','js-820','js-830'] loop
-    if unit='js-810' then
+    if not with_support and unit='html-800' then continue; end if;
+    if with_support and unit='js-810' then
       perform public.log_experiment_survey_event('start',gen_random_uuid(),'{"node_id":"css-811","entry":"support"}');
     end if;
     visit := gen_random_uuid();
-    if with_support and unit='css-811' then
+    if unit='css-811' then
       perform public.log_experiment_survey_event('display',card,
         '{"route_version":"route-spec/1.2","catalog_version":"experiment-todo/v2","data_version":"experiment-errors/v1",
           "candidates":[{"node_id":"css-811","position":1,"startable":true,"reasons":["NEXT_UNLOCKED"]}]}');
@@ -114,5 +116,33 @@ reset role;
 update experiment_private.participants set withdrawn_at=clock_timestamp() where user_id='d6100000-0000-4000-8000-000000000003';
 set local role authenticated;
 select ok(not public.export_experiment_analysis() ? 'route_references','withdrawn data omitted');
+-- Identical seven-unit run with the intro skipped and no error support.
+set local "request.jwt.claims" = '{"sub":"d6100000-0000-4000-8000-000000000004","role":"authenticated"}';
+select is(pg_temp.run_course(false)->>'version','follow-up/5','unissued keeps new edition after rollback');
+select is(jsonb_array_length(public.get_experiment_survey()->'sequence_node_ids'),7,'skipped unit omitted');
+select is((select count(*)::int from jsonb_object_keys(pg_temp.ratings())),17,'without support, 17 of 19');
+set local "request.jwt.claims" = '{"sub":"d6100000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(pg_temp.run_course(false)->>'version','follow-up/4','legacy no-support run');
+select is((select count(*)::int from jsonb_object_keys(pg_temp.ratings())),15,'without support, 15 of 17');
+select ok(not public.get_experiment_survey() ? 'sequence_node_ids','no new context in legacy ticket');
+-- A diagnosis saved by the old endpoint does not establish the /6 assessment boundary.
+set local "request.jwt.claims" = '{"sub":"d6100000-0000-4000-8000-000000000006","role":"authenticated"}';
+select public.save_experiment_diagnosis('yes','confident','roles_correct');
+select public.log_experiment_survey_event('display',gen_random_uuid(),
+  '{"route_version":"r","catalog_version":"c","data_version":"v","candidates":[
+    {"node_id":"html-810","position":1,"startable":true,"reasons":["DIAGNOSIS_START"]}]}');
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','confident','roles_correct');
+select public.complete_experiment_unit(unit) from unnest(array[
+  'html-810','html-840','html-880','css-811','js-810','js-820'
+]) as units(unit);
+select throws_ok('select public.finish_experiment_learning()','PT409',null,'six of seven is incomplete');
+select public.complete_experiment_unit('js-830');
+select public.log_experiment_survey_event('start',gen_random_uuid(),'{"node_id":"css-811","entry":"list"}');
+select public.log_experiment_survey_event('start',gen_random_uuid(),'{"node_id":"css-811","entry":"support"}');
+select is(public.finish_experiment_learning()->>'initial_node_id',null,'ignore pre-assessment card');
+select is(public.get_experiment_survey()->'sequence_node_ids','[]'::jsonb,'one distinct visit is insufficient');
+select ok(not (pg_temp.ratings() ?| array['initial_recommendation_fit','learning_sequence_fit']),
+ 'neither question is required without a valid anchor');
 select * from finish();
 rollback;

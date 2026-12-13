@@ -54,3 +54,28 @@ it('再訪・希望・修正は実際の次の履修で照合し、別履修の�
   expect(history[0].初回得点).toBe('0')
   expect(history[1].初回得点).toBe('記録なし')
 })
+
+it('公開検証と同じ表示機会、再訪、修正、振り返りを合成して照合する', () => {
+  const participant = { participant_id: 'synthetic' }
+  const units = ['html-800', 'html-810', 'html-840', 'html-880', 'css-811', 'js-810', 'js-820', 'js-830']
+  const displays = units.map((_, i) => ({ ...participant, display_id: 'd' + i, display_sequence: String(i + 1) }))
+  const candidates = units.flatMap((node_id, i) => [
+    { ...displays[i], node_id, position: '1', startable: 'true' },
+    { ...displays[i], node_id: units[(i + 1) % units.length], position: '2', startable: String(i >= 2 && i <= 4) },
+  ])
+  const visits = units.map((node_id, i) => ({ ...displays[i], node_id, visit_id: 'v' + i,
+    entry: 'recommendation', completed: 'true' }))
+  visits.splice(5, 0, { ...participant, entry: 'support', node_id: 'css-811', visit_id: 'review', completed: 'false' })
+  const events = visits.slice(1, 5).concat(visits[6]).flatMap((v, i) => [
+    { ...v, event_sequence: 2 * i + 1, kind: 'practice', checks: '{"e":"detected"}' },
+    { ...(i === 3 ? visits[5] : v), event_sequence: 2 * i + 2, kind: 'practice', checks: '{"e":"corrected"}' },
+  ])
+  const { people } = comparison({ participants: [participant], displays, candidates, events,
+    visits: visits.map((v, i) => ({ ...v, visit_sequence: String(i + 1) })),
+    surveys: [{ ...participant, survey_version: 'follow-up/4', survey_id: 's', submitted: 'true' }],
+    reflections: units.slice(0, 6).map((node_id, i) => ({ ...participant, node_id, note: i === 5 ? '' : '合成', concept_ids: '["x"]' })),
+  })
+  expect(people).toMatchObject([{ 単一候補表示: 5, 複数候補表示: 3, うち最上位: 3, 履修回数: 9,
+    完了単元数: 8, 再訪数: 1, 同一履修内修正: '4/5', 直後の支援先: '1/1', 重複: 0, 本文あり: 5,
+    概念のみ: 1, '開始位置・状態': '版に設問なし' }])
+})
