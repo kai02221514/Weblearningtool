@@ -19,6 +19,7 @@ import type { QuizAttemptResult } from './features/quiz/attempts'
 import { resolveQuizByNodeId } from './features/quiz/quizUiModel'
 import { resolveLearningMaterialWithVersion } from './features/material/pilotMaterials'
 import {
+  activeReflectionTargets,
   applyDiagnosis,
   completeRouteNode,
   createInitialRouteRuntimeState,
@@ -856,6 +857,9 @@ export default function App({
           onComplete={confirmCurrentUnit}
           researchSaveStatus={completionResearchSave?.status}
           onRetryResearchSave={retryCompletionResearchSave}
+          previousRecommendations={activeReflectionTargets(routeState)
+            .filter(id => id !== progress.currentNodeId)
+            .map(id => learningNodes.find(node => node.id === id)?.title ?? id)}
           recommendationOptions={getReflectionOptions(
             progress.currentNodeId, routeState.progress.completedNodeIds, routeState.progress.assumedNodeIds,
           )}

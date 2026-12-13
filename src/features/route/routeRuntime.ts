@@ -53,6 +53,12 @@ export interface RouteDiagnosisSource {
   knowledge_concept?: string | null
 }
 
+export function activeReflectionTargets({ latestReflection, progress }: Pick<RouteRuntimeState, 'latestReflection' | 'progress'>) {
+  return latestReflection?.struggledNodeIds.filter(nodeId =>
+    !progress.completedNodeIds.includes(nodeId) && !progress.assumedNodeIds.includes(nodeId),
+  ) ?? []
+}
+
 function withGeneratedRoute(state: Omit<RouteRuntimeState, 'result'>): RouteRuntimeState {
   const { catalog, diagnosis, progress, quizResults, errorHistory, latestReflection, conceptReflections } = state
   const input: RouteGenerationInput = {
@@ -63,9 +69,7 @@ function withGeneratedRoute(state: Omit<RouteRuntimeState, 'result'>): RouteRunt
     errorHistory,
     reflections: latestReflection ? [{
       ...latestReflection,
-      struggledNodeIds: latestReflection.struggledNodeIds.filter(nodeId =>
-        !progress.completedNodeIds.includes(nodeId) && !progress.assumedNodeIds.includes(nodeId),
-      ),
+      struggledNodeIds: activeReflectionTargets(state),
     }] : [],
     conceptReviews: conceptReflections.flatMap(reflection => reflection.targets),
     maxRecommendations: 3,
