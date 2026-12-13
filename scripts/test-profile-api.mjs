@@ -114,10 +114,12 @@ async function confirmSignupEmail(email) {
   assert.ok([302, 303].includes(response.status), 'Auth verification must redirect after confirmation')
 }
 
-function setSyntheticParticipation(userId, consented) {
+function syntheticUserSql(userId, input, args = []) {
   const db = loopbackUrl(local.DB_URL)
-  execFileSync('psql', ['--no-psqlrc', '--quiet', '--set=ON_ERROR_STOP=1',
-    `--set=user_id=${userId}`, `--set=consented=${consented}`], {
+  return execFileSync('psql', ['--no-psqlrc', '--quiet', '--tuples-only', '--no-align', '--set=ON_ERROR_STOP=1',
+    `--set=user_id=${userId}`, ...args], {
+    input,
+    encoding: 'utf8',
     env: {
       ...process.env,
       PGHOST: db.hostname,
@@ -126,15 +128,26 @@ function setSyntheticParticipation(userId, consented) {
       PGUSER: decodeURIComponent(db.username),
       PGPASSWORD: decodeURIComponent(db.password),
     },
-    input: `
-      insert into experiment_private.participants (user_id, consent_version, consented_at)
-      values (:'user_id'::uuid,
-        case when :'consented'::boolean then 'synthetic-profile-test/1' end,
-        case when :'consented'::boolean then statement_timestamp() end)
-      on conflict (user_id) do update
-        set consent_version = excluded.consent_version, consented_at = excluded.consented_at;
-    `,
-  })
+  }).trim()
+}
+
+function setSyntheticParticipation(userId, consented) {
+  syntheticUserSql(userId, `
+    insert into experiment_private.participants (user_id, consent_version, consented_at)
+    values (:'user_id'::uuid,
+      case when :'consented'::boolean then 'synthetic-profile-test/1' end,
+      case when :'consented'::boolean then statement_timestamp() end)
+    on conflict (user_id) do update
+      set consent_version = excluded.consent_version, consented_at = excluded.consented_at;
+  `, [`--set=consented=${consented}`])
+}
+
+function assertLocalSessions(userId, count) {
+  const counts = syntheticUserSql(userId, `
+    select (select count(*) from auth.sessions where user_id = :'user_id'::uuid),
+      (select count(*) from auth.refresh_tokens where user_id = :'user_id' and not revoked);
+  `)
+  assert.equal(counts, `${count}|${count}`, 'Only sessions handed off by successful sign-ins may remain')
 }
 
 async function experimentCall(token, rpc, payload = {}) {
@@ -291,11 +304,13 @@ assert.equal(result.response.status, 200, `signup A failed: ${JSON.stringify(res
 assert.equal(result.body.emailConfirmationRequired, false)
 assert.equal(result.body.displayName, userA.displayName)
 userA.id = result.body.userId
+assertLocalSessions(userA.id, 0)
 
 result = await signup(userB.email, userB.displayName)
 assert.equal(result.response.status, 200, `signup B failed: ${JSON.stringify(result.body)}`)
 assert.equal(result.body.emailConfirmationRequired, false)
 userB.id = result.body.userId
+assertLocalSessions(userB.id, 0)
 
 const authUsers = await listAuthUsers()
 const authA = authUsers.find(user => user.id === userA.id)
@@ -314,6 +329,7 @@ result = await signin(userB.email)
 assert.equal(result.response.status, 200, `signin B failed: ${JSON.stringify(result.body)}`)
 assert.equal(result.body.displayName, userB.displayName)
 const tokenB = result.body.accessToken
+assertLocalSessions(userB.id, 1)
 
 result = await jsonRequest(`${functionBase}/profile`, {
   method: 'POST',
@@ -445,6 +461,9 @@ result = await jsonRequest(`${local.REST_URL}/profiles?id=eq.${userB.id}`, {
 assert.ok([200, 204].includes(result.response.status), 'synthetic profile deletion setup must succeed')
 result = await signin(userB.email)
 assert.equal(result.response.status, 409, 'profile-missing accounts must not sign in successfully')
+assertLocalSessions(userB.id, 1)
+assert.equal((await jsonRequest(`${local.API_URL}/auth/v1/user`, { headers: publicHeaders(tokenB) })).response.status,
+  200, 'A failed sign-in must not sign out an existing session')
 
 const triggerFailureEmail = `kai32-trigger-failure-${randomUUID()}@example.invalid`
 result = await jsonRequest(`${local.API_URL}/auth/v1/admin/users`, {

@@ -1,14 +1,26 @@
+import { revokeLocalSession } from '../../supabase/functions/_shared/sessionLogout'
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config/supabase'
+
 // The Edge sign-in endpoint returns an access token only. Keep a stable, in-memory
 // owner for a single login so that pending saves can survive reauthentication.
 export type LearnerAccess = string | LearnerSession
+
+export function endLearnerAccess(access: LearnerAccess): Promise<boolean> {
+  // Do not pass logout through learnerFetch: a 401 must not prompt for a new login.
+  return typeof access === 'string'
+    ? revokeLocalSession(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, access)
+    : access.close()
+}
 
 // These claims only schedule a prompt and check continuity. The server validates
 // the bearer token and authorizes every individual request.
 function claims(token: string) {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const { exp, sub } = JSON.parse(atob(payload))
-    return Number.isSafeInteger(exp) && typeof sub === 'string' ? { expires: exp * 1000, sub } : null
+    const { exp, sub, session_id } = JSON.parse(atob(payload))
+    return Number.isSafeInteger(exp) && typeof sub === 'string'
+      ? { expires: exp * 1000, sub, sessionId: typeof session_id === 'string' ? session_id : null }
+      : null
   } catch {
     return null
   }
@@ -19,6 +31,7 @@ export class LearnerSession {
   private pending?: { ready: Promise<void>; release: () => void }
   private renewAt = 0
   private closed = false
+  private revocations = Promise.resolve(true)
 
   private constructor(
     private token: string,
@@ -29,7 +42,10 @@ export class LearnerSession {
   static start(token: string, userId: string, showPrompt: (open: boolean) => void): LearnerAccess {
     const jwt = claims(token)
     if (!jwt) return token // Opaque credentials have no advertised expiry.
-    if (jwt.sub !== userId) throw new Error('ログインしたアカウントを確認できませんでした。')
+    if (jwt.sub !== userId) {
+      void endLearnerAccess(token)
+      throw new Error('ログインしたアカウントを確認できませんでした。')
+    }
     const session = new LearnerSession(token, userId, showPrompt)
     session.schedule(jwt.expires)
     return session
@@ -53,10 +69,22 @@ export class LearnerSession {
     return this.pending.ready
   }
 
+  private retire(token: string) {
+    // Start immediately, then include the outcome in the final logout status.
+    this.revocations = Promise.all([this.revocations, endLearnerAccess(token)])
+      .then(([earlier, current]) => earlier && current)
+  }
+
   resume({ userId, accessToken }: { userId: string; accessToken: string }) {
     const jwt = claims(accessToken)
+    const sameSession = accessToken === this.token ||
+      (jwt?.sessionId && jwt.sessionId === claims(this.token)?.sessionId)
     if (this.closed || !this.pending || userId !== this.userId || jwt?.sub !== this.userId ||
-      jwt.expires <= Date.now() || accessToken === this.token) return false
+      jwt.expires <= Date.now() || accessToken === this.token) {
+      if (!sameSession && accessToken) this.retire(accessToken)
+      return false
+    }
+    if (!sameSession) this.retire(this.token)
     this.token = accessToken
     this.schedule(jwt.expires)
     this.showPrompt(false)
@@ -66,11 +94,14 @@ export class LearnerSession {
   }
 
   close() {
+    if (this.closed) return this.revocations
     this.closed = true
+    this.retire(this.token)
     this.token = ''
     window.clearTimeout(this.timer)
     this.pending?.release()
     this.pending = undefined
+    return this.revocations
   }
 
   async request(send: (token: string) => Promise<Response>): Promise<Response> {

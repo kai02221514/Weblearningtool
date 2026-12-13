@@ -7,6 +7,8 @@ import { EXPERIMENT_NODE_IDS } from './domain/experimentCurriculum'
 import { BreakTimer, BreakTimerProvider } from './components/BreakTimer'
 import { loadExperimentSurvey } from './utils/experimentSurvey'
 
+vi.mock('../supabase/functions/_shared/sessionLogout', () => ({ revokeLocalSession: async () => true }))
+
 vi.mock('./utils/auth', () => ({
   signin: vi.fn(async ({ email }) => ({ userId: email, accessToken: 'synthetic', displayName: '合成利用者' })),
   getDiagnosis: vi.fn(async (_token, experiment) => ({
@@ -117,11 +119,11 @@ it('keeps the deadline through a lesson and clears both running and visible remi
   advance(30_000)
   expect(notification()).not.toBeNull()
   fireEvent.click(button('ダッシュボード'))
-  fireEvent.click(button('ログイン画面へ戻る'))
+  await act(async () => { fireEvent.click(button('ログイン画面へ戻る')) })
   expect(notification()).toBeNull()
   await login('a')
   start()
-  fireEvent.click(button('ログイン画面へ戻る'))
+  await act(async () => { fireEvent.click(button('ログイン画面へ戻る')) })
   await login('b')
   expect(minutes().value).toBe('25')
   advance(60_000)

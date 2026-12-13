@@ -11,6 +11,8 @@ import { getDiagnosis, signin } from './utils/auth'
 import { loadCompletedNodes } from './utils/learningProgress'
 import { readLearningCheckpoint, writeLearningCheckpoint } from './utils/learningResume'
 
+vi.mock('../supabase/functions/_shared/sessionLogout', () => ({ revokeLocalSession: async () => true }))
+
 vi.mock('./utils/auth', async importOriginal => ({
   ...await importOriginal<typeof import('./utils/auth')>(),
   getDiagnosis: vi.fn(),

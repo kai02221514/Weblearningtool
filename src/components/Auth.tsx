@@ -16,6 +16,7 @@ interface AuthProps {
   onSigninSuccess: (email: string, displayName: string, accessToken: string, userId: string) => Promise<void>
   allowSignup?: boolean
   participantSignup?: boolean
+  logoutUnconfirmed?: boolean
 }
 
 type Participation = 'none' | 'study' | 'study-with-reflections'
@@ -79,13 +80,15 @@ function returnedFromSignupConfirmation(): boolean {
   return fragment.get('type') === 'signup' && fragment.has('access_token')
 }
 
-export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = false }: AuthProps) {
+export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = false, logoutUnconfirmed = false }: AuthProps) {
   const [isSignup, setIsSignup] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [participation, setParticipation] = useState<Participation>('none')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(logoutUnconfirmed
+    ? 'この画面のログイン情報は消去しましたが、サーバー側のログアウトを確認できませんでした。共有端末ではこのタブを閉じてください。'
+    : '')
   const [signupConfirmed] = useState(returnedFromSignupConfirmation)
   const [notice, setNotice] = useState(signupConfirmed
     ? 'メールアドレスを確認しました。ログインしてください。'

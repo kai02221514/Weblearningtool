@@ -2,6 +2,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { LearnerSession } from './learnerSession'
 import { SurveyEventQueue } from './experimentSurvey'
+import { revokeLocalSession } from '../../supabase/functions/_shared/sessionLogout'
+
+vi.mock('../../supabase/functions/_shared/sessionLogout', () => ({
+  revokeLocalSession: vi.fn(async () => true),
+}))
 
 vi.mock('../config/supabase', () => ({
   SUPABASE_URL: 'https://synthetic.invalid',
@@ -10,13 +15,14 @@ vi.mock('../config/supabase', () => ({
 }))
 
 afterEach(() => {
+  vi.clearAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
-function login(sub: string, expiresInSeconds = 3600) {
+function login(sub: string, expiresInSeconds = 3600, sessionId?: string) {
   const exp = Math.floor(Date.now() / 1000) + expiresInSeconds
-  return { userId: sub, accessToken: 'header.' + btoa(JSON.stringify({ sub, exp })).replace(/=+$/, '') + '.signature' }
+  return { userId: sub, accessToken: 'header.' + btoa(JSON.stringify({ sub, exp, session_id: sessionId })).replace(/=+$/, '') + '.signature' }
 }
 
 function setup() {
@@ -85,4 +91,33 @@ it('does not replay a blocked save or accept a late sign-in after an explicit lo
   expect(session.resume(login('a'))).toBe(false)
   await expect(pending).rejects.toThrow('ログイン')
   expect(send).not.toHaveBeenCalled()
+  expect(revokeLocalSession).toHaveBeenCalledTimes(2)
+})
+
+it('retires the old login and a rejected replacement, then closes the new login exactly once', async () => {
+  const { session } = setup()
+  const old = login('a')
+  vi.advanceTimersByTime(3510_000)
+  const rejected = login('b')
+  const replacement = login('a')
+  expect(session.resume(rejected)).toBe(false)
+  expect(session.resume(replacement)).toBe(true)
+  expect(vi.mocked(revokeLocalSession).mock.calls.map(c => c[2])).toEqual([rejected.accessToken, old.accessToken])
+  await expect(Promise.all([session.close(), session.close()])).resolves.toEqual([true, true])
+  expect(revokeLocalSession).toHaveBeenCalledTimes(3)
+  expect(revokeLocalSession).toHaveBeenLastCalledWith('https://synthetic.invalid', 'synthetic', replacement.accessToken)
+})
+
+it('keeps a renewed token for the same Supabase session until logout', async () => {
+  vi.useFakeTimers()
+  const initial = login('a', 3600, 'same')
+  const session = LearnerSession.start(initial.accessToken, 'a', vi.fn())
+  if (typeof session === 'string') throw new Error('Missing session')
+  vi.advanceTimersByTime(3510_000)
+  const next = login('a', 3600, 'same')
+  expect(session.resume(initial)).toBe(false)
+  expect(session.resume(next)).toBe(true)
+  expect(revokeLocalSession).not.toHaveBeenCalled()
+  await session.close()
+  expect(revokeLocalSession).toHaveBeenCalledExactlyOnceWith('https://synthetic.invalid', 'synthetic', next.accessToken)
 })
