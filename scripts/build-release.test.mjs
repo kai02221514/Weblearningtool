@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { releaseConfig } from './build-release.mjs'
+import { releaseConfig, signupFlag } from './build-release.mjs'
 
 const url = 'https://abcdefghijklmnopqrst.supabase.co'
 const env = { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' }
 describe('participant deployment', () => {
+  it('only opens signup for an explicit release flag', () => {
+    expect(signupFlag([])).toBe('0')
+    expect(signupFlag(['--open-signup'])).toBe('1')
+    expect(() => signupFlag(['--open-signup', 'false'])).toThrow('--open-signup')
+    expect(() => signupFlag(['--signup'])).toThrow('--open-signup')
+  })
   it('only sends hosted viewer requests to the selected project', () => {
     const config = releaseConfig(env)
     for (const { headers } of config.routes.slice(0, 2)) {
