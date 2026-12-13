@@ -10,7 +10,7 @@ import { connection, fetchResearch, ViewerError } from './supabase.mjs'
 import { summarize } from './summary.mjs'
 import { questionReport, reports, scoringSheet, toCsv } from './reports.mjs'
 
-// Opt in only on an empty, disposable stack with v3 or v4 activated.
+// Opt in only on an empty, disposable stack with v3, v4 or v5 activated.
 const workdir = process.env.WLT_VIEWER_TEST_WORKDIR
 const families = ['analysis', 'metrics', 'reflections']
 
@@ -44,8 +44,8 @@ function isolatedStack() {
   const version = sql(`select version from experiment_private.survey_versions where active
     and not exists (select from experiment_private.research_operators)
     and not exists (select from experiment_private.participants);`)
-  if (!['follow-up/3', 'follow-up/4'].includes(version)) {
-    throw new Error('Activate follow-up/3 or follow-up/4 in an empty disposable research database first')
+  if (!['follow-up/3', 'follow-up/4', 'follow-up/5'].includes(version)) {
+    throw new Error('Activate follow-up/3, follow-up/4 or follow-up/5 in an empty disposable research database first')
   }
   return { config, sql, version, adminKey: local.SERVICE_ROLE_KEY }
 }
@@ -82,7 +82,7 @@ async function completeCourse(client, version, onlyRecommendCss = false) {
   })
   for (const node_id of ['html-800', 'html-810', 'html-840', 'html-880', 'css-811', 'js-810', 'js-820', 'js-830']) {
     let visit = randomUUID()
-    if (node_id === 'css-811' || (version === 'follow-up/4' && !onlyRecommendCss && node_id === 'js-830')) {
+    if (node_id === 'css-811' || (version !== 'follow-up/3' && !onlyRecommendCss && node_id === 'js-830')) {
       const display_id = randomUUID()
       await event('display', display_id, {
         route_version: 'route-spec/1.2', catalog_version: 'experiment-todo/v2', data_version: 'experiment-errors/v1',
@@ -97,9 +97,9 @@ async function completeCourse(client, version, onlyRecommendCss = false) {
     if (node_id !== 'html-800') await event('stage', visit, { stage: 'practice' })
     if (node_id === 'css-811') {
       await metric(visit, 'practice', { E_EXP_CSS_DECLARATION_SEPARATOR: 'detected' })
-      await event('error', randomUUID(), { visit_id: visit, origin: version === 'follow-up/4' ? 'seeded' : 'natural',
+      await event('error', randomUUID(), { visit_id: visit, origin: version !== 'follow-up/3' ? 'seeded' : 'natural',
         error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', explanation_shown: true, review_shown: true })
-      if (version === 'follow-up/4') {
+      if (version !== 'follow-up/3') {
         visit = randomUUID()
         await event('start', visit, { node_id, entry: 'support' })
         await event('stage', visit, { stage: 'practice' })
@@ -113,24 +113,33 @@ async function completeCourse(client, version, onlyRecommendCss = false) {
     }
     await event('complete', visit, {})
   }
-  const form = await rpc('finish_experiment_learning')
+  const [form, retry] = await Promise.all([rpc('finish_experiment_learning'), rpc('finish_experiment_learning')])
+  expect(retry).toEqual(form)
   expect(form.version).toBe(version)
-  if (version === 'follow-up/4') expect(form).toMatchObject({ error_origin: 'seeded', error_node_id: 'css-811' })
+  if (version !== 'follow-up/3') expect(form).toMatchObject({ error_origin: 'seeded', error_node_id: 'css-811' })
+  if (version === 'follow-up/5') {
+    expect(form.initial_node_id).toBe('css-811')
+    expect(form.sequence_node_ids).toEqual(['html-800', 'html-810', 'html-840', 'html-880', 'css-811', 'js-810', 'js-820', 'js-830'])
+    expect(form.recommendation_node_id).toBe(onlyRecommendCss ? 'css-811' : 'js-830')
+    const incomplete = await client.rpc('submit_experiment_survey', { p_id: form.id, p_answers: { next_clarity: 4 } })
+    expect(incomplete.error?.code).toBe('22023')
+  }
   const ratings = Object.fromEntries(form.questions.filter(q => q.available).map(q => [q.id, 4]))
   if (onlyRecommendCss) {
     // The recommended visit remains incomplete when its support visit completes instead.
     expect(form.questions.filter(q => !q.available).map(q => q.id)).toEqual(['timing_fit'])
-    expect(Object.keys(ratings)).toHaveLength(16)
+    expect(Object.keys(ratings)).toHaveLength(version === 'follow-up/5' ? 18 : 16)
     return form.id
   }
-  expect(Object.keys(ratings).length).toBe(17)
+  expect(Object.keys(ratings).length).toBe(version === 'follow-up/5' ? 19 : 17)
   await rpc('submit_experiment_survey', { p_id: form.id, p_answers: { ...ratings, _feedback: '改訂票の合成回答' } })
   return form.id
 }
 
 it.skipIf(!workdir)('isolated Supabase returns all three exports only to the researcher', async () => {
   const { config, sql, adminKey, version } = isolatedStack()
-  const consent = version === 'follow-up/4' ? 'follow-up-consent/5' : 'follow-up-consent/4'
+  const consent = { 'follow-up/3': 'follow-up-consent/4', 'follow-up/4': 'follow-up-consent/5',
+    'follow-up/5': 'follow-up-consent/6' }[version]
   // Only the researcher is provisioned manually. Learners use the signup Edge function.
   const admin = makeClient(config.origin, adminKey).auth.admin
   const created = []
@@ -174,7 +183,7 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     if ((await client.auth.signInWithPassword(learner.login)).error) throw new Error('Synthetic re-login failed')
     const restored = await client.rpc('get_experiment_survey')
     expect(restored.data?.id).toBe(ticket)
-    expect(Object.keys(restored.data.answers)).toHaveLength(17)
+    expect(Object.keys(restored.data.answers)).toHaveLength(version === 'follow-up/5' ? 19 : 17)
     await client.auth.signOut({ scope: 'local' })
     for (const family of families) {
       const status = await fetchResearch(config, { ...learner.login, families: [family] })
@@ -192,18 +201,34 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     expect(tables.participants.length).toBe(2)
     expect(tables.visits.filter(v => v.completed === 'true').length).toBe(8)
     expect(tables.answers.filter(r => r.survey_id === ticket && r.survey_version === version
-      && r.state === 'answered' && r.score === '4').length).toBe(17)
+      && r.state === 'answered' && r.score === '4').length).toBe(version === 'follow-up/5' ? 19 : 17)
     expect(tables.comments.some(r => r.survey_id === ticket && r.feedback === '改訂票の合成回答')).toBe(true)
     expect(tables.reflections.some(r => r.node_id === 'css-811' && r.note === '単元の合成メモ')).toBe(true)
     expect(tables.diagnoses.length).toBe(1)
     const list = reports(tables)
+    const comparison = list.find(r => r.id === 'comparison')
+    const person = comparison.rows.find(r => r[comparison.fields.indexOf('状況')] === '提出済み')
+    expect(person[comparison.fields.indexOf('完了単元数')]).toBe(8)
+    if (version === 'follow-up/5') {
+      expect(bundles[0].version).toBe('analysis/4')
+      expect(tables.route_references).toHaveLength(9)
+      expect(person[comparison.fields.indexOf('発行時候補と実際の一致')]).toBe('不一致')
+      expect(person[comparison.fields.indexOf('発行時の初回開始順')]).toBe(
+        'html-800 → html-810 → html-840 → html-880 → css-811 → js-810 → js-820 → js-830')
+      expect(person[comparison.fields.indexOf('再訪数')]).toBe(1)
+      expect(person[comparison.fields.indexOf('開始位置・点数')]).toBe('4')
+      expect(person[comparison.fields.indexOf('順序全体・点数')]).toBe('4')
+      expect(toCsv(comparison)).not.toMatch(/合成回答|合成メモ/)
+    } else {
+      expect(person[comparison.fields.indexOf('開始位置・状態')]).toBe('版に設問なし')
+    }
     const repairs = list.find(r => r.id === 'repairs')
     const references = list.find(r => r.id === 'references')
     const css = references.rows.find(row => row.at(-1) === 'practice_difficulty_css')
-    expect(references.rows).toHaveLength(17)
+    expect(references.rows).toHaveLength(version === 'follow-up/5' ? 19 : 17)
     expect(scoringSheet(tables.reflections).rows).toHaveLength(1)
     expect(tables.events.filter(row => row.kind === 'quiz')).toHaveLength(8)
-    if (version === 'follow-up/4') {
+    if (version !== 'follow-up/3') {
       expect(repairs.rows[0].slice(3, 5)).toEqual(['後続判定なし', '条件達成'])
       expect(css.slice(7, 10)).toEqual(['別単元', '6', repairs.rows[0][8]])
       expect(css[15]).toBeUndefined()
@@ -211,7 +236,7 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
       expect(repairs.rows[0].slice(3, 5)).toEqual(['条件達成', '対象外'])
       expect(css[15]).toBe('3')
     }
-    if (version === 'follow-up/4') {
+    if (version !== 'follow-up/3') {
       const summary = summarize(tables, {}).questions.filter(q => q.question_id === 'error_explanation')
       expect(summary).toMatchObject([
         { originLabel: '自発', displayed: 0, referenced: 0, median: null },
@@ -233,12 +258,12 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     const after = await fetchResearch(config, { ...operator.login, families })
     expect(JSON.stringify(after)).not.toContain(subject)
     expect(combine(after).tables.participants).toHaveLength(1)
-    if (version === 'follow-up/4') {
+    if (version !== 'follow-up/3') {
       if ((await client.auth.signInWithPassword(basic.login)).error) throw new Error('Synthetic learner login failed')
       const pending = await completeCourse(client, version, true)
       await client.auth.signOut({ scope: 'local' })
       const remaining = combine(await fetchResearch(config, { ...operator.login, families })).tables
-      expect(remaining.answers.filter(r => r.survey_id === pending && r.state === 'unsubmitted')).toHaveLength(16)
+      expect(remaining.answers.filter(r => r.survey_id === pending && r.state === 'unsubmitted')).toHaveLength(version === 'follow-up/5' ? 18 : 16)
       expect(remaining.reflections).toHaveLength(0)
     }
   } finally {
