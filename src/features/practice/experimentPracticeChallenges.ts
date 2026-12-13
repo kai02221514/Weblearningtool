@@ -50,7 +50,7 @@ function challenge(content: ChallengeContent): ExperimentPracticeChallengeDefini
 const challenges = [
   challenge({
     nodeId: 'html-810',
-    title: 'やることページに題名・見出し・段落を書く',
+    title: 'やることリストのページに題名・見出し・段落を書く',
     description: 'タブに使う題名を付け、ページに見出しと説明の段落を表示します。',
     learningObjective: '文書の題名は head に、見出しと段落は body に書きます。',
     initialCode: `<!doctype html>
@@ -91,16 +91,16 @@ const challenges = [
       <!-- liを1つ追加する -->
     </ul>`),
     requirements: [
-      '「見本を読む」を一件目に残し、同じ一覧の末尾に自分の用事を一件加えます。',
+      '「見本を読む」を一件目に残し、同じ一覧の末尾に「本を返す」などの架空の用事を一件加えます。',
       'メモの <!-- から --> までを新しい一件分のコードに置き換え、点がいくつ付くか数えます。',
     ],
-    completionConditions: [show('preview-list', '「見本を読む」と自分の用事がこの順に並び、それぞれの先頭に点が付く')],
+    completionConditions: [show('preview-list', '「見本を読む」と追加した用事がこの順に並び、それぞれの先頭に点が付く')],
     acceptedSolutionConditions: ['liの文章は自由。ulの開始タグと終了タグの内側に書く'],
     hints: ['項目ごとに<li>と</li>で囲みます。'],
   }),
   challenge({
     nodeId: 'html-880',
-    title: '名前付きの入力欄を用意する',
+    title: '「やること」の入力欄に値を取り出すためのキーを付ける',
     description: '「やること」の欄に入力した値を、task というキーで取り出せるようにします。',
     learningObjective: 'ラベルから欄に移るための目印と、入力値を取り出すキーを使い分けます。',
     initialCode: page('入力フォーム', `    <h1>やることを入力</h1>
@@ -144,7 +144,7 @@ ${form.replace(' name="task"', '')}`),
   }),
   challenge({
     nodeId: 'js-810',
-    title: '入力中の文字をプレビューする',
+    title: '「文字を表示」を押した時点の用事を段落に表示する',
     description: '「文字を表示」を押しても、入力した用事が段落に写りません。入力欄を探す指定を直します。',
     learningObjective: 'id で入力欄を見つけ、ボタンを押した時点の値が表示されることを確かめます。',
     initialCode: page('入力のプレビュー', `    <h1>入力のプレビュー</h1>
@@ -175,8 +175,8 @@ ${taskInput}
   }),
   challenge({
     nodeId: 'js-820',
-    title: 'フォーム送信を1つのリスナーで受け取る',
-    description: '追加ボタンをクリックしたときと入力欄でEnterを押したときに、同じ処理を動かします。',
+    title: '「追加」のクリックとEnterキーで同じメッセージを表示する',
+    description: 'フォームの送信を一つのリスナーで受け取ります。「追加」をクリックしても、入力欄でEnterを押しても、ページを移動せずに同じメッセージが出るようにします。',
     learningObjective: 'フォームの送信を受け取り、ページの移動を取り消してメッセージを表示します。',
     initialCode: page('送信イベント', `    <h1>送信イベント</h1>
 ${form}
@@ -209,7 +209,7 @@ ${form}
   }),
   challenge({
     nodeId: 'js-830',
-    title: '入力値からミニTodoの項目を追加する',
+    title: '入力した用事をやることリストの末尾に追加する',
     description: '入力した用事を一件ずつ追加し、タグのように見える文字もそのまま読める一覧にします。',
     learningObjective: 'フォームから値を取り出し、前の用事を残して新しい li に文字を入れます。',
     initialCode: page('ミニTodo', `    <h1>やること</h1>

@@ -23,8 +23,9 @@ it.each([
 
   expect(screen.getAllByRole('combobox')).toHaveLength(3)
   expect(screen.getByRole('combobox', { name: /HTMLのタグやCSSの指定の書き方/ }).textContent).toBe('一部は理解している')
+  expect(screen.getByText(/ブラウザーで使う「やることリスト」のWebアプリを作ります。/)).toBeTruthy()
   expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
-    '文字の色を決める', '「追加」を押すと、入力した用事を一覧に加える', '一覧の構造を作る',
+    '「追加」ボタンの文字の色を決める', '「追加」を押すと、入力した用事を一覧に加える', '用事を一件ずつ並べる一覧の構造を作る',
   ])
   expect(screen.getByRole('combobox', { name: 'HTML・CSS・JavaScriptの役割' }).textContent).toBe(label)
   await userEvent.setup().click(screen.getByRole('button', { name: '診断を保存して推薦を見る' }))
