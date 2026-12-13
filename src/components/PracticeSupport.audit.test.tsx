@@ -450,3 +450,28 @@ it('combines the CSS separator hints but retains the location, other errors and 
   expect(screen.getAllByRole('button', { name: /行 .*列へ/ })).toHaveLength(2)
   expect(onErrorDisplay).toHaveBeenCalledOnce()
 })
+
+it('moves to the preview on a narrow screen and restores the same editor selection', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    const challenge = getExperimentPracticeChallenge('html-810')!
+    render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+      onDraftChange={vi.fn()} onStartLearning={vi.fn()} onErrorCheck={vi.fn()} canStartLearning={() => true} />)
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+    const code = experimentSolutions['html-810'](challenge.initialCode)
+    fireEvent.change(editor, { target: { value: code } })
+    editor.setSelectionRange(15, 18)
+    clickButton(previewLabel)
+    const heading = screen.getByRole('heading', { name: 'プレビュー' })
+    expect(document.activeElement).toBe(heading)
+    const frame = screen.getByTitle('実践課題のプレビュー')
+    clickButton('コードを編集')
+    expect(document.activeElement).toBe(editor)
+    expect([editor.value, editor.selectionStart, editor.selectionEnd]).toEqual([code, 15, 18])
+    clickButton('プレビューへ')
+    expect(document.activeElement).toBe(heading)
+    expect(screen.getByTitle('実践課題のプレビュー')).toBe(frame)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

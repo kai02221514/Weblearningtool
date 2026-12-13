@@ -21,6 +21,14 @@ interface WorkspaceProps {
 export function PracticeWorkspace({
   title, navigation, brief, editor, preview, codeCheck, completion, resources, includeReflection = true,
 }: WorkspaceProps) {
+  const editorPanel = useRef<HTMLDivElement>(null)
+  const previewPanel = useRef<HTMLDivElement>(null)
+
+  function goToPanel(panel: HTMLDivElement | null, target: 'textarea' | 'h2') {
+    panel?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true })
+    panel?.scrollIntoView?.({ block: 'start' })
+  }
+
   return (
     <main className="practice-page min-h-screen bg-gray-50">
       <header className="practice-page-header">
@@ -35,8 +43,16 @@ export function PracticeWorkspace({
       <div className="practice-content practice-body">
         {brief}
         <div className="practice-workspace">
-          {editor}
-          {preview}
+          <nav className="practice-jumps" aria-label="実践画面内の移動">
+            <Button type="button" variant="outline" onClick={() => goToPanel(editorPanel.current, 'textarea')}>
+              コードを編集
+            </Button>
+            <Button type="button" variant="outline" onClick={() => goToPanel(previewPanel.current, 'h2')}>
+              プレビューへ
+            </Button>
+          </nav>
+          <div ref={editorPanel}>{editor}</div>
+          <div ref={previewPanel}>{preview}</div>
           {codeCheck}
           {completion}
         </div>

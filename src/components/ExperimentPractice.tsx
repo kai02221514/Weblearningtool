@@ -44,6 +44,7 @@ export function ExperimentPractice({
   const [evaluation, setEvaluation] = useState<PracticeEvaluationResult | null>(null)
   const [sourceDiagnostics, setSourceDiagnostics] = useState<readonly PracticeSourceDiagnostic[]>([])
   const [runtimeIssue, setRuntimeIssue] = useState<RuntimeIssue | null>(null)
+  const previewHeading = useRef<HTMLHeadingElement>(null)
   const previewFrame = useRef<HTMLIFrameElement>(null)
   const runtimeChannel = useRef<string | undefined>(undefined)
   const [checks, setChecks] = useState<readonly ExperimentPracticeErrorCheck[]>([])
@@ -128,6 +129,10 @@ export function ExperimentPractice({
     runtimeChannel.current = channel
     // Restarting unchanged code can hide errors that occur only after an interaction.
     // Keep the issue until edit() invalidates this code and its preview.
+    if (window.matchMedia?.('(width < 52rem)').matches) {
+      previewHeading.current?.focus({ preventScroll: true })
+      previewHeading.current?.scrollIntoView?.({ block: 'start' })
+    }
     setPreview(previous => ({ code, revision: (previous?.revision ?? 0) + 1, channel }))
     setConfirmed([])
   }
@@ -274,7 +279,7 @@ export function ExperimentPractice({
       )}
       preview={(
         <Card className="practice-panel">
-          <CardHeader><h2>プレビュー</h2></CardHeader>
+          <CardHeader><h2 ref={previewHeading} tabIndex={-1}>プレビュー</h2></CardHeader>
           <CardContent>
             {showPreview ? (
               <iframe
