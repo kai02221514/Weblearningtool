@@ -268,6 +268,19 @@ export function reports(t) {
   return result
 }
 
+export function scoringSheet(reflections) {
+  const notes = reflections.filter(r => r.note.trim())
+  const people = new Set(notes.map(r => r.participant_id)).size
+  const note = reflections.length
+    ? '採点対象 ' + people + '人・' + notes.length + '件 ／ 本文なし ' + (reflections.length - notes.length) + '件'
+    : '振り返りの記録なし'
+  return {
+    id: 'reflection-scoring', note,
+    fields: ['参加者ID', '単元ID', '定義版', '評価値', '判断根拠'],
+    rows: notes.map(r => [r.participant_id, r.node_id, r.version, '', '']),
+  }
+}
+
 export function toCsv({ fields, rows }) {
   function cell(value) {
     const text = String(value ?? '')
