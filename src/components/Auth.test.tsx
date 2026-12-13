@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it, vi } from 'vitest'
+import { signin, signup } from '../utils/auth'
+import { Auth } from './Auth'
+
+vi.mock('../utils/auth', () => ({ signin: vi.fn(), signup: vi.fn() }))
+
+afterEach(() => {
+  cleanup()
+  vi.resetAllMocks()
+})
+
+const account = { displayName: '合成利用者', email: 'learner@example.invalid', password: 'synthetic-password' }
+const create = () => screen.getByRole('button', { name: '新規アカウントを作成する' })
+const submit = () => screen.getByRole('button', { name: 'アカウントを作成する' })
+const consent = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /研究参加に同意/ })
+const reflections = () => screen.queryByRole<HTMLInputElement>('checkbox', { name: /学習メモの研究利用/ })
+
+async function openSignup() {
+  const user = userEvent.setup()
+  const onSuccess = vi.fn()
+  render(<Auth onSigninSuccess={onSuccess} participantSignup />)
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  await user.click(create())
+  await user.type(screen.getByLabelText('ニックネーム'), account.displayName)
+  await user.type(screen.getByLabelText('メールアドレス'), account.email)
+  await user.type(screen.getByLabelText('パスワード'), account.password)
+  return { user, onSuccess }
+}
+
+it('keeps the ordinary signup form free of research choices', async () => {
+  render(<Auth onSigninSuccess={vi.fn()} />)
+  await userEvent.setup().click(create())
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.getByText(/本名を使わず/)).not.toBeNull()
+})
+
+it('suggests a nickname without using the email or changing consent', async () => {
+  const { user } = await openSignup()
+  await user.click(screen.getByRole('button', { name: 'おまかせで入力' }))
+  const nickname = screen.getByLabelText<HTMLInputElement>('ニックネーム').value
+  expect(nickname).toMatch(/の.+\d+$/)
+  expect(nickname).not.toContain('learner')
+  expect(consent().checked).toBe(false)
+  expect(signup).not.toHaveBeenCalled()
+})
+
+it('asks for a non-identifying nickname and blocks an email address before sending signup', async () => {
+  const { user } = await openSignup()
+  const nickname = screen.getByLabelText('ニックネーム')
+  expect(nickname.getAttribute('aria-describedby')).toBe(screen.getByText(/本名を使わず/).id)
+  await user.clear(nickname)
+  await user.type(nickname, '  LEARNER@EXAMPLE.INVALID  ')
+  await user.click(submit())
+  expect(screen.getByRole('alert').textContent).toContain('メールアドレスはニックネームに使えません')
+  expect(signup).not.toHaveBeenCalled()
+})
+
+it.each(['none', 'study', 'both'])('submits only the chosen signup consent (%s)', async choice => {
+  vi.mocked(signup).mockResolvedValue({ success: true, displayName: account.displayName, userId: 'synthetic' })
+  vi.mocked(signin).mockResolvedValue({ success: true, displayName: account.displayName, userId: 'synthetic', accessToken: 'session' })
+  const { user, onSuccess } = await openSignup()
+  expect(consent().checked).toBe(false)
+  expect(reflections()).toBeNull()
+  if (choice !== 'none') {
+    await user.click(consent())
+    expect(reflections()?.checked).toBe(false)
+    expect(screen.getByRole('status').textContent).toContain('初回診断から')
+    if (choice === 'both') await user.click(reflections()!)
+  }
+  await user.click(submit())
+  expect(signup).toHaveBeenCalledWith(choice === 'none' ? account : {
+    ...account,
+    researchConsent: { version: 'follow-up-consent/4', reflections: choice === 'both' },
+  })
+  expect(signin).toHaveBeenCalledWith({ email: account.email, password: account.password })
+  expect(onSuccess).toHaveBeenCalledWith(account.email, account.displayName, 'session', 'synthetic')
+})
+
+it('drops additional consent when deselecting participation and clears both when switching forms', async () => {
+  const { user } = await openSignup()
+  await user.click(consent())
+  await user.click(reflections()!)
+  await user.click(consent())
+  expect(reflections()).toBeNull()
+  await user.click(consent())
+  expect(reflections()?.checked).toBe(false)
+  await user.click(screen.getByRole('button', { name: 'ログイン画面へ切り替える' }))
+  await user.click(create())
+  expect(consent().checked).toBe(false)
+  expect(reflections()).toBeNull()
+})
+
+it('never retries a failed research signup as a personal-only account', async () => {
+  vi.mocked(signup).mockRejectedValue(new Error('登録に失敗しました'))
+  const { user, onSuccess } = await openSignup()
+  await user.click(consent())
+  await user.click(submit())
+  expect(screen.getByRole('alert').textContent).toContain('登録に失敗しました')
+  expect(signup).toHaveBeenCalledTimes(1)
+  expect(signin).not.toHaveBeenCalled()
+  expect(onSuccess).not.toHaveBeenCalled()
+})
