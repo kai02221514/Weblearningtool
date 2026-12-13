@@ -37,6 +37,18 @@
       <p id="status" role="status"></p>
       <p id="failure" role="alert" hidden></p>
     </section>
+    <dialog id="invitation" aria-labelledby="invite-heading">
+      <form id="activate" method="dialog" autocomplete="off">
+        <h2 id="invite-heading">研究者アカウントの初回設定</h2>
+        <p>招待メールを受け取ったアドレスを入力し、専用のパスワードを設定してください。</p>
+        <label class="field">招待先メールアドレス<input type="email" id="invite-email" required maxlength="254"></label>
+        <label class="field">新しいパスワード（12文字以上）<input type="password" id="new-password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+        <label class="field">パスワードを再入力<input type="password" id="confirm-password" required maxlength="128" autocomplete="new-password"></label>
+        <p id="invite-message" role="alert"></p>
+        <div class="controls"><button type="button" id="invite-cancel">キャンセル</button>
+          <button id="activate-button" class="primary" type="submit">パスワードを設定</button></div>
+      </form>
+    </dialog>
     <dialog id="login" aria-labelledby="login-title">
       <form id="sign-in" method="dialog" autocomplete="off">
         <h2 id="login-title">Supabaseから取得</h2>

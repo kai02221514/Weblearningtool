@@ -1,3 +1,4 @@
+import { destination, snapshot } from './transport.mjs'
 import { combine, loadSelection } from './dataset.mjs'
 import { answerStates, summarize, visitVersions } from './summary.mjs'
 import { reports, scope, toCsv, questionReport, isRevisedItem } from './reports.mjs'
@@ -281,8 +282,7 @@ element('connect').onclick = async () => {
   dialog.showModal()
   email.focus()
   try {
-    const response = await fetch('/api/connection', { cache: 'no-store' })
-    const { origin } = await response.json()
+    const origin = await destination()
     if (token !== revision) return
     if (!origin) {
       element('destination').textContent = '接続先が未設定です。SupabaseのURLと公開用キーを設定して閲覧サーバーを再起動してください。'
@@ -325,16 +325,11 @@ element('sign-in').onsubmit = async event => {
   pending = new AbortController()
   busy(true)
   try {
-    const request = fetch('/api/snapshot', {
-      method: 'POST', cache: 'no-store', credentials: 'omit', signal: pending.signal,
-      headers: { 'Content-Type': 'application/json', 'X-Research-Viewer': '1' },
-      body: JSON.stringify({ email: email.value, password: password.value, families }),
-    })
+    const request = snapshot({ email: email.value, password: password.value, families }, pending.signal)
     password.value = ''
-    const response = await request
-    const result = await response.json()
+    const result = await request
     if (token !== revision) return
-    if (!response.ok) {
+    if (!result.bundles) {
       message.textContent = result.message
       message.hidden = false
       return
@@ -355,3 +350,9 @@ element('sign-in').onsubmit = async event => {
     }
   }
 }
+
+// A cached history entry must not restore a researcher's workspace.
+window.addEventListener('pagehide', () => {
+  cancelLogin()
+  clear()
+})
