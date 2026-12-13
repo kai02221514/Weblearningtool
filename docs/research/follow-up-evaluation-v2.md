@@ -1,6 +1,21 @@
-# 後続利用評価の現行票
+# 後続利用評価の15問版と改訂票
 
-選択式の版は `follow-up/2`。D-058 の `follow-up-consent/3` に限り、表示対象がある場合は末尾に「今回の学習についての感想・意見」を任意で記入できる。自由記述は回答必須の選択式に含めない。[設定と確認手順](../operations/survey-readiness.md)・[設問監査と未採用の改訂案](../operations/survey-audit.md)
+## 改訂票への変更点
+
+[D-059](09-decision-log.md#d-059) で新しい同意版 `follow-up-consent/4` 向けに `follow-up/3` を追加した。下記15問版のうち13問を維持し、2問を差し替え、2問を加えた。最大17問と末尾の任意記述を使う。[4問の本文](../operations/survey-audit.md)と[登録定義](../../supabase/migrations/20261213115843_revise_follow_up_survey.sql)を参照。
+
+| 設問ID | 変更点 | 回答の対象 |
+| --- | --- | --- |
+| `reason_acceptance` | 推薦理由への納得を追加。理由の理解、推薦された単元への納得とは別に聞く | 対象候補に理由コードがある |
+| `timing_fit` | `order_fit` を、この時点でこの単元を学ぶことの適合感に変更 | 推薦から始めた対象単元を完了 |
+| `reflection_future_practice` | `reflection_next_action` を、今後の練習・再確認を決める手がかりに変更 | 最後に振り返りに到達した履修 |
+| `learning_continuation_intent` | プログラミングの学習継続意欲を追加。学習方法の再利用意向は維持 | 学習開始記録がある |
+
+4問には従来の同意度5件法を使う。推薦理由を実際に読んだかは記録から特定できない。学習継続意欲から実際の継続率を算出しない。版と設問IDごとに集計し、改訂前後の得点を混ぜない。提示・提出条件はD-056・D-057を引き継ぐ。
+
+## 従来の15問版
+
+選択式の版は `follow-up/2`。D-058 の `follow-up-consent/3` に限り、表示対象がある場合は末尾に「今回の学習についての感想・意見」を任意で記入できる。自由記述は回答必須の選択式に含めない。[設定と確認手順](../operations/survey-readiness.md)・[設問監査と改訂項目](../operations/survey-audit.md)
 
 ## 目的と実施条件
 
