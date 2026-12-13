@@ -2,7 +2,7 @@ import { csvExports } from '../research-csv-schema.mjs'
 import { toCsv } from './reports.mjs'
 
 // The demo goes through the same CSV reader and checks as a folder import.
-export function sampleFiles() {
+export function sampleFiles(route = false) {
   const files = []
   function folder(command, version, tables) {
     const layout = csvExports[command].versions[version]
@@ -23,13 +23,16 @@ export function sampleFiles() {
   const scale = JSON.stringify(['易しい', 'やや易しい', 'ちょうどよかった', 'やや難しい', '難しい']
     .map((label, i) => ({ label, value: i + 1 })))
   // Show a subset of both versions to demonstrate the comparison report.
-  const version = 'follow-up/4'
+  const version = route ? 'follow-up/5' : 'follow-up/4'
   const agreement = JSON.stringify(['全くそう思わない', 'あまりそう思わない', 'どちらともいえない', 'ややそう思う', 'とてもそう思う']
     .map((label, i) => ({ label, value: i + 1 })))
   const cssQuestion = position => ['material_difficulty_css', position, 'CSSの教材の難しさはどうでしたか？', 'material_css', scale, '教材の難しさ']
   const recommendation = '推薦について'
   const reflection = '振り返り・今後の学習'
-  folder('export', 'analysis/3', {
+  folder('export', route ? 'analysis/4' : 'analysis/3', {
+    route_references: [[a, 'S1', 'initial_recommendation_fit', 1, css, 'D1', ''],
+      [a, 'S1', 'learning_sequence_fit', 1, css, '', 'V1'], [a, 'S1', 'learning_sequence_fit', 2, form, '', 'V2'],
+      [a, 'S1', 'learning_sequence_fit', 3, js, '', 'V3']],
     participants: [[a], [b], [c]],
     displays: [[a, 'D1', 'demo', 'demo', 'demo', 1]],
     candidates: [[a, 'D1', css, 1, true, '["DIAGNOSIS_START"]']],
@@ -40,6 +43,10 @@ export function sampleFiles() {
     errors: [[a, 'E1', 'V1', code, 'seeded', true, true]],
     surveys: [[a, 'S1', version, 'D1', css, 'V1', 'E1', true], [b, 'S2', 'follow-up/2', '', '', '', '', false]],
     questions: [
+      ...(route ? [
+        [version, 'initial_recommendation_fit', 18, '学習を始める前の知識や経験を考えると、最初におすすめされた『○○』は、学習の出発点として自分に合っていましたか。', 'initial_recommendation', agreement, '学習の出発点と順番'],
+        [version, 'learning_sequence_fit', 19, '今回、各単元を初めて学んだ順番は、自分の理解の進み方に合っていましたか。', 'first_visits', agreement, '学習の出発点と順番'],
+      ] : []),
       ['follow-up/2', ...cssQuestion(8)],
       [version, 'reason_acceptance', 4, '表示された理由を読んで、この単元が今の自分に勧められたことに納得できましたか。', 'reason', agreement, recommendation],
       [version, 'timing_fit', 5, 'それまでに学んだ内容を考えると、この単元をこの時点で学ぶのは、自分に合っていましたか。', 'completed_recommendation', agreement, recommendation],
@@ -50,6 +57,8 @@ export function sampleFiles() {
       [version, 'learning_continuation_intent', 17, '今回の学習を終えた今、これからもプログラミングの学習を続けたいと思いますか。', 'learning_started', agreement, reflection],
     ],
     answers: [
+      ...(route ? [[a, 'S1', version, 'initial_recommendation_fit', 'answered', 4, ''],
+        [a, 'S1', version, 'learning_sequence_fit', 'answered', 3, '']] : []),
       [a, 'S1', version, 'reason_acceptance', 'answered', 4, ''],
       [a, 'S1', version, 'timing_fit', 'answered', 3, ''],
       [a, 'S1', version, 'error_explanation', 'answered', 4, ''],

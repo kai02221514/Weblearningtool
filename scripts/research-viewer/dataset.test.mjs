@@ -278,3 +278,33 @@ it('checks v4 support eligibility and the reference origin on the same participa
   const missing = await exportedFiles(data)
   expect(() => parseResearchDataset(missing)).toThrow(/表示記録/)
 })
+
+it('新版は開始候補と経路を本人の発行票に限って照合し、旧票と一緒に読める', async () => {
+  const data = analysis('analysis/4')
+  const start = 'initial_recommendation_fit'
+  const sequence = 'learning_sequence_fit'
+  const version = 'follow-up/5'
+  for (const table of ['surveys', 'questions', 'answers']) data[table][0].survey_version = version
+  Object.assign(data.questions[0], { question_id: start, target: 'initial_recommendation' })
+  Object.assign(data.answers[0], { question_id: start, reference_visit_id: '' })
+  data.questions.push({ ...data.questions[0], position: 2, question_id: sequence, target: 'first_visits' })
+  data.answers.push({ ...data.answers[0], question_id: sequence })
+  data.visits.push({ ...data.visits[0], visit_sequence: 2, visit_id: 'repeat', entry: 'list', display_id: '' },
+    { ...data.visits[0], visit_sequence: 3, visit_id: 'b', node_id: 'css-811', entry: 'list', display_id: '' })
+  const base = { participant_id: 'participant-a', survey_id: 'survey-a', position: 1, node_id: 'html-800' }
+  data.route_references = [{ ...base, question_id: start, display_id: 'display-a' },
+    { ...base, question_id: sequence, visit_id: 'visit-a' },
+    { ...base, question_id: sequence, visit_id: 'b', node_id: 'css-811', position: 2 }]
+  const { tables } = parseResearchDataset(await exportedFiles(data))
+  expect(tables.route_references).toHaveLength(3)
+  expect(tables.surveys).toHaveLength(2)
+  data.route_references[1].visit_id = 'repeat'
+  const repeated = await exportedFiles(data)
+  expect(() => parseResearchDataset(repeated)).toThrow('初回履修')
+  data.route_references[1].participant_id = 'participant-b'
+  const foreign = await exportedFiles(data)
+  expect(() => parseResearchDataset(foreign)).toThrow('対応する行')
+  data.route_references = []
+  const missing = await exportedFiles(data)
+  expect(() => parseResearchDataset(missing)).toThrow('対象と参照')
+})

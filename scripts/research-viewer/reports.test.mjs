@@ -201,3 +201,38 @@ it('採点用CSVには本文や概念を複製せず、本文のある参加者�
   expect(scoringSheet([]).note).toContain('記録なし')
   expect(scoringSheet([reflections[5]]).rows).toEqual([])
 })
+
+it('照合表とCSVで集計対象をそろえ、発行時の対象をログの先頭で置換しない', async () => {
+  const { tables } = await sample()
+  const { rows } = scope(tables, {}, 'DEMO-01')
+  rows.surveys[0].survey_version = 'follow-up/5'
+  rows.route_references = [{ participant_id: 'DEMO-01', survey_id: 'S1', question_id: 'initial_recommendation_fit',
+    display_id: 'other', node_id: 'html-880', position: '1' }]
+  rows.reflections = [{ participant_id: 'DEMO-01', note: 'private text', concept_ids: '[]' }]
+  const view = report(rows, 'comparison')
+  expect(view.rows).toHaveLength(1)
+  expect(view.rows[0][view.fields.indexOf('発行時の開始候補')]).toBe('html-880')
+  expect(view.rows[0][view.fields.indexOf('発行時候補とログの一致')]).toBe('不一致')
+  expect(toCsv(view)).not.toContain('private text')
+  expect(report(rows, 'route-history').rows).toHaveLength(3)
+  expect(report(rows, 'route-displays').rows).toHaveLength(1)
+})
+
+it('新版と旧版の支援表示人数を混ぜない', async () => {
+  const { tables } = await sample()
+  const newer = 'follow-up/5'
+  tables.surveys[1].survey_version = newer
+  tables.errors.push({ ...tables.errors[0], participant_id: 'DEMO-02' })
+  tables.questions.push({ ...tables.questions.find(q => q.question_id === 'error_explanation'), survey_version: newer })
+  const rows = summarize(tables, {}).questions.filter(q => q.question_id === 'error_explanation' && q.originLabel === '教材由来')
+  expect(rows.map(q => [q.survey_version, q.displayed, q.referenced])).toEqual([['follow-up/4', 1, 1], [newer, 1, 0]])
+})
+
+it('新版サンプルの参照先、順番、点数を比較表に反映する', async () => {
+  const { tables } = combine((await loadSelection(sampleFiles(true), true)).bundles)
+  const view = report(tables, 'comparison')
+  expect(view.rows[0][view.fields.indexOf('開始位置・点数')]).toBe('4')
+  expect(view.rows[0][view.fields.indexOf('順序全体・点数')]).toBe('3')
+  expect(view.rows[0][view.fields.indexOf('発行時の初回開始順')]).toBe('css-811 → html-880 → js-810')
+  expect(report(tables, 'route-references').rows).toHaveLength(4)
+})

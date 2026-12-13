@@ -198,7 +198,7 @@ function checkAnswerVisit(record, target, visits, lastVisits) {
   const { participant_id, survey_version, state, reference_visit_id } = record.data
   if (reference_visit_id === undefined) return // analysis/1 has no per-question visit column.
   if (reference_visit_id) reference(record, visits, participant_id, reference_visit_id)
-  const hasAnchors = ['follow-up/2', 'follow-up/3', 'follow-up/4'].includes(survey_version)
+  const hasAnchors = ['follow-up/2', 'follow-up/3', 'follow-up/4', 'follow-up/5'].includes(survey_version)
   if (survey_version !== 'follow-up/1' && !hasAnchors) return
 
   // References are fixed at issuance, including unanswered and unsubmitted questions.
@@ -213,6 +213,52 @@ function checkAnswerVisit(record, target, visits, lastVisits) {
   check(record, reference_visit_id === last?.visit_id, '設問が対象とする最後の履修と履修参照が一致しません。')
 }
 
+function inspectRouteReferences(tables, surveys, candidates, visits) {
+  const refs = tables.route_references ?? []
+  const start = 'initial_recommendation_fit'
+  const sequence = 'learning_sequence_fit'
+  makeIndex(refs, 'participant_id', 'survey_id', 'question_id', 'position')
+  const byTicket = new Map()
+  for (const record of refs) {
+    const { participant_id, survey_id, question_id, position, node_id, display_id, visit_id } = record.data
+    const ticket = reference(record, surveys, participant_id, survey_id)
+    check(record, ticket.data.survey_version === 'follow-up/5' && [start, sequence].includes(question_id)
+      && positiveInteger(position), '経路参照の票・設問・順序が不正です。')
+    if (question_id === start) {
+      const candidate = reference(record, candidates, participant_id, display_id, node_id).data
+      check(record, !visit_id && position === '1' && candidate.startable === 'true'
+        && !tables.candidates.some(({ data: c }) => c.participant_id === participant_id && c.display_id === display_id
+          && c.startable === 'true' && +c.position < +candidate.position), '開始可能な最上位の候補と一致しません。')
+    } else {
+      const visit = reference(record, visits, participant_id, visit_id).data
+      check(record, !display_id && visit.node_id === node_id, '初回履修と単元が一致しません。')
+    }
+    if (!byTicket.has(ticket)) byTicket.set(ticket, [])
+    byTicket.get(ticket).push(record.data)
+  }
+  for (const ticket of tables.surveys.filter(r => r.data.survey_version === 'follow-up/5')) {
+    const { participant_id, survey_id } = ticket.data
+    const anchors = byTicket.get(ticket) ?? []
+    const responses = tables.answers.filter(({ data: a }) => a.participant_id === participant_id && a.survey_id === survey_id)
+    const ordered = tables.visits.map(r => r.data).filter(v => v.participant_id === participant_id)
+      .sort((a, b) => +a.visit_sequence - +b.visit_sequence)
+    const first = ordered.filter((v, i) => ordered.findIndex(other => other.node_id === v.node_id) === i)
+    check(ticket, tables.route_references && ordered.every((v, i) => +v.visit_sequence === i + 1),
+      '新版の参照明細または履修順が不足しています。')
+    for (const id of [start, sequence]) {
+      const answer = responses.find(r => r.data.question_id === id)?.data
+      const selected = anchors.filter(r => r.question_id === id).sort((a, b) => +a.position - +b.position)
+      check(ticket, answer && ['answered', 'unsubmitted', 'not_applicable'].includes(answer.state)
+        && (answer.state !== 'not_applicable') === Boolean(selected.length), '追加設問の対象と参照が一致しません。')
+      if (id === sequence) {
+        check(ticket, selected.length === (first.length < 2 ? 0 : first.length)
+          && selected.every((r, i) => +r.position === i + 1 && r.visit_id === first[i].visit_id),
+        '発行時の順序と初回履修が一致しません。')
+      }
+    }
+  }
+}
+
 function inspectSurveyRecords(tables, participants, { candidates, visits, errors, lastVisits }) {
   const surveys = makeIndex(tables.surveys, 'participant_id', 'survey_id')
   const questions = makeIndex(tables.questions, 'survey_version', 'question_id')
@@ -221,6 +267,7 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
   makeIndex(tables.questions, 'survey_version', 'position')
   makeIndex(tables.answers, 'participant_id', 'survey_id', 'question_id')
 
+  inspectRouteReferences(tables, surveys, candidates, visits)
   const scales = new Map()
   const questionsPerVersion = new Map()
   for (const record of tables.questions) {
@@ -242,7 +289,7 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
     }
     if (error_id) {
       const error = reference(record, errors, participant_id, error_id).data
-      if (survey_version === 'follow-up/4') {
+      if (['follow-up/4', 'follow-up/5'].includes(survey_version)) {
         check(record, ['natural', 'seeded'].includes(error.origin)
           && (error.explanation_shown === 'true' || error.review_shown === 'true'), '票が評価対象外のエラーを参照しています。')
       }
@@ -256,7 +303,7 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
     const question = reference(record, questions, survey_version, question_id)
     check(record, visibilityStates.has(state) && (state === 'not_applicable'
       || (state === 'unsubmitted') === (survey.data.submitted === 'false')), '回答と評価票の提出状態が一致しません。')
-    if (survey_version === 'follow-up/4' && ['error_explanation', 'review_guidance'].includes(question_id)) {
+    if (['follow-up/4', 'follow-up/5'].includes(survey_version) && ['error_explanation', 'review_guidance'].includes(question_id)) {
       const errorId = survey.data.error_id
       const flag = question_id === 'error_explanation' ? 'explanation_shown' : 'review_shown'
       const shown = Boolean(errorId) && reference(record, errors, participant_id, errorId).data[flag] === 'true'

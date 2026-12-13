@@ -79,13 +79,14 @@ function showPage() {
     row.forEach((value, index) => {
       const cell = tr.insertCell()
       const field = fields[index]
-      if (['設問', 'メモ', '回答原文', 'エラー別の判定', '理由コード', 'エラーコード', '回答', '概念ID'].includes(field)) cell.className = 'long'
+      if (['初回開始順', '発行時の初回開始順', '開始可能候補と理由', '参照内容', '設問', 'メモ', '回答原文', 'エラー別の判定', '理由コード', 'エラーコード', '回答', '概念ID'].includes(field)) cell.className = 'long'
       else if (field.endsWith('ID') || field.endsWith('版')) cell.className = 'identifier'
       else cell.className = 'short'
       if (index === 0 && !participant.value) {
         const link = node('button', value, 'id-link')
         link.onclick = () => {
           participant.value = value
+          if (current.id === 'comparison' && [...kind.options].some(o => o.value === 'route-history')) kind.value = 'route-history'
           if (current.id === 'overview' && [...kind.options].some(o => o.value === 'units')) kind.value = 'units'
           redraw()
           participant.focus()
@@ -234,7 +235,7 @@ for (const id of ['folder', 'files']) {
     if (files.length) load(files, id === 'folder')
   }
 }
-element('sample').onclick = () => load(sampleFiles(), true, true)
+element('sample').onclick = () => load(sampleFiles(true), true, true)
 element('clear').onclick = () => {
   clear()
   element('choose-folder').focus()
