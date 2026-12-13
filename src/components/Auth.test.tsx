@@ -146,3 +146,15 @@ it('requests v5 only for explicit participation in the new survey build', async 
   await user.click(submit())
   expect(signup).toHaveBeenCalledWith({ ...account, researchConsent: { version: 'follow-up-consent/5', reflections: false } })
 })
+
+it('explains the optional 19-item form and uses consent 6 only after opt-in', async () => {
+  vi.stubEnv('VITE_ENABLE_ROUTE_SURVEY', '1')
+  vi.mocked(signup).mockResolvedValue({ success: true, emailConfirmationRequired: true })
+  const { user } = await openSignup()
+  expect(screen.getByText(/最大19問/)).toBeTruthy()
+  expect(screen.getByText(/課題のひな形に含まれる誤り/)).toBeTruthy()
+  expect(consent().checked).toBe(false)
+  await user.click(consent())
+  await user.click(submit())
+  expect(signup).toHaveBeenCalledWith({ ...account, researchConsent: { version: 'follow-up-consent/6', reflections: false } })
+})

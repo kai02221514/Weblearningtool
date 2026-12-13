@@ -235,7 +235,7 @@ app.post("/signup", async (c) => {
     if (consent !== undefined) {
       if (!consent || typeof consent !== "object" || Array.isArray(consent)
         || Object.keys(consent).length !== 2
-        || !("version" in consent) || (consent.version !== "follow-up-consent/4" && consent.version !== "follow-up-consent/5")
+        || !("version" in consent) || (consent.version !== "follow-up-consent/4" && consent.version !== "follow-up-consent/5" && consent.version !== "follow-up-consent/6")
         || !("reflections" in consent) || typeof consent.reflections !== "boolean") {
         return c.json({ error: "研究参加の選択を確認できません。画面を再読み込みして選び直してください。" }, 400)
       }
@@ -261,6 +261,9 @@ app.post("/signup", async (c) => {
         return c.json({ error: "確認メールを送信できません。研究担当者にお問い合わせください" }, 503)
       }
       if (!error.status || error.status >= 500) {
+        if (consent !== undefined) {
+          return c.json({ error: "登録を完了できませんでした。画面を再読み込みし、最新の研究説明と参加の選択をご確認ください。" }, 500)
+        }
         return c.json({ error: "アカウントを作成できませんでした。時間をおいてもう一度お試しください" }, 500)
       }
       if (error.code === "user_already_exists" || error.code === "email_exists") {

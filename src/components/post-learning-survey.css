@@ -182,3 +182,19 @@
 .post-survey-feedback textarea { min-height: 8rem; background: white; }
 .post-survey-feedback small { justify-self: end; }
 .post-survey-feedback .saved-feedback { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.post-survey-sequence {
+  display: grid;
+  gap: 0.25rem;
+  list-style: decimal;
+  padding: 0.75rem 1rem 0.75rem 2.5rem;
+  background: #edf5ff;
+  border-radius: 0.625rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.post-survey-sequence li::marker {
+  font-weight: 650;
+  color: #234a78;
+}

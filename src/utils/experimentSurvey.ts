@@ -30,6 +30,8 @@ export interface ExperimentSurvey {
   answers: Record<string, SurveyAnswer | 'not_applicable'> | null
   feedback_enabled?: boolean
   feedback?: string | null
+  initial_node_id?: LearningNodeId | null
+  sequence_node_ids?: LearningNodeId[]
   recommendation_node_id?: LearningNodeId | null
   error_code?: PracticeErrorId | null
   error_origin?: 'natural' | 'seeded'
