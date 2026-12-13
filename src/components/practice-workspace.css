@@ -324,6 +324,11 @@
   box-shadow: 0 .5rem 1.5rem #283d5a24;
 }
 
+/* Escape must return focus before the next shortcut, even during a fast key sequence. */
+.practice-key-help[data-state="closed"] {
+  animation: none;
+}
+
 .practice-key-help .learning-key-guide {
   display: grid;
   justify-items: start;
@@ -594,7 +599,8 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    max-height: 59%;
+    /* Keep both added tasks visible. Longer checklists scroll above the action. */
+    max-height: clamp(45%, 100% - 16.5rem, 59%);
   }
 
   .practice-finish > .practice-panel { min-height: 0; }
@@ -652,4 +658,11 @@
   .practice-edit [data-slot="card-content"] { min-height: 5rem; }
   .practice-actions button { min-height: 2rem; padding-inline: .5rem; }
   .practice-check { max-height: 32%; }
+}
+
+/* Reserve room for the longest JavaScript lines at laptop widths. */
+@media (min-width: 75rem) and (max-width: 90rem) and (min-height: 34rem) {
+  .practice-workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr) minmax(0, 1.14fr);
+  }
 }

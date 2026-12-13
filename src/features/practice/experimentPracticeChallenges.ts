@@ -255,9 +255,9 @@ ${form}
       '空欄のまま「追加」を押し、次にスペースだけを入れてもう一度押します。一覧は2件のままです。',
     ],
     completionConditions: [
-      show('preview-appended', '一件目と二件目が順に並び、追加に成功するたびに欄が空に戻る'),
-      show('preview-text-only', '「本を返す」の下に「<b>見本</b>」が記号ごと表示される'),
-      show('preview-reject-blank', '空欄でもスペースだけでも、元の二件のまま増えない'),
+      show('preview-appended', '追加のたびに入力欄が空に戻る'),
+      show('preview-text-only', '「本を返す」の下に「<b>見本</b>」が記号ごと並ぶ'),
+      show('preview-reject-blank', '空欄や空白だけなら2件のまま'),
     ],
     acceptedSolutionConditions: ['`get` には `name` の値 `"task"` を渡します。`item.textContent` に `title.trim()` の結果を入れます。'],
     hints: [

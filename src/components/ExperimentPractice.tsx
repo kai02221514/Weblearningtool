@@ -190,9 +190,9 @@ export function ExperimentPractice({
     } else if (!showPreview) {
       completionHint = '「プレビューを実行」を押してください。動作を確かめたあと、確認できた項目にチェックを入れます。'
     } else if (checked) {
-      completionHint = 'すべての確認が終わりました。下のボタンで振り返りに進めます。'
+      completionHint = '確認できました。振り返りに進みましょう。'
     } else {
-      completionHint = 'プレビューで確認できた項目にチェックを入れます。'
+      completionHint = 'プレビューで確かめた項目にチェックします。'
     }
   }
 
