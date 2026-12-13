@@ -1,11 +1,12 @@
 import type { ExperimentNodeId } from '../../domain/experimentCurriculum'
-import { checkCssSyntax } from './cssSyntaxCheck'
+import { checkCssSyntax, type CssSyntaxDiagnostic } from './cssSyntaxCheck'
 import { inspectPracticeHtml } from './htmlStructureCheck'
 import { checkJavaScriptSyntax } from './javascriptSyntaxCheck'
 
 export type PracticeSourceLanguage = 'HTML' | 'CSS' | 'JavaScript'
 
 export interface PracticeSourceDiagnostic {
+  cssKind?: CssSyntaxDiagnostic['kind']
   language: PracticeSourceLanguage
   message: string
   offset: number
@@ -45,6 +46,7 @@ export function checkPracticeSource(source: string): readonly PracticeSourceDiag
         results.push({
           ...positionInSource(source, block.offset + issue.offset),
           language: 'CSS',
+          cssKind: issue.kind,
           message: issue.message,
           relatedNodeId: 'css-811',
           blocksCompletion: true,

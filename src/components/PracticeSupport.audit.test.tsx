@@ -424,3 +424,29 @@ it('offers only startable related units when common CSS and JavaScript issues ap
   fireEvent.click(within(results).getByRole('button', { name: cssUnit.title + 'を復習' }))
   expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('css-811')
 })
+
+it('combines the CSS separator hints but retains the location, other errors and research event', () => {
+  const challenge = getExperimentPracticeChallenge('css-811')!
+  const onErrorDisplay = vi.fn()
+  const onStartLearning = vi.fn()
+  render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+    onDraftChange={vi.fn()} onStartLearning={onStartLearning} onErrorCheck={vi.fn()}
+    onErrorDisplay={onErrorDisplay} canStartLearning={() => true} />)
+  clickButton(checkLabel)
+  expect(screen.getByText('コードの指摘 1件')).toBeTruthy()
+  expect(screen.queryByText(/直前の値の後に/)).toBeNull()
+  expect(screen.getByText(/2つの宣言の間にセミコロン/)).toBeTruthy()
+  clickButton('CSSで一覧の色と余白を変えるを復習')
+  expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('css-811')
+  expect(onErrorDisplay).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', explanation_shown: true, review_shown: true,
+  }))
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+  fireEvent.click(screen.getByRole('button', { name: /行 .*列へ/ }))
+  expect(document.activeElement).toBe(editor)
+  expect(editor.value.slice(0, editor.selectionStart)).toMatch(/navy$/)
+  fireEvent.change(editor, { target: { value: challenge.initialCode + '<section><strong>例</section>' } })
+  clickButton(checkLabel)
+  expect(screen.getAllByRole('button', { name: /行 .*列へ/ })).toHaveLength(2)
+  expect(onErrorDisplay).toHaveBeenCalledOnce()
+})
