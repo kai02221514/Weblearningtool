@@ -22,7 +22,7 @@
 npm run research:operations -- export-metrics <新規ディレクトリ>
 ```
 
-`manifest.csv` の版は `metrics/1`。通常の `export` と別のフォルダーに出す。既存ビューアでは読み込まない。両方を同時期に取得し、仮名の `participant_id` と `visit_id` を使って通常出力の `visits.csv` と照合する。自由記述は `participant_id` と `survey_id` を使う。再取得前のCSVには撤回が反映されない。
+`manifest.csv` の版は `metrics/1`。通常の `export` と別のフォルダーに出す。[研究ログ閲覧](research-analysis-viewer.md)で単独または通常出力と併せて確認できる。両方を同時期に取得し、仮名の `participant_id` と `visit_id` を使って通常出力の `visits.csv` と照合する。自由記述は `participant_id` と `survey_id` を使う。再取得前のCSVには撤回が反映されない。
 
 | ファイル | 読み方 |
 | --- | --- |
