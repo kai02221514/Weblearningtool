@@ -458,7 +458,7 @@ describe('authenticated diagnosis flow', () => {
     render(<App />)
 
     await user.click(screen.getByRole('button', { name: '新規アカウントを作成する' }))
-    await user.type(screen.getByLabelText('表示名（ニックネーム可）'), '  合成利用者  ')
+    await user.type(screen.getByLabelText('ニックネーム'), '  合成利用者  ')
     await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
     await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
     await user.click(screen.getByRole('button', { name: 'アカウントを作成する' }))
@@ -494,7 +494,7 @@ describe('authenticated diagnosis flow', () => {
     view.rerender(<App experimentMode experimentSignupEnabled />)
     mockedSignup.mockResolvedValue({ success: true, emailConfirmationRequired: true })
     await user.click(screen.getByRole('button', { name: '新規アカウントを作成する' }))
-    await user.type(screen.getByLabelText('ユーザネーム'), '合成参加者')
+    await user.type(screen.getByLabelText('ニックネーム'), '合成参加者')
     await user.type(screen.getByLabelText('メールアドレス'), 'participant@example.invalid')
     await user.type(screen.getByLabelText('パスワード'), 'test-password')
     await user.click(screen.getByRole('button', { name: 'アカウントを作成する' }))
@@ -520,7 +520,7 @@ describe('authenticated diagnosis flow', () => {
     render(<App experimentMode experimentSignupEnabled />)
 
     await user.click(screen.getByRole('button', { name: '新規アカウントを作成する' }))
-    await user.type(screen.getByLabelText('ユーザネーム'), '合成参加者')
+    await user.type(screen.getByLabelText('ニックネーム'), '合成参加者')
     await user.type(screen.getByLabelText('メールアドレス'), 'participant@example.invalid')
     await user.type(screen.getByLabelText('パスワード'), 'test-password')
     await user.click(screen.getByRole('button', { name: 'アカウントを作成する' }))
@@ -568,13 +568,13 @@ describe('authenticated diagnosis flow', () => {
     render(<App />)
 
     await user.click(screen.getByRole('button', { name: '新規アカウントを作成する' }))
-    await user.type(screen.getByLabelText('表示名（ニックネーム可）'), '   ')
+    await user.type(screen.getByLabelText('ニックネーム'), '   ')
     await user.type(screen.getByLabelText('メールアドレス'), 'synthetic@example.invalid')
     await user.type(screen.getByLabelText('パスワード'), 'synthetic-password')
     await user.click(screen.getByRole('button', { name: 'アカウントを作成する' }))
 
     expect((await screen.findByRole('alert')).textContent)
-      .toContain('表示名は改行・制御文字を含まない1〜50文字')
+      .toContain('ニックネームは改行・制御文字を含まない1〜50文字')
     expect(mockedSignup).not.toHaveBeenCalled()
   })
 

@@ -11,6 +11,7 @@ import {
   type StoredDiagnosis,
 } from "../_shared/diagnosis.ts";
 import {
+  isEmailNickname,
   validateDisplayNameRequest,
   validateStoredProfile,
   type Profile,
@@ -197,8 +198,7 @@ app.post("/signup", async (c) => {
       typeof body !== "object"
       || body === null
       || Array.isArray(body)
-      || Object.keys(body).some(key => !["email", "password", "displayName"].includes(key))
-      || Object.keys(body).length !== 3
+      || Object.keys(body).some(key => !["email", "password", "displayName", "researchConsent"].includes(key))
       || typeof (body as Record<string, unknown>).email !== "string"
       || typeof (body as Record<string, unknown>).password !== "string"
     ) {
@@ -210,16 +210,32 @@ app.post("/signup", async (c) => {
       displayName: (body as Record<string, unknown>).displayName,
     })
     if (!email || !password || !displayNameValidation.success) {
-      return c.json({ error: "表示名、メールアドレス、パスワードを正しく入力してください" }, 400)
+      return c.json({ error: "ニックネーム、メールアドレス、パスワードを正しく入力してください" }, 400)
     }
 
     const displayName = displayNameValidation.displayName
+    if (isEmailNickname(displayName)) {
+      return c.json({ error: "ニックネームには本名やメールアドレスを使わないでください。" }, 400)
+    }
+
+    // Missing is the legacy, personal-only signup. Never coerce unchecked or stale input.
+    const consent = (body as Record<string, unknown>).researchConsent
+    const metadata: Record<string, unknown> = { display_name: displayName }
+    if (consent !== undefined) {
+      if (!consent || typeof consent !== "object" || Array.isArray(consent)
+        || Object.keys(consent).length !== 2
+        || !("version" in consent) || consent.version !== "follow-up-consent/4"
+        || !("reflections" in consent) || typeof consent.reflections !== "boolean") {
+        return c.json({ error: "研究参加の選択を確認できません。画面を再読み込みして選び直してください。" }, 400)
+      }
+      metadata.signup_research_consent = { version: consent.version, reflections: consent.reflections }
+    }
 
     const publicClient = createPublicClient(config)
     const { data, error } = await publicClient.auth.signUp({
       email,
       password,
-      options: { data: { display_name: displayName } },
+      options: { data: metadata },
     })
 
     if (error) {
@@ -254,15 +270,20 @@ app.post("/signup", async (c) => {
       return c.json({ success: true, emailConfirmationRequired: true })
     }
 
-    const { profile, errorCode } = await readOwnProfile(
-      createUserClient(config, data.session.access_token),
-      data.user.id,
-    )
+    const userClient = createUserClient(config, data.session.access_token)
+    const { profile, errorCode } = await readOwnProfile(userClient, data.user.id)
     if (!profile || profile.displayName !== displayName) {
       // Profile creation is part of the Auth insert transaction. A failed read
       // does not show that this request created an account that we can delete.
       console.log(`サインアップprofile検証エラー: ${errorCode ?? "missing-or-mismatched"}`)
       return c.json({ error: "必須プロフィールを確認できませんでした" }, 500)
+    }
+
+    if (consent !== undefined) {
+      const { data: progress, error: progressError } = await userClient.rpc("get_experiment_progress")
+      if (progressError || !progress?.metrics_scope || progress.needs_initial_assessment !== true) {
+        return c.json({ error: "アカウントを作成しましたが、研究参加の登録を確認できません。診断前に研究担当者にご相談ください。" }, 503)
+      }
     }
 
     return c.json({
@@ -381,7 +402,10 @@ app.put("/display-name", async (c) => {
 
     const validation = validateDisplayNameRequest(body)
     if (!validation.success) {
-      return c.json({ error: "表示名は改行・制御文字を含まない1〜50文字で入力してください" }, 400)
+      return c.json({ error: "ニックネームは改行・制御文字を含まない1〜50文字で入力してください" }, 400)
+    }
+    if (isEmailNickname(validation.displayName)) {
+      return c.json({ error: "ニックネームには本名やメールアドレスを使わないでください。" }, 400)
     }
 
     const { data, error } = await authenticated.userClient

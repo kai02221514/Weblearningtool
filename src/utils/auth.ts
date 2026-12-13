@@ -18,6 +18,10 @@ export interface SignupData {
   email: string
   password: string
   displayName: string
+  researchConsent?: {
+    version: 'follow-up-consent/4'
+    reflections: boolean
+  }
 }
 
 export interface SigninData {

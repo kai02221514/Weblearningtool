@@ -248,6 +248,13 @@ export default function App({
       ])
       if (activeSession.current !== accessToken) return
 
+      // A missing personal diagnosis may be the first answer after signup.
+      // Only an explicit denial confirms that it should stay personal.
+      if (experimentCurriculum && experimentSurveyEnabled && studyUnavailable
+        && personal.status === 'incomplete' && personal.reason === 'missing') {
+        throw new Error('研究への参加状況を確認できませんでした。初回診断の前にもう一度確認してください。')
+      }
+
       const scope = experimentCurriculum && experimentSurveyEnabled ? studyProgress?.metricsScope : undefined
       const requireInitial = scope && studyProgress?.needsInitialAssessment
       const ownDiagnosis = !requireInitial && personal.status === 'complete'
@@ -344,8 +351,12 @@ export default function App({
       } catch (error) {
         if (error instanceof ExperimentAccessError && error.status === 401) throw error
         if (activeSession.current === accessToken) {
+          const unavailable = !isResearchAccessDenied(error) && !(error instanceof ExperimentLearningEndedError)
+          if (unavailable && metricsScope && !savedDiagnosisAnswers) {
+            throw new Error('研究用の初回診断の保存を確認できませんでした。回答はそのままでもう一度保存してください。')
+          }
           clearResearchAccess()
-          if (!isResearchAccessDenied(error) && !(error instanceof ExperimentLearningEndedError)) {
+          if (unavailable) {
             setSurveyError('診断回答は保存しました。研究用の診断を更新できなかったため、再ログインすると参加状況を確認できます。')
           }
         }
