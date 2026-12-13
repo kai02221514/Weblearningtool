@@ -3,6 +3,7 @@ import { cors } from "npm:hono@4.13.16/cors";
 import { logger } from "npm:hono@4.13.16/logger";
 import { createClient } from "npm:@supabase/supabase-js@2.109.0";
 import { publicSigninFailure } from "../_shared/signin.ts";
+import { revokeLocalSession } from "../_shared/sessionLogout.ts";
 import {
   diagnosisVersionForAnswers,
   isCompatibleDiagnosisVersion,
@@ -61,6 +62,16 @@ function createPublicClient(config: ServerConfig) {
       detectSessionInUrl: false,
     },
   })
+}
+
+class SessionCleanupError extends Error {}
+
+// Only a successful /signin response transfers ownership to the learner.
+// Use the JWT issued to this request, never the caller's headers or a user ID.
+async function closeTemporarySession(config: ServerConfig, accessToken: string) {
+  if (!await revokeLocalSession(config.supabaseUrl, config.anonKey, accessToken)) {
+    throw new SessionCleanupError()
+  }
 }
 
 async function readPublicSignupSetting(config: ServerConfig): Promise<boolean | null> {
@@ -261,39 +272,47 @@ app.post("/signup", async (c) => {
       return c.json({ error: "メールアドレスとパスワードを確認してください" }, 400)
     }
 
-    if (!data.user) {
-      return c.json({ error: "ユーザー作成結果を確認できません" }, 500)
-    }
-
-    if (!data.session) {
-      // Supabase may return an obfuscated user for a repeated signup.
-      return c.json({ success: true, emailConfirmationRequired: true })
-    }
-
-    const userClient = createUserClient(config, data.session.access_token)
-    const { profile, errorCode } = await readOwnProfile(userClient, data.user.id)
-    if (!profile || profile.displayName !== displayName) {
-      // Profile creation is part of the Auth insert transaction. A failed read
-      // does not show that this request created an account that we can delete.
-      console.log(`サインアップprofile検証エラー: ${errorCode ?? "missing-or-mismatched"}`)
-      return c.json({ error: "必須プロフィールを確認できませんでした" }, 500)
-    }
-
-    if (consent !== undefined) {
-      const { data: progress, error: progressError } = await userClient.rpc("get_experiment_progress")
-      if (progressError || !progress?.metrics_scope || progress.needs_initial_assessment !== true) {
-        return c.json({ error: "アカウントを作成しましたが、研究参加の登録を確認できません。診断前に研究担当者にご相談ください。" }, 503)
+    try {
+      if (!data.user) {
+        return c.json({ error: "ユーザー作成結果を確認できません" }, 500)
       }
-    }
 
-    return c.json({
-      success: true,
-      emailConfirmationRequired: false,
-      userId: data.user.id,
-      email: data.user.email,
-      displayName: profile.displayName,
-    })
+      if (!data.session) {
+        // Supabase may return an obfuscated user for a repeated signup.
+        return c.json({ success: true, emailConfirmationRequired: true })
+      }
+
+      const userClient = createUserClient(config, data.session.access_token)
+      const { profile, errorCode } = await readOwnProfile(userClient, data.user.id)
+      if (!profile || profile.displayName !== displayName) {
+        // Profile creation is part of the Auth insert transaction. A failed read
+        // does not show that this request created an account that we can delete.
+        console.log(`サインアップprofile検証エラー: ${errorCode ?? "missing-or-mismatched"}`)
+        return c.json({ error: "必須プロフィールを確認できませんでした" }, 500)
+      }
+
+      if (consent !== undefined) {
+        const { data: progress, error: progressError } = await userClient.rpc("get_experiment_progress")
+        if (progressError || !progress?.metrics_scope || progress.needs_initial_assessment !== true) {
+          return c.json({ error: "アカウントを作成しましたが、研究参加の登録を確認できません。診断前に研究担当者にご相談ください。" }, 503)
+        }
+      }
+
+      return c.json({
+        success: true,
+        emailConfirmationRequired: false,
+        userId: data.user.id,
+        email: data.user.email,
+        displayName: profile.displayName,
+      })
+    } finally {
+      if (data.session) await closeTemporarySession(config, data.session.access_token)
+    }
   } catch (error) {
+    if (error instanceof SessionCleanupError) {
+      console.log("サインアップ時の一時セッション終了に失敗")
+      return c.json({ error: "登録時の一時セッション終了を確認できません。再登録せず、研究担当者にご相談ください。" }, 503)
+    }
     const configResponse = serverConfigErrorResponse(c, error)
     if (configResponse) return configResponse
 
@@ -325,29 +344,40 @@ app.post("/signin", async (c) => {
     const config = getServerConfig()
     const publicClient = createPublicClient(config)
     const { data, error } = await publicClient.auth.signInWithPassword({ email: loginEmail, password })
-    if (error || !data.session || !data.user) {
-      console.log(`サインインエラー: ${error?.code ?? "session not returned"}`)
-      const failure = publicSigninFailure(error ?? undefined)
-      return c.json({ error: failure.message }, failure.status)
-    }
+    let handedOff = false
+    try {
+      if (error || !data.session || !data.user) {
+        console.log(`サインインエラー: ${error?.code ?? "session not returned"}`)
+        const failure = publicSigninFailure(error ?? undefined)
+        return c.json({ error: failure.message }, failure.status)
+      }
 
-    const { profile, errorCode } = await readOwnProfile(
-      createUserClient(config, data.session.access_token),
-      data.user.id,
-    )
-    if (!profile) {
-      console.log(`サインインprofile取得エラー: ${errorCode ?? "missing"}`)
-      return c.json({ error: "必須プロフィールを確認できないためログインできません" }, errorCode ? 500 : 409)
-    }
+      const { profile, errorCode } = await readOwnProfile(
+        createUserClient(config, data.session.access_token),
+        data.user.id,
+      )
+      if (!profile) {
+        console.log(`サインインprofile取得エラー: ${errorCode ?? "missing"}`)
+        return c.json({ error: "必須プロフィールを確認できないためログインできません" }, errorCode ? 500 : 409)
+      }
 
-    return c.json({
-      success: true,
-      accessToken: data.session.access_token,
-      userId: data.user.id,
-      email: data.user.email,
-      displayName: profile.displayName,
-    });
+      const response = c.json({
+        success: true,
+        accessToken: data.session.access_token,
+        userId: data.user.id,
+        email: data.user.email,
+        displayName: profile.displayName,
+      });
+      handedOff = true
+      return response
+    } finally {
+      if (!handedOff && data.session) await closeTemporarySession(config, data.session.access_token)
+    }
   } catch (error) {
+    if (error instanceof SessionCleanupError) {
+      console.log("サインイン時の一時セッション終了に失敗")
+      return c.json({ error: "ログイン時の一時セッション終了を確認できません。研究担当者にご相談ください。" }, 503)
+    }
     console.log(`サインイン処理エラー: ${error instanceof Error ? error.name : "unknown"}`);
     return c.json({ error: "サインインに失敗しました" }, 500);
   }
