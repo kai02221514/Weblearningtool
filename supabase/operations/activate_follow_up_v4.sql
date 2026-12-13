@@ -15,7 +15,7 @@ declare
 begin
   lock table experiment_private.survey_versions in share row exclusive mode;
   select version into strict current_version from experiment_private.survey_versions where active;
-  if current_version not in ('follow-up/1','follow-up/2','follow-up/3','follow-up/4') then
+  if current_version not in ('follow-up/1','follow-up/2','follow-up/3','follow-up/4','follow-up/5') then
     raise exception 'Unexpected active questionnaire. Refusing to replace it.';
   end if;
   select * into strict form from experiment_private.survey_versions where version='follow-up/4';
