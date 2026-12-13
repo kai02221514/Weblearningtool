@@ -1,7 +1,7 @@
 import { summarize } from './summary.mjs'
 import { describe, expect, it } from 'vitest'
 import { loadSelection, combine } from './dataset.mjs'
-import { scope, reports, toCsv, questionReport, isRevisedItem } from './reports.mjs'
+import { scope, reports, scoringSheet, toCsv, questionReport, isRevisedItem } from './reports.mjs'
 import { sampleFiles } from './sample.mjs'
 
 function file(name, text, dir = 'extra') {
@@ -184,4 +184,20 @@ describe('設問の参照先', () => {
     expect(row('material_difficulty_css')[6]).toBe('参照記録なし')
     expect(row('learning_continuation_intent')[6]).toBe('学習全体')
   })
+})
+
+it('採点用CSVには本文や概念を複製せず、本文のある参加者と単元だけを未採点で出す', () => {
+  const reflections = Array.from({ length: 6 }, (_, i) => ({
+    participant_id: i < 3 ? 'a' : 'b', node_id: 'node-' + i, version: 'v1',
+    concept_ids: '["concept"]', note: i === 5 ? '　 ' : '合成メモ' + i,
+  }))
+  const sheet = scoringSheet(reflections)
+  expect(sheet.note).toContain('2人・5件 ／ 本文なし 1件')
+  expect(sheet.rows).toHaveLength(5)
+  expect(sheet.rows[0]).toEqual(['a', 'node-0', 'v1', '', ''])
+  expect(toCsv(sheet)).not.toMatch(/合成メモ|concept|node-5/)
+  const { rows } = scope({ participants: [{ participant_id: 'a' }, { participant_id: 'b' }], reflections }, {}, 'b')
+  expect(scoringSheet(rows.reflections).note).toContain('1人・2件')
+  expect(scoringSheet([]).note).toContain('記録なし')
+  expect(scoringSheet([reflections[5]]).rows).toEqual([])
 })

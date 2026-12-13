@@ -122,6 +122,15 @@ npm run research:operations -- export-reflections /path/to/study/reflections</pr
             </button>
           </div>
           <p id="note"></p>
+          <section id="scoring" hidden>
+            <div class="line">
+              <h3>行動計画の具体性</h3>
+              <button id="save-scoring">採点用CSVを保存</button>
+            </div>
+            <p id="scoring-count"></p>
+            <p>0 行動の記載なし　1 意向のみ　2 対象あり　3 対象と方法あり</p>
+            <p>下のメモを参照し、CSVに評価値と判断根拠を記入します。未採点は空欄のままにしてください。採点用CSVには本文を含めません。</p>
+          </section>
           <div id="table"></div>
           <div class="line" id="pages"><span id="range"></span><div class="controls"><button id="prev">前へ</button><button id="next">次へ</button></div></div>
           <section id="questions" hidden><div class="line"><h3>設問別の集計</h3><button id="save-summary">集計をCSVで保存</button></div><div id="question-results"></div></section>

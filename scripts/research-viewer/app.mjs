@@ -1,7 +1,7 @@
 import { destination, snapshot } from './transport.mjs'
 import { combine, loadSelection } from './dataset.mjs'
 import { answerStates, summarize, visitVersions } from './summary.mjs'
-import { reports, scope, toCsv, questionReport, isRevisedItem } from './reports.mjs'
+import { reports, scope, scoringSheet, toCsv, questionReport, isRevisedItem } from './reports.mjs'
 import { sampleFiles } from './sample.mjs'
 
 const element = id => document.getElementById(id)
@@ -151,6 +151,14 @@ function redraw() {
     if (title === 'アンケート提出') count.append(surveyCounts)
     return block
   }))
+  clearScoring()
+  if (current.id === 'reflections') {
+    const sheet = scoringSheet(rows.reflections)
+    element('scoring').hidden = false
+    element('scoring-count').textContent = sheet.note
+    element('save-scoring').disabled = !sheet.rows.length
+    element('save-scoring').onclick = () => download(sheet)
+  }
   element('title').replaceChildren(document.createTextNode(current.title), node('small', current.rows.length + '件'))
   element('note').textContent = current.note
   element('download').disabled = !current.rows.length
@@ -176,7 +184,14 @@ function reset() {
   redraw()
 }
 
+function clearScoring() {
+  element('scoring').hidden = true
+  element('scoring-count').textContent = ''
+  element('save-scoring').onclick = null
+}
+
 function clear() {
+  clearScoring()
   revision++
   data = current = undefined
   source = ''
