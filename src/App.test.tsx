@@ -10,6 +10,8 @@ import { getDiagnosis, saveDiagnosis, signin, signup } from './utils/auth'
 import { loadCompletedNodes } from './utils/learningProgress'
 import { savePracticeReview } from './utils/learningRecords'
 
+vi.mock('../supabase/functions/_shared/sessionLogout', () => ({ revokeLocalSession: async () => true }))
+
 vi.mock('./utils/metacognition', () => ({
   loadMetacognition: vi.fn(async () => []),
   completeUnitWithMetacognition: vi.fn(async () => null),

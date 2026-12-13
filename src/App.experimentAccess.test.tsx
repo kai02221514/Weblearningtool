@@ -109,7 +109,12 @@ describe('experiment participant access and logout', () => {
     )
     expect(loadMetacognition).toHaveBeenCalledWith('synthetic-access-token')
 
+    request.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await user.click(screen.getByRole('button', { name: 'ログイン画面へ戻る' }))
+    expect(request).toHaveBeenLastCalledWith('https://supabase.example.invalid/auth/v1/logout?scope=local', expect.objectContaining({
+      method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store', keepalive: true,
+      headers: { apikey: 'synthetic-publishable-key', Authorization: 'Bearer synthetic-access-token' },
+    }))
     vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: {
       answers: { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'unknown' },
       diagnosisVersion: 'diagnosis-k/v1', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
@@ -127,6 +132,23 @@ describe('experiment participant access and logout', () => {
     expect(screen.getByRole('heading', { name: '学習記録' })).not.toBeNull()
     expect(screen.getByText('見出しの構造を練習した。')).not.toBeNull()
     expect(screen.getByText('HTMLで見出しや段落などの構造を表す')).not.toBeNull()
+    expect(request).toHaveBeenCalledTimes(3)
+  })
+
+  it('locks the learner screen immediately and reports an unconfirmed logout without reauthentication', async () => {
+    let finish: (response: Response) => void
+    const request = stubExperimentResponses(
+      new Response(null, { status: 403 }),
+      new Promise<Response>(resolve => { finish = resolve }),
+    )
+    const user = await signIn()
+    await user.click(await screen.findByRole('button', { name: 'ログイン画面へ戻る' }))
+    expect(screen.getByText('ログアウトしています…')).toBeTruthy()
+    expect(screen.queryAllByRole('combobox')).toHaveLength(0)
+    expect(screen.queryByLabelText('パスワード')).toBeNull()
+    finish(new Response(null, { status: 401 }))
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバー側のログアウトを確認できませんでした')
+    expect(screen.getByLabelText<HTMLInputElement>('パスワード').value).toBe('')
     expect(request).toHaveBeenCalledTimes(2)
   })
 
@@ -234,8 +256,14 @@ describe('experiment participant access and logout', () => {
     expect(screen.queryByRole('button', { name: 'ログインする' })).toBeNull()
     expect(screen.getByRole('button', { name: '未送信の記録を保存せずログイン画面へ戻る' })).not.toBeNull()
 
+    const logout = 'https://supabase.example.invalid/auth/v1/logout?scope=local'
+    expect(request.mock.calls.some(([url]) => url === logout)).toBe(false)
+    request.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    request.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await user.click(retry)
     expect(await screen.findByRole('button', { name: 'ログインする' })).not.toBeNull()
+    expect(request.mock.calls.slice(-2).map(([url]) => url)).toEqual([logout, logout])
+    expect(screen.queryByRole('alert')).toBeNull()
 
     const eventRequests = request.mock.calls.filter(
       ([url]) => url === 'https://supabase.example.invalid/rest/v1/rpc/log_experiment_survey_event',
@@ -678,13 +706,22 @@ it('re-authenticates the same learner after a 401 without dropping the pending s
     userId, success: true, displayName: '合成利用者',
     accessToken: 'head.' + btoa(JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600, sequence })) + '.signature',
   })
+  const initial = login('learner', 1)
+  const rejected = login('other', 2)
   const renewed = login('learner', 3)
-  vi.mocked(signin).mockResolvedValueOnce(login('learner', 1)).mockResolvedValueOnce(login('other', 2)).mockResolvedValueOnce(renewed)
+  vi.mocked(signin).mockResolvedValueOnce(initial).mockResolvedValueOnce(rejected).mockResolvedValueOnce(renewed)
   const request = stubExperimentResponses(
     Response.json(ticket), progressResponse([...EXPERIMENT_NODE_IDS], false, true, 'roles_unknown'),
     new Response(null, { status: 401 }),
+    new Response(null, { status: 204 }), // Rejected account
+    new Response(null, { status: 204 }), // Superseded login
     Response.json({ ...ticket, feedback: '続けたい', answers: { learning_continuation_intent: 5 } }),
+    new Response(null, { status: 204 }), // Current login
   )
+  const expectLogout = (index: number, token: string) => {
+    expect(request.mock.calls[index][0]).toBe('https://supabase.example.invalid/auth/v1/logout?scope=local')
+    expect(request.mock.calls[index][1]?.headers).toMatchObject({ Authorization: 'Bearer ' + token })
+  }
   const user = await signIn(EXPERIMENT_CURRICULUM)
   const comment = await screen.findByRole('textbox', { name: /感想・意見/ })
   fireEvent.change(comment, { target: { value: '続けたい' } })
@@ -694,14 +731,20 @@ it('re-authenticates the same learner after a 401 without dropping the pending s
   await user.type(dialog.getByLabelText('パスワード'), 'synthetic')
   await user.click(dialog.getByRole('button', { name: '再ログインして続ける' }))
   expect(await dialog.findByRole('alert')).toBeTruthy()
-  expect(request).toHaveBeenCalledTimes(3)
+  expect(request).toHaveBeenCalledTimes(4)
+  expectLogout(3, rejected.accessToken)
   expect(comment).toBe(screen.getByDisplayValue('続けたい'))
   await user.type(dialog.getByLabelText('パスワード'), 'synthetic')
   await user.click(dialog.getByRole('button', { name: '再ログインして続ける' }))
   await screen.findByText('回答を保存しました。')
-  expect(request).toHaveBeenCalledTimes(4)
-  expect(request.mock.calls[3][1]?.body).toBe(request.mock.calls[2][1]?.body)
-  expect(request.mock.calls[3][1]?.headers).toMatchObject({ Authorization: 'Bearer ' + renewed.accessToken })
+  expect(request).toHaveBeenCalledTimes(6)
+  expectLogout(4, initial.accessToken)
+  expect(request.mock.calls[5][1]?.body).toBe(request.mock.calls[2][1]?.body)
+  expect(request.mock.calls[5][1]?.headers).toMatchObject({ Authorization: 'Bearer ' + renewed.accessToken })
   expect(signin).toHaveBeenLastCalledWith({ email: 'synthetic@example.invalid', password: 'synthetic' })
   expect(screen.getByText('続けたい')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'ログイン画面へ戻る' }))
+  await screen.findByRole('button', { name: 'ログインする' })
+  expectLogout(6, renewed.accessToken)
+  expect(screen.queryByText(/ログアウトを確認できません/)).toBeNull()
 })

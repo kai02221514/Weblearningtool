@@ -1,4 +1,4 @@
-import { LearnerSession, type LearnerAccess } from './utils/learnerSession'
+import { endLearnerAccess, LearnerSession, type LearnerAccess } from './utils/learnerSession'
 import { LearnerReauthentication } from './components/LearnerReauthentication'
 import { trackLearningActivity } from './utils/learningActivity'
 import { getReflectionOptions } from './features/route/reflectionOptions'
@@ -166,6 +166,7 @@ export default function App({
   const [progress, setProgress] = useState<Progress>(() => createInitialProgress(learningNodes))
   const practiceDrafts = useRef<Record<string, string>>({})
   const activeSession = useRef<LearnerAccess | null>(null)
+  const [logoutStatus, setLogoutStatus] = useState<'pending' | 'unconfirmed' | null>(null)
   const [reauthenticate, setReauthenticate] = useState(false)
   useLayoutEffect(() => () => {
     if (activeSession.current instanceof LearnerSession) activeSession.current.close()
@@ -692,9 +693,15 @@ export default function App({
   }
 
   const handleReturnToLogin = () => {
-    if (activeSession.current instanceof LearnerSession) activeSession.current.close()
-    setReauthenticate(false)
+    const session = activeSession.current
+    if (!session) return
+    // Lock the screen and discard local state even if Auth is unreachable.
     activeSession.current = null
+    setLogoutStatus('pending')
+    void endLearnerAccess(session).then(confirmed => {
+      setLogoutStatus(confirmed ? null : 'unconfirmed')
+    })
+    setReauthenticate(false)
     clearResearchAccess()
     setMetacognition([])
     setLogoutSaveFailed(false)
@@ -741,9 +748,13 @@ export default function App({
   let page: ReactNode
   switch (phase) {
     case 'auth': {
+      if (logoutStatus === 'pending') {
+        return <div className="min-h-screen flex items-center justify-center" role="status">ログアウトしています…</div>
+      }
       const participantSignup = experimentMode && experimentSignupEnabled && !submissionMode
       return <Auth
         onSigninSuccess={handleSigninSuccess}
+        logoutUnconfirmed={logoutStatus === 'unconfirmed'}
         allowSignup={!experimentMode || participantSignup}
         participantSignup={participantSignup}
       />
