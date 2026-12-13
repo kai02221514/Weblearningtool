@@ -169,20 +169,23 @@ it('keeps old forms unchanged and renders submitted feedback as plain text', () 
   expect(screen.getByText('<strong>感想</strong>')).toBeTruthy()
 })
 
-it('keeps all 15 eligible ratings mandatory while allowing an empty comment on the current form', async () => {
+it.each([15, 17])('requires all %i eligible ratings and allows an empty comment', async count => {
+  const revised = count === 17
   const ids = [
-    'next_clarity', 'reason_understanding', 'recommendation_acceptance', 'order_fit',
+    'next_clarity', 'reason_understanding', 'recommendation_acceptance',
+    ...(revised ? ['reason_acceptance', 'timing_fit'] : ['order_fit']),
     'error_explanation', 'review_guidance',
     'material_difficulty_html', 'material_difficulty_css', 'material_difficulty_js',
     'practice_difficulty_html', 'practice_difficulty_css', 'practice_difficulty_js',
-    'reflection_understanding', 'reflection_next_action', 'continuation_intent',
+    'reflection_understanding', revised ? 'reflection_future_practice' : 'reflection_next_action',
+    'continuation_intent', ...(revised ? ['learning_continuation_intent'] : []),
   ]
   const scale = ['全くそう思わない', 'あまりそう思わない', 'どちらともいえない', 'ややそう思う', 'とてもそう思う']
     .map((label, i) => ({ value: i + 1, label }))
   const difficulty = ['易しすぎた', 'やや易しかった', 'ちょうどよかった', 'やや難しかった', '難しすぎた']
     .map((label, i) => ({ value: i + 1, label }))
   const survey: ExperimentSurvey = {
-    id: 'synthetic-current', version: 'follow-up/2', answers: null, feedback_enabled: true, scale,
+    id: 'synthetic-current', version: revised ? 'follow-up/3' : 'follow-up/2', answers: null, feedback_enabled: true, scale,
     questions: ids.map(id => ({
       id, text: id, available: true, scale: id.includes('_difficulty_') ? difficulty : undefined,
     })),
@@ -190,7 +193,7 @@ it('keeps all 15 eligible ratings mandatory while allowing an empty comment on t
   const onSubmit = vi.fn()
   render(<SurveyWithDraft survey={survey} onSubmit={onSubmit} />)
   const groups = screen.getAllByRole('group')
-  expect(groups).toHaveLength(15)
+  expect(groups).toHaveLength(count)
   expect(screen.getByRole('textbox', { name: /任意/ })).toBeTruthy()
   const submit = screen.getByRole<HTMLButtonElement>('button', { name: '回答を保存する' })
   for (const group of groups) {
