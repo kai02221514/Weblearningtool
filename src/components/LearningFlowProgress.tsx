@@ -119,7 +119,7 @@ export function LearningFlowProgress({
                 <Dialog.Title>{review.label}を見返す</Dialog.Title>
                 <Dialog.Close type="button" className="learning-return">{returnLabel} <kbd aria-hidden="true">Esc</kbd></Dialog.Close>
                 <Dialog.Description className="learning-key-guide">
-                  {visibleSteps.slice(0, currentIndex).map((step, index) => (
+                  {currentIndex === 1 ? '回答はそのまま残ります。' : visibleSteps.slice(0, currentIndex).map((step, index) => (
                     <button type="button" key={step.id} aria-pressed={index === reviewIndex}
                       onClick={() => open(index)}>{step.label}</button>
                   ))}

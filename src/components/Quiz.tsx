@@ -437,11 +437,11 @@ export function Quiz({
                         <RadioGroupItem
                           value={choice.id}
                           id={optionId}
+                          aria-label={`${index + 1}. ${choice.label}`}
                           aria-keyshortcuts={String(index + 1)}
                         />
                         <span className="min-w-0 flex-1" style={{ overflowWrap: 'anywhere' }}>
                           <kbd className="quiz-choice-key" aria-hidden="true">{index + 1}</kbd>
-                          <span className="sr-only">{index + 1}. </span>
                           {choice.presentation === 'code' ? (
                             <pre className="inline-block align-top whitespace-pre-wrap font-mono text-sm">
                               {choice.label}
