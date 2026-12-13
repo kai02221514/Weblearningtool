@@ -28,7 +28,7 @@ function loadExample(example: LearningMaterialExample) {
 afterEach(() => document.body.replaceChildren())
 
 it('keeps 44 sections and 19 numbered examples with exercises starting in the second unit', () => {
-  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v10')
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v11')
   const units = EXPERIMENT_NODES.map(node => resolveLearningMaterial(node.id)!)
   expect(units.map(unit => unit.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
   const sections = units.flatMap(unit => unit.sections)

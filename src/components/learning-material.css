@@ -382,6 +382,11 @@
   .material-example { padding: .7rem; }
 }
 
+@container (max-width: 18rem) {
+  /* Keep the form controls visible without changing the HTML being taught. */
+  .material-static-example { margin-inline: -.5rem; }
+}
+
 @media (max-width: 40rem) {
   [data-experiment-lesson] [data-slot="card-content"],
   [data-experiment-lesson] [data-slot="card-header"] {

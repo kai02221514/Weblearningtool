@@ -114,6 +114,13 @@ it.each([
   ['html-810', '2.2', '段落を書き換えた後', '<p>終わったら印を付けます。</p>'],
   ['html-840', '3.1', '段落の中で改行した場合', '<p>水をやる\n本を返す</p>'],
   ['html-840', '3.4', '二件を加えた後の一覧', '  <li>本を返す</li>'],
+  ['html-880', '4.1', '入力欄とボタンをまとめたフォーム', [
+    '<form>',
+    '  <label for="task-text">やること</label>',
+    '  <input type="text" id="task-text">',
+    '  <button type="submit">追加</button>',
+    '</form>',
+  ].join('\n')],
 ])('renders the exact HTML next to the comparison in %s section %s', (nodeId, number, label, fragment) => {
   render(<LearningModule currentNodeId={nodeId} currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
   const frame = within(sectionAt(number)).getByTitle(label + ' のプレビュー')

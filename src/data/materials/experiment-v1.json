@@ -1,5 +1,5 @@
 {
-  "version": "experiment-lessons/v10",
+  "version": "experiment-lessons/v11",
   "materials": [
     {
       "nodeId": "html-800",
@@ -270,10 +270,6 @@
               "language": "html",
               "content": "<h1>今日のやること</h1>\n<p>終わったら印を付けます。</p>",
               "previewLabel": "段落を書き換えた後"
-            },
-            {
-              "kind": "paragraph",
-              "content": "今度は見出しだけを「明日のやること」に変えるとしたら、どこを書き換えますか。文字の大きさや色が変わっても、主な見出しは `<h1>` と `</h1>` で探せます。"
             }
           ]
         },
@@ -389,7 +385,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "二つのタグを正しい順に閉じても、`</strong>` を句点の後ろに置くと、「を読みます。」までが重要な部分になります。閉じる順番と、どの文字まで囲んだかを両方確かめましょう。"
+              "content": "二つのタグを正しい順に閉じても、`</strong>` を句点の後ろに置くと、「を読みます。」までが重要な部分になります。実際にコードを書くときには、閉じる順番と、どの文字まで囲んだかを両方確かめましょう。"
             }
           ]
         },
@@ -485,7 +481,7 @@
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "「水をやる」と「本を返す」は、どちらを先にしてもかまいません。順番を指定しない一覧は `ul` で囲み、その中で一件ずつを `li` で囲みます。`li` の最初の文字は、小文字のエルです。"
+              "content": "リストの順番を指定しない一覧は `ul` で囲み、その中で一件ずつを `li` で囲みます。`li` の最初の文字は、小文字のエルです。"
             },
             {
               "kind": "example",
@@ -560,10 +556,6 @@
               "language": "html",
               "content": "<ul id=\"task-list\">\n  <li>水をやる</li>\n  <li>本を返す</li>\n</ul>",
               "previewLabel": "二件を加えた後の一覧"
-            },
-            {
-              "kind": "paragraph",
-              "content": "三件目を足すなら、どこでしょうか。「本を返す」の `</li>` と `</ul>` の間です。`</ul>` の後に書くと、この一覧の外に出てしまいます。"
             }
           ],
           "troubleshooting": {
@@ -652,7 +644,8 @@
             {
               "kind": "code",
               "language": "html",
-              "content": "<form>\n  <label for=\"task-text\">やること</label>\n  <input type=\"text\" id=\"task-text\">\n  <button type=\"submit\">追加</button>\n</form>"
+              "content": "<form>\n  <label for=\"task-text\">やること</label>\n  <input type=\"text\" id=\"task-text\">\n  <button type=\"submit\">追加</button>\n</form>",
+              "previewLabel": "入力欄とボタンをまとめたフォーム"
             },
             {
               "kind": "table",
@@ -719,7 +712,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "同じ文書の中では、別の欄に同じ `id` を付けないようにしましょう。見本の枠は一つずつ別の文書なので、枠をまたいで同じ目印を使えます。ラベルを正しく結び付けると、読み上げソフトを使う人にも欄の目的が伝わります。"
+              "content": "同じ文書の中では、別の欄に同じ `id` を付けないようにしましょう。見本の枠は一つずつ別の文書なので、枠をまたいで同じ目印を使えます。"
             }
           ],
           "troubleshooting": {
