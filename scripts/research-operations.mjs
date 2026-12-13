@@ -43,7 +43,7 @@ async function run() {
   const validWithdrawal = command === 'withdraw-confirmed'
     && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(target ?? '')
   if (extra || !target || (!exportSpec && !validWithdrawal)) {
-    throw new Error('使用方法: npm run research:operations -- export <新規ディレクトリ> / export-reflections <新規ディレクトリ> / withdraw-confirmed <仮名ID>')
+    throw new Error('使用方法: npm run research:operations -- export <新規ディレクトリ> / export-reflections <新規ディレクトリ> / export-metrics <新規ディレクトリ> / withdraw-confirmed <仮名ID>')
   }
   const email = process.env.RESEARCH_OPERATOR_EMAIL?.trim()
   if (!email) throw new Error('研究者のログインメールを指定してください。')

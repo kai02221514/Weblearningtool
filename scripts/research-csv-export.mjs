@@ -6,7 +6,7 @@ export { csvExports } from './research-csv-schema.mjs'
 function csvCell(value, column) {
   if (value == null) return ''
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
-  const formulaStart = column === 'note' ? /^(?:[\t\r\n]|\s*[=+@\-＝＋＠－])/u : /^\s*[=+@-]/u
+  const formulaStart = column === 'note' || column === 'feedback' ? /^(?:[\t\r\n]|\s*[=+@\-＝＋＠－])/u : /^\s*[=+@-]/u
   const safe = typeof value === 'string' && formulaStart.test(text) ? "'" + text : text
   return '"' + safe.replaceAll('"', '""') + '"'
 }
