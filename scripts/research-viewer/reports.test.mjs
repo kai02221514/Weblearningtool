@@ -146,3 +146,42 @@ it('separates support displays, frozen references and valid responses by origin 
     originLabel: '教材由来', displayed: 1, referenced: 0, median: null,
   })
 })
+
+describe('設問の参照先', () => {
+  it('票の推薦、エラー、教材・実践、振り返りを発行時の履修で照合する', async () => {
+    const { tables: t } = await sample()
+    const s = t.surveys[0]
+    const v = t.visits.find(v => v.visit_id === 'V1')
+    const review = { ...v, visit_id: 'retry', display_id: '', entry: 'support', visit_sequence: '4' }
+    t.visits.push(review)
+    t.errors[0].visit_id = 'V3'
+    t.errors[0].origin = 'natural'
+    const q = t.answers.find(a => a.reference_visit_id === 'V1')
+    q.reference_visit_id = review.visit_id
+    const r = report(t, 'references')
+    const row = id => r.rows.find(row => row.at(-1) === id && row.at(-2) === s.survey_id)
+    expect(row('reason_acceptance').slice(5, 12)).toEqual([expect.stringContaining('css-811'), '推薦から開始', '', '1', 'V1', 'D1', '1'])
+    expect(row('error_explanation').slice(5, 10)).toEqual([expect.stringContaining('js-810'), '自発のエラー', '別単元', '3', 'V3'])
+    expect(row('reflection_future_practice')[9]).toBe('V2')
+    expect(row('material_difficulty_css')[7]).toBe('同一単元・別履修')
+    expect(row('material_difficulty_css').slice(15, 18)).toEqual([undefined, 0, ''])
+    expect(row('reason_acceptance')[15]).toBeTruthy()
+    expect(toCsv(r)).toContain('"retry"')
+    expect(r.rows.some(row => row[3] === '提出前')).toBe(true)
+  })
+  it('表示候補だけの場合、対象外、参照なし、学習全体を区別する', async () => {
+    const { tables: t } = await sample()
+    t.surveys[0].visit_id = ''
+    const q = t.answers.find(a => a.question_id === 'review_guidance')
+    q.state = 'not_applicable'
+    delete t.answers.find(a => a.reference_visit_id === 'V1').reference_visit_id
+    const r = report(t, 'references')
+    const row = id => r.rows.find(row => row.at(-1) === id)
+    expect(row('reason_acceptance')[6]).toBe('候補表示のみ')
+    expect(row('reason_acceptance')[9]).toBeUndefined()
+    expect(row('review_guidance')[6]).toBe('対象外')
+    expect(row('review_guidance')[12]).toBeUndefined()
+    expect(row('material_difficulty_css')[6]).toBe('参照記録なし')
+    expect(row('learning_continuation_intent')[6]).toBe('学習全体')
+  })
+})
