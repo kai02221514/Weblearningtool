@@ -332,7 +332,7 @@ function inspectEvents(records) {
 }
 
 // File selection without a manifest is limited to independent supplemental tables.
-function parseBundle(files, folder) {
+export function parseBundle(files, folder) {
   const hasManifest = files.has('manifest.csv')
   const separate = files.has('reflections.csv') ? 'reflections/1' : 'metrics/1'
   if (!hasManifest && (folder || [...files.keys()].some(name => !Object.hasOwn(layouts[separate], name.slice(0, -4))))) {
