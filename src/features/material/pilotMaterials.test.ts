@@ -204,8 +204,10 @@ function getMaterialDisplayTokens(material: LearningMaterialDefinition): Display
   return material.sections.flatMap(section => [
     textToken(section.title),
     ...section.blocks.flatMap(block => {
+      if (block.kind === 'comparison') return [textToken(block.task), textToken(block.observe), ...block.cases.map(item => codeToken(item.code))]
       if (block.kind === 'paragraph') return [textToken(block.content)]
       if (block.kind === 'code') return [codeToken(block.content)]
+      if (block.kind === 'exampleRef') return [textToken(block.task), textToken(block.observe)]
       if (block.kind === 'example') {
         const sources = [block.html, block.css, block.javascript].filter((source): source is string => source !== undefined)
         return [textToken(block.title), ...sources.map(codeToken), textToken(block.observe)]
@@ -262,6 +264,8 @@ function getMaterialText(nodeId: (typeof PILOT_MATERIAL_NODE_IDS)[number]): stri
       section.title,
       ...section.blocks.flatMap(block => {
         if (block.kind === 'paragraph' || block.kind === 'code') return [block.content]
+        if (block.kind === 'comparison') return [block.task, block.observe, ...block.cases.map(item => item.code)]
+        if (block.kind === 'exampleRef') return [block.task, block.observe]
         if (block.kind === 'example') return [block.title, block.html, block.css ?? '', block.javascript ?? '', block.observe]
         if (block.kind === 'list') return [...block.items]
         return [...block.headers, ...block.rows.flat()]

@@ -1,6 +1,6 @@
 import { MAX_REFLECTION_SELECTIONS } from '../features/route/reflectionOptions'
 import './reflection-preference.css'
-import { useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
@@ -33,14 +33,14 @@ function Choice({ number, ...props }: ComponentProps<'input'> & { number: number
   )
 }
 
-function handleReflectionKey(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+function handleReflectionKey(event: KeyboardEvent, page: HTMLDivElement) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
     event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
     document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')) return
 
   const target = event.target
-  if (!(target instanceof HTMLElement) ||
-    target.closest('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable], a, select')) return
+  if (!(target instanceof HTMLElement) || (target !== document.body && !page.contains(target)) ||
+    target.closest('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable], [role="textbox"], a, select')) return
   if (event.repeat) {
     // Holding Enter to reach the button must not also submit or leave the result.
     if (event.key === 'Enter') event.preventDefault()
@@ -48,13 +48,13 @@ function handleReflectionKey(event: KeyboardEvent<HTMLDivElement>) {
   }
   if (event.key === 'Enter') {
     if (target.closest('button')) return
-    const submit = event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]:enabled')
+    const submit = page.querySelector<HTMLButtonElement>('button[type="submit"]:enabled')
     if (!submit) return
     event.preventDefault()
     submit.focus()
   } else if (/^[0-9]$/.test(event.key)) {
-    const choice = event.currentTarget.querySelector<HTMLInputElement | HTMLTextAreaElement>(
-      `[aria-keyshortcuts="${event.key}"]:enabled`,
+    const choice = page.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      `form [aria-keyshortcuts="${event.key}"]:enabled`,
     )
     if (!choice) return
     event.preventDefault()
@@ -111,10 +111,20 @@ export function LearningReflectionForm({
   const [isComplete, setIsComplete] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [completionError, setCompletionError] = useState('')
+  const page = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true })
   }, [])
+  useEffect(() => {
+    if (isSaving) return
+    // Clicking plain text leaves focus on body. Closing a review can return it to the step navigation.
+    const handleKey = (event: KeyboardEvent) => {
+      if (page.current) handleReflectionKey(event, page.current)
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [isSaving])
 
   const hasPrevious = previousRecommendations.length > 0
   let preferenceMessage = hasPrevious ? '前回の希望をそのまま使います。' : '希望を指定せずに進めます。'
@@ -172,7 +182,7 @@ export function LearningReflectionForm({
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-8">
+    <div ref={page} className="min-h-screen bg-gray-50 px-4 py-8">
       <div className="mx-auto max-w-3xl space-y-6">
         {!isComplete && (
           <Button onClick={onDashboard} variant="outline" disabled={isSaving}>
@@ -180,7 +190,7 @@ export function LearningReflectionForm({
           </Button>
         )}
         <LearningFlowProgress currentStep="reflection" nodeId={metacognition?.nodeId} disabled={isComplete || isSaving} />
-        <Card className="reflection-card" onKeyDown={isSaving ? undefined : handleReflectionKey}>
+        <Card className="reflection-card">
           <CardHeader>
             <h1 ref={heading} tabIndex={-1} className="text-lg font-medium">
               {isComplete ? `${currentNodeName} を完了しました` : showsReflection ? '学習の振り返り' : '単元の完了'}
@@ -225,7 +235,7 @@ export function LearningReflectionForm({
                   {metacognition && <span><kbd>0</kbd> 学習メモへ</span>}
                   <span><kbd>Tab</kbd> 次の項目へ</span>
                   <span><kbd>Enter</kbd> 完了ボタンへ、もう一度押して確定</span>
-                  {showsReflection && <span>文字入力中は <kbd>Enter</kbd> で改行</span>}
+                  {showsReflection && <span>文字入力中は <kbd>Enter</kbd> で改行、<kbd>Tab</kbd> で入力欄を出る</span>}
                 </div>
                 <p className="rounded-md bg-blue-50 p-3 text-sm">
                   <strong>「{currentNodeName}」の目標</strong><br />

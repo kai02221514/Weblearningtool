@@ -1,3 +1,4 @@
+import { exampleExcerpt, exampleSources, resolveExample } from './exampleSources'
 import { isLearningNodeId, MVP_NODE_IDS, type LearningNodeId } from '../../domain/mvpScope'
 import {
   MATERIAL_REVIEW_STATUSES,
@@ -18,18 +19,37 @@ function isNonemptyStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && value.every(item => typeof item === 'string')
 }
 
+function isGuide(value: Record<string, unknown>) {
+  const { exampleNumber, task, observe, focus } = value
+  return (value.inputLine === undefined || hasText(value.inputLine)) && hasText(exampleNumber) && /^\d{2}$/.test(exampleNumber) && hasText(task) && hasText(observe)
+    && (focus === undefined || (isRecord(focus)
+      && (focus.language === 'html' || focus.language === 'css' || focus.language === 'javascript')
+      && hasText(focus.from) && (focus.to === undefined || hasText(focus.to))))
+}
+
 function isBlock(value: unknown): value is LearningMaterialBlock {
   if (!isRecord(value)) return false
 
   switch (value.kind) {
+    case 'exampleRef':
+      return isGuide(value) && !('html' in value || 'css' in value || 'javascript' in value)
     case 'example':
-      return hasText(value.title) && hasText(value.html) && hasText(value.observe)
+      return isGuide(value) && hasText(value.title) && hasText(value.html)
         && (value.css === undefined || (hasText(value.css) && !/<\/style[\s/>]/i.test(value.css)))
         && (value.javascript === undefined || (hasText(value.javascript) && !/<\/script[\s/>]/i.test(value.javascript)))
+    case 'comparison':
+      return (value.language === 'css' || value.language === 'javascript')
+        && hasText(value.task) && hasText(value.observe)
+        && Array.isArray(value.cases) && value.cases.length === 2
+        && value.cases.every(item => isRecord(item) && hasText(item.label) && hasText(item.html)
+          && hasText(item.code) && !/<\/(style|script)[\s/>]/i.test(item.code)
+          && (item.setup === undefined || (value.language === 'javascript'
+            && hasText(item.setup) && !/<\/script[\s/>]/i.test(item.setup))))
     case 'paragraph':
-      return hasText(value.content)
+      return hasText(value.content) && (value.summary === undefined || hasText(value.summary))
     case 'code':
       return (value.language === 'html' || value.language === 'css' || value.language === 'javascript') && hasText(value.content)
+        && (value.previewLabel === undefined || (value.language === 'html' && hasText(value.previewLabel)))
     case 'list':
       return typeof value.ordered === 'boolean' && isNonemptyStringArray(value.items)
     case 'table': {
@@ -88,6 +108,15 @@ export function createMaterialCatalog(data: unknown, nodeIds: readonly LearningN
     }
     if (byNodeId.has(material.nodeId)) {
       throw new Error(`Duplicate learning material in ${version}: ${material.nodeId}`)
+    }
+    const sources = exampleSources(material)
+    for (const section of material.sections) {
+      for (const block of [...section.blocks, ...(section.answer ?? [])]) {
+        if (block.kind !== 'example' && block.kind !== 'exampleRef') continue
+        const example = block.kind === 'exampleRef' ? resolveExample(sources, block) : block
+        if (example.inputLine) exampleExcerpt(example, { language: 'html', from: example.inputLine })
+        if (example.focus) exampleExcerpt(example, example.focus)
+      }
     }
     byNodeId.set(material.nodeId, material)
   }

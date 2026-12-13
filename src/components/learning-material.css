@@ -14,6 +14,7 @@
 }
 
 .material-text > .material-section + .material-section {
+  scroll-margin-block-start: 0;
   border-top: 1px solid #d9e2ea;
   padding-top: clamp(1.5rem, 3.5vw, 2.5rem);
 }
@@ -28,6 +29,7 @@
 .material-section > h2 {
   margin: 0;
   color: #15263a;
+  font-weight: 650;
   font-size: clamp(1.125rem, 2.4vw, 1.375rem);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -37,8 +39,27 @@
 .material-section > ol,
 .material-section > ul {
   max-inline-size: 41rem;
+  color: #344e66;
   line-height: 1.9;
   overflow-wrap: anywhere;
+}
+
+/* Restore the markers removed by the global list reset, including in answers. */
+.material-section > :is(ol, ul) {
+  padding-inline-start: 1.75rem;
+}
+
+.material-section > ol {
+  list-style-type: decimal;
+}
+
+.material-section > ul {
+  list-style-type: disc;
+}
+
+.material-section > :is(ol, ul) > li::marker {
+  color: #1e4a72;
+  font-weight: 650;
 }
 
 .material-section > :is(ol, ul) > li + li {
@@ -91,7 +112,6 @@
   background: #f6f8fb;
 }
 
-.material-block-code,
 .material-block-table {
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -139,6 +159,8 @@
 
 .material-example {
   min-width: 0;
+  scroll-margin-block-start: .75rem;
+  overflow-wrap: anywhere;
   margin: .3rem 0;
   border: 1px solid #d9e2ea;
   border-radius: .75rem;
@@ -147,7 +169,7 @@
 }
 
 .material-example-title {
-  margin-block-end: .8rem;
+  margin-block-end: .3rem;
   color: #15263a;
   font-weight: 650;
   line-height: 1.5;
@@ -183,7 +205,8 @@
 }
 
 .material-example-code > pre {
-  max-block-size: 16rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow: auto;
   padding: .7rem;
   font-size: .875rem;
@@ -205,11 +228,11 @@
 
 .material-example-output-header {
   display: flex;
-  min-height: 2.75rem;
+  min-height: 2.25rem;
   align-items: center;
   justify-content: space-between;
   gap: .5rem;
-  padding: .35rem .65rem;
+  padding: .2rem .65rem;
   border-bottom: 1px solid #d9e2ea;
   color: #263e56;
   font-size: .875rem;
@@ -219,21 +242,202 @@
 .material-example-output iframe {
   display: block;
   inline-size: 100%;
-  block-size: 15rem;
+  block-size: 9rem;
   border: 0;
+}
+
+.material-example-output[data-expanded="true"] iframe {
+  block-size: 17rem;
 }
 
 .material-example-observation {
   max-inline-size: 41rem;
-  margin-block-start: .85rem;
+  margin-block-start: .5rem;
   color: #344e66;
   font-size: .9375rem;
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
 
-@media (min-width: 48rem) {
+.material-example-task {
+  color: #203b55;
+  font-size: 1rem;
+  line-height: 1.7;
+  margin: .3rem 0 .8rem;
+}
+
+.material-example-result, .material-full-source {
+  border-top: 1px solid #d5dfeb;
+  margin-top: .75rem;
+  padding-top: .65rem;
+  font-size: .9375rem;
+}
+
+.material-example-code mark {
+  background-color: #234c68;
+  color: #fff;
+  box-shadow: inset 0 -1px #61bfea;
+  padding-block: .1em;
+}
+
+.material-example-code > p > span {
+  margin-inline-start: 1em;
+  color: #d9eaf7;
+  font-weight: 400;
+}
+
+.material-example-links {
+  display: flex;
+  gap: .45rem;
+  flex-wrap: wrap;
+}
+
+.material-example-links button {
+  padding: .33rem .65rem;
+  border-radius: .5rem;
+  background: #eaf2fc;
+  color: #164c87;
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.6;
+}
+
+.material-example-links button:hover {
+  background: #dbeaff;
+}
+
+.material-example:focus-visible,
+.material-example-links button:focus-visible,
+.material-details summary:focus-visible {
+  outline: 2px solid #2063b6;
+  outline-offset: 3px;
+}
+
+[data-experiment-lesson] main,
+[data-experiment-lesson] [data-slot="card"],
+[data-experiment-lesson] [data-slot="card-content"],
+[data-experiment-lesson] [data-slot="tabs"],
+[data-experiment-lesson] [role="tabpanel"] {
+  min-width: 0;
+}
+
+[data-experiment-lesson] > main.max-w-4xl,
+[data-experiment-lesson] > header > .max-w-4xl {
+  max-width: 76rem;
+}
+
+[data-experiment-lesson] > main.max-w-4xl {
+  padding-block: 1rem 2rem;
+}
+
+[data-experiment-lesson] > main > [data-slot="card"] {
+  padding-top: 1rem;
+}
+
+[data-experiment-lesson] .material-example-guide {
+  max-inline-size: none;
+  margin: 0;
+}
+
+[data-experiment-lesson] .material-section {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .9rem;
+}
+[data-experiment-lesson] .material-section > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.material-section > h2:has(+ .material-example-links) {
+  grid-column: 1;
+  align-self: center;
+}
+
+.material-section > .material-example-links {
+  grid-column: 2;
+  align-self: center;
+}
+
+[data-experiment-lesson] .material-section > :is(p, ol, ul) {
+  max-inline-size: 46rem;
+  line-height: 1.85;
+}
+
+@container (min-width: 43rem) {
   .material-example-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 38rem) {
+  .material-section > h2:has(+ .material-example-links),
+  .material-section > .material-example-links {
+    grid-column: 1 / -1;
+  }
+  .material-example-task { font-size: .95rem; }
+  .material-example-code > pre { padding: .55rem; font-size: .825rem; }
+  .material-example { padding: .7rem; }
+}
+
+@container (max-width: 18rem) {
+  /* Keep the form controls visible without changing the HTML being taught. */
+  .material-static-example { margin-inline: -.5rem; }
+}
+
+@media (max-width: 40rem) {
+  [data-experiment-lesson] [data-slot="card-content"],
+  [data-experiment-lesson] [data-slot="card-header"] {
+    padding-inline: .75rem;
+  }
+  [data-experiment-lesson] > main.max-w-4xl { padding-inline: .5rem; }
+  .material-slides > [data-slot="card"] { border: none; }
+  .material-slides > [data-slot="card"] > [data-slot="card-content"] { padding-inline: 0; }
+}
+
+@media (min-width: 68rem) {
+  [data-experiment-lesson]:not(.material-review) .material-text {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 2rem 1.8rem;
+    align-items: start;
+  }
+  [data-experiment-lesson] .material-text > :not(.material-text-nav) {
+    grid-column: 2;
+  }
+  [data-experiment-lesson]:not(.material-review) .material-text-nav {
+    position: sticky;
+    top: 1rem;
+    grid-row: 1 / span var(--lesson-rows);
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+    font-size: .9rem;
+    padding-inline: .9rem;
+  }
+  .material-text-nav ul {
+    display: grid;
+    gap: .7rem;
+  }
+  .material-text-nav li a {
+    padding-left: 2.25rem;
+    text-indent: -2.25rem;
+    text-decoration: none;
+  }
+  .material-text-nav li a:hover { text-decoration: underline; }
+}
+
+.material-comparison {
+  margin-block-end: .75rem;
+}
+
+.material-comparison iframe {
+  block-size: 7rem;
+}
+
+@container (min-width: 43rem) {
+  .material-comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

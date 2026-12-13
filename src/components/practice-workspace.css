@@ -1,7 +1,20 @@
 .practice-page {
-  --practice-border: #dde3ea;
+  --practice-border: #d9e1eb;
+  --practice-font: .9375rem;
+  --practice-code-font: .875rem;
+  min-height: 100dvh;
   --practice-work-height: clamp(17rem, 42vh, 26rem);
   background: #f6f8fb;
+}
+
+.practice-page[data-text-size="small"] {
+  --practice-font: .875rem;
+  --practice-code-font: .8125rem;
+}
+
+.practice-page[data-text-size="large"] {
+  --practice-font: 1.0625rem;
+  --practice-code-font: 1rem;
 }
 
 .practice-page-header {
@@ -37,7 +50,22 @@
   gap: 1rem;
 }
 
-.practice-workspace > * {
+.practice-workspace {
+  font-size: var(--practice-font);
+  color: #17273f;
+}
+
+.practice-workspace > :is(.practice-instructions, .practice-coding, .practice-result) {
+  display: contents;
+}
+
+.practice-instructions > [role="region"] { order: 5; }
+.practice-edit { order: 1; }
+.practice-output { order: 2; }
+.practice-check { order: 3; }
+.practice-finish { order: 4; }
+
+.practice-workspace :is(.practice-edit, .practice-output, .practice-check, .practice-finish) {
   min-width: 0;
 }
 
@@ -66,14 +94,63 @@
   line-height: 1.4;
 }
 
-.practice-panel p,
-.practice-panel li {
+.practice-panel :is(p, li, summary, .practice-condition, .practice-editor-label) {
   overflow-wrap: anywhere;
   line-height: 1.55;
+  font-size: var(--practice-font);
+}
+
+.practice-panel summary {
+  cursor: pointer;
+  color: #244d7b;
+  font-weight: 550;
+}
+
+.practice-check-details {
+  padding: 0 1rem .85rem;
+}
+
+.practice-check-details[open] > summary,
+.practice-preview-steps[open] > summary,
+.practice-auto-conditions[open] > summary {
+  margin-block-end: .6rem;
+}
+
+.practice-visual-conditions > li + li {
+  margin-top: .4rem;
 }
 
 .practice-panel button {
   white-space: normal;
+}
+
+.practice-steps,
+.practice-bullets {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+  line-height: 1.65;
+}
+
+.practice-bullets {
+  list-style-type: disc;
+}
+
+.practice-steps li::marker {
+  color: #165ac3;
+  font-weight: 650;
+}
+
+.practice-steps li + li {
+  margin-top: .5rem;
+}
+
+.practice-edit-jump {
+  margin-inline-end: .6rem;
+  color: #165ac3;
+}
+
+.learning-review-body > .practice-steps {
+  margin-block: .75rem 1.5rem;
 }
 
 .practice-actions {
@@ -90,7 +167,6 @@
 .practice-editor-label {
   display: block;
   margin-bottom: 0.4rem;
-  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -107,8 +183,8 @@
   height: var(--practice-work-height);
   padding: 0.75rem;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.875rem;
-  line-height: 1.5rem;
+  font-size: var(--practice-code-font);
+  line-height: 1.6;
   tab-size: 2;
 }
 
@@ -126,6 +202,7 @@
 
 .practice-editor .practice-source {
   display: block;
+  field-sizing: fixed;
   width: 100%;
   min-width: 0;
   min-height: 0;
@@ -214,12 +291,53 @@
 }
 
 .practice-check-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem .8rem;
-  font-size: .875rem;
   color: #344e66;
+}
+
+.practice-tools,
+.practice-tools label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+
+.practice-tools {
+  margin-inline-start: auto;
+}
+
+.practice-tools select {
+  padding: .3rem .5rem;
+  color: #1e3957;
+  background: white;
+  border: 1px solid #c6d1df;
+  border-radius: .375rem;
+  cursor: pointer;
+  font-size: .875rem;
+}
+
+.practice-key-help {
+  width: min(22rem, 92vw);
+  max-height: min(80dvh, var(--radix-popover-content-available-height));
+  overflow: auto;
+  background: white;
+  color: #15263a;
+  box-shadow: 0 .5rem 1.5rem #283d5a24;
+}
+
+/* Escape must return focus before the next shortcut, even during a fast key sequence. */
+.practice-key-help[data-state="closed"] {
+  animation: none;
+}
+
+.practice-key-help .learning-key-guide {
+  display: grid;
+  justify-items: start;
+  margin-top: .5rem;
+}
+
+.practice-key-help .learning-key-guide + strong {
+  display: block;
+  margin-top: 1rem;
 }
 
 .practice-structure-check {
@@ -274,10 +392,6 @@
   border-radius: 0.25rem;
 }
 
-.practice-panel .learning-key-guide + div {
-  margin-top: 0.75rem;
-}
-
 @media (width < 52rem) {
   .practice-jumps.learning-key-guide {
     display: grid;
@@ -292,10 +406,16 @@
   }
 
   .practice-jumps > span {
-    grid-column: 1 / -1;
+    display: none;
   }
 
-  .practice-jumps button {
+  .practice-tools {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .practice-jumps > button {
     flex-wrap: wrap;
     height: auto;
     min-height: 2.75rem;
@@ -306,6 +426,243 @@
   }
 
   .practice-body :is(div, h2, textarea, button, input, summary) {
-    scroll-margin-top: 6.5rem;
+    scroll-margin-top: 7rem;
+  }
+}
+
+/* At laptop sizes the three work areas share the available height. Long code,
+   expanded guidance and diagnostics scroll locally without moving the page. */
+@media (min-width: 64rem) and (min-height: 34rem),
+       (min-width: 52rem) and (min-height: 42rem) {
+  .practice-page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    --practice-gap: .75rem;
+  }
+
+  .practice-content {
+    width: min(100%, 110rem);
+    padding: .625rem 1rem;
+  }
+
+  .practice-page-header .practice-content {
+    display: grid;
+    grid-template-columns: 1fr min(46%, 37rem);
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .practice-title-row {
+    margin: 0;
+    flex-wrap: nowrap;
+    gap: .75rem;
+  }
+
+  .practice-title-row h1 {
+    font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+    line-height: 1.45;
+  }
+
+  .practice-page .learning-flow {
+    border: 0;
+    padding: 0;
+  }
+
+  .practice-page .learning-flow-steps {
+    grid-template-columns: repeat(auto-fit, minmax(5.9rem, 1fr));
+    gap: .3rem;
+  }
+
+  .practice-page .learning-step {
+    min-height: 2rem;
+    font-size: .8125rem;
+    gap: .25rem;
+    padding: .25rem .4rem;
+    white-space: nowrap;
+  }
+
+  .practice-page .learning-flow .learning-key-guide {
+    margin-top: .25rem;
+    font-size: .75rem;
+    gap: .25rem .7rem;
+  }
+
+  .practice-content.practice-body {
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--practice-gap);
+    padding-bottom: var(--practice-gap);
+  }
+
+  .practice-jumps > button {
+    min-height: 2rem;
+    height: auto;
+    padding: .25rem .6rem;
+  }
+
+  .practice-workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) minmax(0, 1.12fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--practice-gap);
+  }
+
+  .practice-workspace > :is(.practice-instructions, .practice-coding, .practice-result) {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    gap: var(--practice-gap);
+  }
+
+  .practice-instructions,
+  .practice-check,
+  .practice-finish [data-slot="card-content"] {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .practice-instructions > .practice-panel {
+    flex-shrink: 0;
+  }
+
+  .practice-panel {
+    gap: .55rem;
+    border-radius: .75rem;
+  }
+
+  .practice-panel > [data-slot="card-header"],
+  .practice-panel > [data-slot="card-content"] {
+    padding-inline: .875rem;
+  }
+
+  .practice-panel > [data-slot="card-header"] { padding-top: .75rem; }
+  .practice-panel > [data-slot="card-content"]:last-child { padding-bottom: .75rem; }
+  .practice-panel h2 { font-size: 1rem; }
+  .practice-panel .text-muted-foreground { color: #47596f; }
+  .practice-panel .practice-edit-jump { min-height: 1.8rem; margin-right: .35rem; }
+  .practice-steps { padding-inline-start: 1.35rem; }
+  .practice-actions { gap: .4rem; }
+  .practice-actions button { padding-inline: .65rem; height: auto; }
+  .practice-editor-label { font-weight: 500; color: #455c77; }
+
+  .practice-edit,
+  .practice-output {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .practice-edit > .practice-panel,
+  .practice-output > .practice-panel {
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .practice-edit [data-slot="card-content"],
+  .practice-output [data-slot="card-content"],
+  .practice-editor-field {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .practice-edit [data-slot="card-content"] { min-height: 9rem; }
+  .practice-output [data-slot="card-content"] { min-height: 5rem; }
+  .practice-preview-placeholder { overflow: auto; padding: .75rem; }
+  .practice-instructions .space-y-3 > :not(:last-child) { margin-bottom: .45rem; }
+  .practice-resource-list { gap: .35rem; }
+  .practice-resource { padding: .45rem; }
+
+  .practice-editor {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .practice-editor :is(.practice-source, .practice-line-numbers),
+  .practice-preview-frame,
+  .practice-preview-placeholder {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .practice-check { max-height: 37%; }
+  .practice-check [data-slot="card-header"]:has(.practice-check-summary) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .75rem;
+  }
+  .practice-finish {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    /* Keep both added tasks visible. Longer checklists scroll above the action. */
+    max-height: clamp(45%, 100% - 16.5rem, 59%);
+  }
+
+  .practice-finish > .practice-panel { min-height: 0; }
+  .practice-finish [data-slot="card-footer"] {
+    flex-shrink: 0;
+    padding: 0 .875rem .75rem;
+  }
+
+  .practice-check .practice-panel:not(:has(.practice-check-details)) { padding-bottom: .75rem; }
+  .practice-check-details { padding-inline: .875rem; }
+  .practice-condition { min-height: auto; gap: .5rem; }
+  .practice-finish .space-y-3 > :not(:last-child) { margin-bottom: .5rem; }
+  .practice-finish [data-slot="card-footer"] > button {
+    height: auto;
+    min-height: 2.25rem;
+    background: #1557bf;
+    color: white;
+    opacity: 1;
+  }
+  .practice-finish [data-slot="card-footer"] > button:disabled {
+    background: #e6ecf3;
+    color: #596a80;
+  }
+}
+
+@media (min-width: 64rem) and (min-height: 34rem) and (max-height: 43rem) {
+  .practice-page { --practice-gap: .5rem; }
+  .practice-content { padding-block: .4rem; }
+  .practice-panel { gap: .375rem; }
+  .practice-panel > [data-slot="card-header"] { padding-top: .55rem; }
+  .practice-panel > [data-slot="card-content"]:last-child { padding-bottom: .55rem; }
+  .practice-panel :is(p, li, summary, .practice-condition) { line-height: 1.45; }
+  .practice-steps li + li { margin-top: .3rem; }
+}
+
+/* In a split window, stack instructions and the editor on the left.
+   The result and completion controls keep the full height of the right column. */
+@media (52rem <= width < 64rem) and (min-height: 42rem) {
+  .practice-page { --practice-gap: .5rem; }
+  .practice-content { padding: .45rem .625rem; }
+  .practice-page-header .practice-content { grid-template-columns: 1fr 27rem; gap: .625rem; }
+  .practice-page .learning-step { padding-inline: .25rem; }
+  .practice-page .learning-flow .learning-key-guide > span:first-child,
+  .practice-jumps > span { display: none; }
+  .practice-title-row h1 { font-size: 1rem; }
+  .practice-workspace {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 40%) minmax(0, 1fr);
+  }
+  .practice-result { grid-area: 1 / 2 / 3 / 3; }
+  .practice-panel { gap: .4rem; }
+  .practice-panel > [data-slot="card-header"] { padding-top: .5rem; }
+  .practice-panel > [data-slot="card-content"]:last-child { padding-bottom: .5rem; }
+  .practice-panel :is(p, li, summary, .practice-condition) { line-height: 1.45; }
+  .practice-edit [data-slot="card-content"] { min-height: 5rem; }
+  .practice-actions button { min-height: 2rem; padding-inline: .5rem; }
+  .practice-check { max-height: 32%; }
+}
+
+/* Reserve room for the longest JavaScript lines at laptop widths. */
+@media (min-width: 75rem) and (max-width: 90rem) and (min-height: 34rem) {
+  .practice-workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr) minmax(0, 1.14fr);
   }
 }

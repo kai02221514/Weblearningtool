@@ -3,6 +3,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
+import { LearningFlowProgress } from './LearningFlowProgress'
+import { LearningReview } from './LearningReview'
 import { Quiz } from './Quiz'
 
 afterEach(cleanup)
@@ -183,4 +185,81 @@ it('advances and submits once with Enter on a selected radio option', async () =
 
   expect(screen.getByText(/^正答率:/)).toBeTruthy()
   expect(onAttemptFinalized).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the head and body example indented while answering, after grading and when reviewing', async () => {
+  const { onAttemptFinalized, user } = renderQuiz('html-810')
+  const example = '<head>\n  <title>用事メモ</title>\n</head>\n<body>\n  <h1>日曜日</h1>\n  <p>本を返す</p>\n</body>'
+  const sources = (container: HTMLElement) => [...container.querySelectorAll('pre > code')].map(code => code.textContent)
+  await user.keyboard('3{Enter}')
+  expect(sources(screen.getByRole('region'))).toEqual([example])
+  await user.keyboard('2{Enter}')
+  const choice = screen.getByRole('radio', { name: '1. <p><strong>本</strong>を返す</p>' })
+  expect(choice.closest('label')?.querySelector('code')?.textContent).toBe('<p><strong>本</strong>を返す</p>')
+  await user.keyboard('1{Enter}')
+  expect(sources(document.body)).toContain(example)
+  const [attempt] = onAttemptFinalized.mock.calls[0]
+  expect(attempt.score).toBe(3)
+
+  cleanup()
+  render(
+    <LearningReview nodeId="html-810" nodeName="HTML" attempts={[attempt]} locked={false}>
+      <LearningFlowProgress currentStep="practice" nodeId="html-810" />
+    </LearningReview>,
+  )
+  await user.click(screen.getByRole('button', { name: '確認テストを見返す' }))
+  expect(sources(screen.getByRole('dialog'))).toContain(example)
+})
+
+it.each([
+  ['html-840', '1{Enter}', '<ul>\n  <li>読む</li>\n</ul>'],
+  ['css-811', '3{Enter}', 'color: navy□\npadding: 0.5rem;'],
+  ['js-830', '2{Enter}1{Enter}', 'const text = "<b>見本</b>";\nconst item = document.createElement("li");\n□\nlist.append(item);'],
+])('displays %s source lines as literal code', async (nodeId, keys, source) => {
+  const { user } = renderQuiz(nodeId)
+  await user.keyboard(keys)
+  const example = screen.getByRole('region').querySelector('pre > code')
+  expect(example?.textContent).toBe(source)
+  expect(example?.childElementCount).toBe(0)
+})
+
+it('keeps multiline choices intact for both the submitted and correct answer', async () => {
+  const { user } = renderQuiz('html-010')
+  const correct = '<!DOCTYPE html>\n<html>\n  <head></head>\n  <body></body>\n</html>'
+  const submitted = '<!DOCTYPE html>\n<html>\n  <body></body>\n  <head></head>\n</html>'
+  await user.keyboard('1{Enter}')
+  const choices = screen.getAllByRole('radio')
+  expect(choices[0].closest('label')?.querySelector('code')?.textContent).toBe(correct)
+  expect(choices[1].closest('label')?.querySelector('code')?.textContent).toBe(submitted)
+  await user.keyboard('2{Enter}')
+  expect(screen.getByRole('region').querySelector('pre > code')?.textContent).toMatch(/^<!DOCTYPE html>[\s\S]*<\/html>$/)
+  await user.keyboard('body{Enter}')
+  expect(screen.getAllByText(/あなたの回答/)[1].querySelector('code')?.textContent).toBe(submitted)
+  expect(screen.getAllByText(/正答:/)[1].querySelector('code')?.textContent).toBe(correct)
+})
+
+it('supports quiz keys after focus leaves the card without capturing input or overlay keys', async () => {
+  const { user, onComplete, onAttemptFinalized } = renderQuiz('html-800')
+  await user.click(document.body)
+  expect(document.activeElement).toBe(document.body)
+  fireEvent.keyDown(document.body, { key: '1', isComposing: true })
+  fireEvent.keyDown(document.body, { key: '1', repeat: true })
+  const modal = render(<div role="dialog">教材</div>)
+  await user.keyboard('1')
+  modal.unmount()
+  const other = render(<textarea aria-label="メモ" />)
+  const note = screen.getByRole('textbox', { name: 'メモ' })
+  await user.type(note, '1{Enter}')
+  expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+  other.unmount()
+
+  await user.keyboard('2')
+  await user.click(document.body)
+  await user.keyboard('{ArrowRight}1{Enter}3')
+  await user.click(document.body)
+  await user.keyboard('{Enter}')
+  expect(onAttemptFinalized).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ score: 3, passed: true }))
+  await user.click(document.body)
+  await user.keyboard('{Enter}')
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(100)
 })

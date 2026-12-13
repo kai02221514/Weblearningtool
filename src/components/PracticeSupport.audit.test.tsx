@@ -8,6 +8,8 @@ import { getMvpLearningNodes, MVP_NODE_IDS, type MvpNodeId } from '../domain/mvp
 import { getExperimentPracticeChallenge } from '../features/practice/experimentPracticeChallenges'
 import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeChallenges'
 import { ExperimentPractice } from './ExperimentPractice'
+import { LearningFlowProgress } from './LearningFlowProgress'
+import { LearningReview } from './LearningReview'
 import { PracticeChallenge } from './PracticeChallenge'
 
 const completeLabel = '実践課題を完了して振り返りへ'
@@ -182,6 +184,88 @@ describe('practice support in the standard curriculum', () => {
 })
 
 describe('practice support in the experimental curriculum', () => {
+  it('reviews the same instructions with the completed code and no editor actions', () => {
+    const challenge = getExperimentPracticeChallenge('js-830')!
+    const solution = experimentSolutions['js-830'](challenge.initialCode)
+    render(
+      <LearningReview nodeId={challenge.nodeId} nodeName={challenge.title} code={solution} attempts={[]} locked={false}>
+        <LearningFlowProgress currentStep="reflection" nodeId={challenge.nodeId} />
+      </LearningReview>,
+    )
+    clickButton('実践課題を見返す')
+    const review = within(screen.getByRole('dialog'))
+    const edits = review.getByRole('list', { name: 'ひな形で編集する場所' })
+    expect(edits.textContent).toContain('get("text")')
+    expect(within(edits).queryByRole('button')).toBeNull()
+    expect(review.getByRole('list', { name: 'プレビューで確かめること' }).textContent).toContain('<b>見本</b>')
+    expect(review.getByLabelText('完了時のコード').textContent).toBe(solution)
+  })
+
+  it.each(practiceIds)('%s links steps to the current draft and keeps expanded preview instructions open', nodeId => {
+    const challenge = getExperimentPracticeChallenge(nodeId)!
+    const onDraftChange = vi.fn()
+    const onPracticeCheck = vi.fn()
+    render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+      onStartLearning={vi.fn()} canStartLearning={() => true} onErrorCheck={vi.fn()}
+      onDraftChange={onDraftChange} onPracticeCheck={onPracticeCheck} />)
+
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+    const edits = screen.getByRole('list', { name: 'ひな形で編集する場所' })
+    const summary = screen.getByText('プレビューの確認手順')
+    const steps = summary.closest('details')!
+    expect(steps.open).toBe(false)
+    fireEvent.click(summary)
+    expect(steps.open).toBe(true)
+    const trials = screen.getByRole('list', { name: 'プレビューで確かめること' })
+    expect(edits.tagName).toBe('OL')
+    expect(trials.tagName).toBe('OL')
+    expect(within(trials).getAllByRole('listitem').length).toBeGreaterThan(0)
+    expect(within(edits).getAllByRole('button')).toHaveLength(challenge.editSteps.length)
+    for (const { target, cursor } of challenge.editSteps) {
+      const offset = editor.value.indexOf(target)
+      expect(offset).toBeGreaterThanOrEqual(0)
+      const line = editor.value.slice(0, offset).split('\n').length
+      fireEvent.click(within(edits).getByRole('button', { name: line + '行目へ' }))
+      expect(document.activeElement).toBe(editor)
+      expect(editor.selectionStart).toBe(cursor === 'after' ? offset + target.length : offset)
+      expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe(cursor === 'select' ? target : '')
+    }
+    expect(onDraftChange).not.toHaveBeenCalled()
+    expect(onPracticeCheck).not.toHaveBeenCalled()
+    clickButton(previewLabel)
+    expect(steps.open).toBe(true)
+    expect(screen.getByRole('list', { name: 'プレビューで確かめること' })).toBe(trials)
+  })
+
+  it('selects the entire HTML note and reports missing elements until the draft is complete', () => {
+    const challenge = getExperimentPracticeChallenge('html-810')!
+    render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+      onStartLearning={vi.fn()} canStartLearning={() => true} onErrorCheck={vi.fn()} onDraftChange={vi.fn()} />)
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+    const automatic = screen.getByText('自動確認の項目（0 / 5）').closest('details')!
+    expect(automatic.open).toBe(false)
+    clickButton('5行目へ')
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('<!-- titleを書く -->')
+    const draft = editor.value.replace('<!-- titleを書く -->', '<title>用事</title>\n')
+    fireEvent.change(editor, { target: { value: draft } })
+    expect(screen.queryByRole('button', { name: '5行目へ' })).toBeNull()
+    clickButton('9行目へ')
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('<!-- h1を書く -->')
+    clickButton(checkLabel)
+    expect(screen.getByText('コードの指摘 2件')).toBeTruthy()
+    expect(within(automatic).getByText('自動確認の項目（3 / 5）')).toBeTruthy()
+    expect(automatic.open).toBe(false)
+    const unmet = screen.getByRole('region', { name: '未達成の条件' })
+    expect(unmet.closest('details')?.open).toBe(true)
+    expect(within(unmet).getAllByRole('listitem')).toHaveLength(2)
+    expect(unmet.textContent).toContain('見出し')
+    expect(unmet.textContent).toContain('説明')
+    expect(unmet.textContent).not.toContain('題名')
+    fireEvent.change(editor, { target: { value: draft + '<!-- h1を書く -->' } })
+    expect(screen.queryByRole('button', { name: '9行目へ' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '未達成の条件' })).toBeNull()
+  })
+
   it.each(practiceIds)('%s displays all support and completes its worked example', nodeId => {
     const challenge = getExperimentPracticeChallenge(nodeId)!
     const onComplete = vi.fn()
@@ -203,6 +287,7 @@ describe('practice support in the experimental curriculum', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: solution } })
     clickButton(checkLabel)
     for (const { errorId } of challenge.expectedErrors) expect(onErrorCheck).toHaveBeenCalledWith(errorId, 'corrected')
+    expect(screen.getByText('チェックの詳細').closest('details')?.open).toBe(false)
     expect(screen.getByText(/「プレビューを実行」を押してください/)).toBeTruthy()
     expect(screen.getAllByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
       .every(checkbox => checkbox.disabled)).toBe(true)

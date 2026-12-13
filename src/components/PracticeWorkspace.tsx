@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Keyboard } from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import type { LearningNode } from '../domain/mvpScope'
 import { LearningFlowProgress } from './LearningFlowProgress'
-import { Button } from './ui/button'
+import { Button, buttonVariants } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
 import { Textarea } from './ui/textarea'
 import './practice-workspace.css'
@@ -21,8 +23,9 @@ interface WorkspaceProps {
 }
 
 function goToPanel(panel: HTMLDivElement | null, selector: string) {
-  panel?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
-  panel?.scrollIntoView?.({ block: 'start' })
+  const target = panel?.querySelector<HTMLElement>(selector)
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView?.({ block: 'nearest' })
 }
 
 const completionTarget = 'input[type="checkbox"]:enabled:not(:checked), button:enabled'
@@ -31,6 +34,7 @@ export function PracticeWorkspace({
   title, navigation, brief, editor, preview, codeCheck, completion, resources, includeReflection = true,
   onCheck, onRunPreview,
 }: WorkspaceProps) {
+  const [textSize, setTextSize] = useState('standard')
   const workspace = useRef<HTMLElement>(null)
   const editorPanel = useRef<HTMLDivElement>(null)
   const previewPanel = useRef<HTMLDivElement>(null)
@@ -75,7 +79,7 @@ export function PracticeWorkspace({
   }, [onCheck, onRunPreview])
 
   return (
-    <main ref={workspace} className="practice-page min-h-screen bg-gray-50">
+    <main ref={workspace} className="practice-page" data-text-size={textSize}>
       <header className="practice-page-header">
         <div className="practice-content">
           <div className="practice-title-row">
@@ -97,21 +101,48 @@ export function PracticeWorkspace({
           <Button type="button" variant="outline" aria-keyshortcuts="3" onClick={goToCompletion}>
             <kbd aria-hidden="true">3</kbd>完了条件へ
           </Button>
+          <div className="practice-tools">
+            <label>
+              文字サイズ
+              <select value={textSize} onChange={event => setTextSize(event.target.value)}>
+                <option value="small">小</option>
+                <option value="standard">標準</option>
+                <option value="large">大</option>
+              </select>
+            </label>
+            <Popover>
+              <PopoverTrigger type="button" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                <Keyboard aria-hidden="true" />キー操作
+              </PopoverTrigger>
+              <PopoverContent align="end" aria-label="実践課題のキー操作" className="practice-key-help">
+                <strong>コードを編集するとき</strong>
+                <PracticeEditorShortcuts manualPreview={Boolean(onRunPreview)} />
+                <strong>完了条件を確かめるとき</strong>
+                <PracticeCompletionShortcuts />
+              </PopoverContent>
+            </Popover>
+          </div>
         </nav>
-        {brief}
         <div className="practice-workspace">
-          <div ref={editorPanel}>{editor}</div>
-          <div ref={previewPanel}>{preview}</div>
-          <div ref={checkPanel}>{codeCheck}</div>
-          <div ref={completionPanel}>{completion}</div>
+          <div className="practice-instructions">
+            {brief}
+            {resources}
+          </div>
+          <div className="practice-coding">
+            <div ref={editorPanel} className="practice-edit">{editor}</div>
+            <div ref={checkPanel} className="practice-check">{codeCheck}</div>
+          </div>
+          <div className="practice-result">
+            <div ref={previewPanel} className="practice-output">{preview}</div>
+            <div ref={completionPanel} className="practice-finish">{completion}</div>
+          </div>
         </div>
-        {resources}
       </div>
     </main>
   )
 }
 
-export function PracticeEditorShortcuts({ manualPreview = false }: { manualPreview?: boolean }) {
+function PracticeEditorShortcuts({ manualPreview = false }: { manualPreview?: boolean }) {
   return (
     <div className="learning-key-guide">
       <span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 条件を確認</span>
@@ -122,7 +153,7 @@ export function PracticeEditorShortcuts({ manualPreview = false }: { manualPrevi
   )
 }
 
-export function PracticeCompletionShortcuts() {
+function PracticeCompletionShortcuts() {
   return (
     <div className="learning-key-guide">
       <span><kbd>Space</kbd> 目視確認にチェック</span>
@@ -148,7 +179,7 @@ export function PracticeCodeEditor({ id, label, code, onChange, placeholder, rea
   const lineNumbers = code.split('\n').map((_, index) => index + 1).join('\n')
 
   return (
-    <div>
+    <div className="practice-editor-field">
       <label htmlFor={editorId} className="practice-editor-label">{label}</label>
       <div className="practice-editor">
         <div ref={gutter} aria-hidden="true" className="practice-line-numbers">

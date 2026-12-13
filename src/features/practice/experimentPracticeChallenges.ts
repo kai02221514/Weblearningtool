@@ -7,10 +7,16 @@ type ExperimentPracticeNodeId = Exclude<ExperimentNodeId, typeof EXPERIMENT_INTR
 type ExperimentExpectedError = Pick<ExperimentPracticeErrorMapping, 'errorId' | 'label' | 'srk'>
 
 export interface ExperimentPracticeChallengeDefinition
-  extends Omit<PracticeChallengeDefinition, 'practiceId' | 'nodeId' | 'expectedErrors'> {
+  extends Omit<PracticeChallengeDefinition, 'practiceId' | 'nodeId' | 'expectedErrors' | 'requirements'> {
   practiceId: `practice-${ExperimentPracticeNodeId}`
   nodeId: ExperimentPracticeNodeId
   expectedErrors: readonly ExperimentExpectedError[]
+  editSteps: readonly {
+    target: string
+    action: string
+    cursor?: 'select' | 'after'
+  }[]
+  previewSteps: readonly string[]
 }
 
 type ChallengeContent = Omit<ExperimentPracticeChallengeDefinition, 'practiceId' | 'expectedErrors' | 'sourceReferences'>
@@ -51,7 +57,7 @@ const challenges = [
   challenge({
     nodeId: 'html-810',
     title: 'やることリストのページに題名・見出し・段落を書く',
-    description: 'タブに使う題名を付け、ページに見出しと説明の段落を表示します。',
+    description: '3つのメモを <!-- から --> まで記号ごと置き換えます。好きな文章を開始タグと終了タグで囲みましょう。',
     learningObjective: '文書の題名は head に、見出しと段落は body に書きます。',
     initialCode: `<!doctype html>
 <html lang="ja">
@@ -64,64 +70,71 @@ const challenges = [
     <!-- pを書く -->
   </body>
 </html>`,
-    requirements: [
-      '先頭の宣言や head、body の順序は保ち、三つのメモをそれぞれ <!-- から --> まで記号ごと置き換えます。',
-      '一つ目に題名、二つ目に見出し、三つ目に説明の段落を、それぞれ開始タグと終了タグで囲んで書きます。',
-      '題名はコードで、見出しと説明はプレビューで確かめます。この画面のタブ名は変わりません。',
+    editSteps: [
+      { target: '<!-- titleを書く -->', cursor: 'select', action: '「用事メモ」など、タブの題名を `title` で囲みます。' },
+      { target: '<!-- h1を書く -->', cursor: 'select', action: '「今日のやること」など、ページの見出しを `h1` で囲みます。' },
+      { target: '<!-- pを書く -->', cursor: 'select', action: '「予定を一つずつ確かめます。」など、説明の文を `p` で囲みます。' },
+    ],
+    previewSteps: [
+      '見出しの下に説明の段落が表示されるか見ます。',
+      'この画面のタブ名は変わりません。題名はコードの `head` の中で確認します。',
     ],
     completionConditions: [
-      structure('doctype-first', '文書の先頭にDOCTYPEがある'),
-      structure('head-before-body', 'htmlの中でheadの次にbodyがある'),
-      structure('title-in-head', 'headに空でないtitleがある'),
-      structure('heading-text', 'bodyに空でないh1がある'),
-      structure('paragraph-in-body', 'bodyに空でないpがある'),
+      structure('doctype-first', '文書の先頭に <!doctype html> がある'),
+      structure('head-before-body', 'html の中で head の次に body がある'),
+      structure('title-in-head', 'head の中の title に題名が書かれている'),
+      structure('heading-text', 'body の中の h1 に見出しが書かれている'),
+      structure('paragraph-in-body', 'body の中の p に説明が書かれている'),
       show('preview-content', 'プレビューに見出しがあり、その下に説明の段落が表示される'),
     ],
-    acceptedSolutionConditions: ['題名・見出し・説明の文章は自由です。'],
-    hints: ['見本03で head の中の title と body の中の h1 と p を探しましょう。メモの記号が残ると、中に書いたタグは働きません。'],
+    acceptedSolutionConditions: ['見本03で、`head` にある `title` と、`body` にある `h1`、`p` を探しましょう。'],
+    hints: ['`<!--` と `-->` で囲んだ部分はコメントです。この中にタグを書いても表示されないので、記号が残っていないか確かめましょう。'],
   }),
   challenge({
     nodeId: 'html-840',
     title: 'やることをリストで表示する',
-    description: '箇条書きで、順番を問わないやることの一覧を作ります。',
-    learningObjective: 'ulとliの関係を理解し、項目を追加できる形にする。',
+    description: '「見本を読む」の下に、「本を返す」などの用事をもう1件加えます。',
+    learningObjective: 'ul の中に、用事を1件ずつ li で書きます。',
     initialCode: page('やることリスト', `    <h1>やること</h1>
     <ul id="task-list">
       <li>見本を読む</li>
       <!-- liを1つ追加する -->
     </ul>`),
-    requirements: [
-      '「見本を読む」を一件目に残し、同じ一覧の末尾に「本を返す」などの架空の用事を一件加えます。',
-      'メモの <!-- から --> までを新しい一件分のコードに置き換え、点がいくつ付くか数えます。',
+    editSteps: [
+      { target: '<!-- liを1つ追加する -->', cursor: 'select', action: 'すぐ上の行を手本に、メモ全体を新しい用事の `li` に置き換えます。' },
     ],
+    previewSteps: ['「見本を読む」のすぐ下に2件目が並び、両方の先頭に点が付くか見ます。'],
     completionConditions: [show('preview-list', '「見本を読む」と追加した用事がこの順に並び、それぞれの先頭に点が付く')],
-    acceptedSolutionConditions: ['liの文章は自由。ulの開始タグと終了タグの内側に書く'],
-    hints: ['項目ごとに<li>と</li>で囲みます。'],
+    acceptedSolutionConditions: ['2件目の文章は自由です。1件目と同じ `ul` の中に書きます。'],
+    hints: ['用事を1件ずつ `<li>` と `</li>` で囲みます。'],
   }),
   challenge({
     nodeId: 'html-880',
     title: '「やること」の入力欄に値を取り出すためのキーを付ける',
-    description: '「やること」の欄に入力した値を、task というキーで取り出せるようにします。',
+    description: '入力した用事を task というキーで取り出せるように、input の行だけを編集します。',
     learningObjective: 'ラベルから欄に移るための目印と、入力値を取り出すキーを使い分けます。',
     initialCode: page('入力フォーム', `    <h1>やることを入力</h1>
 ${form.replace(' name="task"', '')}`),
-    requirements: [
-      'input の行にキーを指定する属性を一つ加えます。今ある id や required、ラベル、ボタンはそのまま残します。',
-      'プレビューで「やること」を押し、次に空欄のまま「追加」を押します。',
-      'この二つの動作はキーがなくても試せます。キーが付いたかは input の行で確かめます。',
+    editSteps: [
+      { target: 'id="task-text"', cursor: 'after', action: 'この後ろにキーを指定する属性を加え、前後を半角スペースで区切ります。' },
+    ],
+    previewSteps: [
+      '「やること」を押すと入力欄にカーソルが移ります。',
+      '空欄で「追加」を押すと入力を促す案内が出ます。',
+      'この2つはキーがなくても動きます。キーが `task` かどうかは `input` の行で確かめます。',
     ],
     completionConditions: [
       show('label-target', 'ラベルを押すと入力欄にカーソルが移る'),
       show('required-input', '空欄のまま追加すると、ブラウザーが入力を促す'),
       show('name-task', '入力欄の id を保ったまま、キーに task を指定したことをコードで確かめた'),
     ],
-    acceptedSolutionConditions: ['input の開始タグの中に、半角スペースで区切って name="task" を加えます。'],
-    hints: ['ラベルの for と欄の id はすでに一致しています。4.3節でキーを決めた属性を探しましょう。'],
+    acceptedSolutionConditions: ['`input` の開始タグに `name="task"` を加えます。'],
+    hints: ['ラベルの `for` と欄の `id` はすでに一致しています。4.3節でキーを決めた属性を探しましょう。'],
   }),
   challenge({
     nodeId: 'css-811',
     title: 'リストの項目に色と余白を付ける',
-    description: '「見本を読む」に指定した色と余白が、どちらも反映されません。CSS の記号を一つ補って直します。',
+    description: '「見本を読む」のクラス名を手がかりに、色と余白を指定する CSS を直します。',
     learningObjective: 'クラス名から対象のルールを探し、二つの宣言を区切ります。',
     initialCode: page('リストの見た目', `    <h1>やること</h1>
     <ul>
@@ -133,19 +146,18 @@ ${form.replace(' name="task"', '')}`),
         padding: 0.5rem;
       }
     </style>`),
-    requirements: [
-      '「見本を読む」の class を読み、上の style の中から対応するルールを探します。',
-      '色や余白の値は変えず、二つの宣言の間を直します。',
-      '「調べたことを書く」と比べて、文字色と、箇条書きの点から文字までの間隔を確かめます。',
+    editSteps: [
+      { target: 'color: navy', cursor: 'after', action: '値は変えずに、次の `padding` と区切る記号を行末に1つ加えます。' },
     ],
+    previewSteps: ['「見本を読む」だけが濃い青になり、点と文字の間隔が「調べたことを書く」より広くなるか比べます。'],
     completionConditions: [show('preview-styled', '「見本を読む」だけが濃い青になり、点と文字の間が二件目より広い')],
-    acceptedSolutionConditions: ['.taskの中でcolor: navyとpadding: 0.5remを別々の宣言として書く'],
-    hints: ['class="task"に対応するCSSの選択範囲は.taskです。', 'プロパティと値にはコロン、続く宣言との間にセミコロンを書きます。'],
+    acceptedSolutionConditions: ['プロパティと値の間にはコロン、続く宣言との間にはセミコロンを書きます。'],
+    hints: ['`class="task"` に対応するセレクターは `.task` です。'],
   }),
   challenge({
     nodeId: 'js-810',
     title: '「文字を表示」を押した時点の用事を段落に表示する',
-    description: '「文字を表示」を押しても、入力した用事が段落に写りません。入力欄を探す指定を直します。',
+    description: '「文字を表示」を押しても用事が段落に写りません。入力欄を探す JavaScript の1行を直します。',
     learningObjective: 'id で入力欄を見つけ、ボタンを押した時点の値が表示されることを確かめます。',
     initialCode: page('入力のプレビュー', `    <h1>入力のプレビュー</h1>
     <form id="task-form">
@@ -164,19 +176,21 @@ ${taskInput}
         taskPreview.textContent = taskInput.value;
       });
     </script>`),
-    requirements: [
-      '入力欄の id と、script の中で taskInput を作る行を見比べます。直すのはその行のセレクターだけです。',
-      '「本を返す」と入力して「文字を表示」を押し、段落を読みます。',
-      '欄を「水をやる」に書き換え、もう一度ボタンを押す前と後で段落を比べます。',
+    editSteps: [
+      { target: '#task-txt', action: '`#` の後ろを `input` の `id` と同じつづりに直します。' },
+    ],
+    previewSteps: [
+      '「本を返す」と入力して「文字を表示」を押すと、段落にも「本を返す」と出ます。',
+      '欄を「水をやる」に書き換えます。段落はもう一度ボタンを押したときに「水をやる」に変わります。',
     ],
     completionConditions: [show('preview-value', '入力し直しても段落には「本を返す」が残り、もう一度押すと「水をやる」に変わる')],
-    acceptedSolutionConditions: ['task-textというidは#task-textで選ぶ'],
-    hints: ['taskInput は見本16の field に当たります。querySelector の # の後ろを id と一文字ずつ比べましょう。'],
+    acceptedSolutionConditions: ['`id="task-text"` の欄は `#task-text` で選びます。'],
+    hints: ['`taskInput` は見本16の `field` に当たります。`querySelector` の指定を1文字ずつ比べましょう。'],
   }),
   challenge({
     nodeId: 'js-820',
     title: '「追加」のクリックとEnterキーで同じメッセージを表示する',
-    description: 'フォームの送信を一つのリスナーで受け取ります。「追加」をクリックしても、入力欄でEnterを押しても、ページを移動せずに同じメッセージが出るようにします。',
+    description: 'フォームの送信を1つのリスナーで受け取り、同じページにメッセージを表示します。',
     learningObjective: 'フォームの送信を受け取り、ページの移動を取り消してメッセージを表示します。',
     initialCode: page('送信イベント', `    <h1>送信イベント</h1>
 ${form}
@@ -191,26 +205,28 @@ ${form}
         taskMessage.textContent = "送信イベントを受け取りました";
       });
     </script>`),
-    requirements: [
-      '今ある addEventListener の登録先とイベント名を、フォームの送信を受け取る組み合わせに変えます。',
-      '(event) => { の次の行で、// から行末までのメモを、送信時の既定の動作を取り消す一行に置き換えます。',
-      '用事を入力し、「追加」を押してメッセージを確認します。',
-      '「プレビューを実行」をもう一度押して表示を消します。用事を入れ直し、日本語の変換を確定してから欄で Enter を押します。',
+    editSteps: [
+      { target: 'submitButton.addEventListener', action: '登録先をフォームに、`"click"` を送信のイベント名に変えます。' },
+      { target: '// ここでフォームの標準送信を取り消す', cursor: 'select', action: '`//` から行末まではメモです。`//` も含めて、ページ移動を止める1行に置き換えます。' },
+    ],
+    previewSteps: [
+      '「本を返す」と入力して「追加」を押すと、「送信イベントを受け取りました」と出ます。',
+      'もう一度「プレビューを実行」を押して表示を消します。「本を返す」と入力し、変換を確定してから Enter を押して、同じ文が出るか見ます。',
     ],
     completionConditions: [
       show('preview-submit', '「追加」と Enter を別々に試し、どちらでも同じページに「送信イベントを受け取りました」と出る'),
       show('submit-code', 'フォームへの登録と、既定の動作を取り消す行をコードでも確かめた'),
     ],
-    acceptedSolutionConditions: ['taskForm に "submit" を登録し、メッセージを表示する前に event.preventDefault(); を書きます。'],
+    acceptedSolutionConditions: ['`taskForm` に `"submit"` を登録し、メッセージを表示する前に `event.preventDefault();` を書きます。'],
     hints: [
-      'taskForm がフォーム、submitButton がボタンです。Enter でもボタンのクリックが起きることがあります。',
+      '`taskForm` がフォーム、`submitButton` がボタンです。Enter でもボタンのクリックが起きることがあります。',
       'プレビューでは外部への送信が制限されます。画面が移らないときも、7.4節の取り消しの一行を確かめましょう。',
     ],
   }),
   challenge({
     nodeId: 'js-830',
     title: '入力した用事をやることリストの末尾に追加する',
-    description: '入力した用事を一件ずつ追加し、タグのように見える文字もそのまま読める一覧にします。',
+    description: '「追加」を押すたびに一覧の末尾に用事が1件増えるよう、JavaScript の2か所を直します。',
     learningObjective: 'フォームから値を取り出し、前の用事を残して新しい li に文字を入れます。',
     initialCode: page('ミニTodo', `    <h1>やること</h1>
 ${form}
@@ -230,20 +246,22 @@ ${form}
         taskForm.reset();
       });
     </script>`),
-    requirements: [
-      '入力欄の name を読み、FormData から値を取り出す get のキーを直します。HTML はそのままにします。',
-      '新しい li に文字を入れる行を直します。空白を調べる行と、一覧への追加、入力欄を戻す処理は残します。',
-      '「本を返す」、次に「<b>見本</b>」を記号ごと入力し、一件ずつ「追加」を押します。',
-      '続けて空欄のまま一度、次にスペースだけを入れてもう一度「追加」を押し、件数を確かめます。',
+    editSteps: [
+      { target: 'get("text")', action: '引用符の中を入力欄の `name` と同じ値にします。' },
+      { target: 'item.innerHTML', action: 'ドットの右側に、文字をそのまま表示するプロパティ名を書きます。' },
+    ],
+    previewSteps: [
+      '「本を返す」、次に「`<b>見本</b>`」と入力し、その都度「追加」を押します。欄が空に戻り、2件目には記号も表示されます。',
+      '空欄のまま「追加」を押し、次にスペースだけを入れてもう一度押します。一覧は2件のままです。',
     ],
     completionConditions: [
-      show('preview-appended', '一件目と二件目が順に並び、追加に成功するたびに欄が空に戻る'),
-      show('preview-text-only', '「本を返す」の下に「<b>見本</b>」が記号ごと表示される'),
-      show('preview-reject-blank', '空欄でもスペースだけでも、元の二件のまま増えない'),
+      show('preview-appended', '追加のたびに入力欄が空に戻る'),
+      show('preview-text-only', '「本を返す」の下に「<b>見本</b>」が記号ごと並ぶ'),
+      show('preview-reject-blank', '空欄や空白だけなら2件のまま'),
     ],
-    acceptedSolutionConditions: ['get には name の値 "task" を渡します。item.textContent に title.trim() の結果を入れます。'],
+    acceptedSolutionConditions: ['`get` には `name` の値 `"task"` を渡します。`item.textContent` に `title.trim()` の結果を入れます。'],
     hints: [
-      '一件も増えないときは、8.2節で get に渡す名前を、記号が消えたときは、8.4節で item に文字を入れる行を見直しましょう。',
+      '1件も増えないときは8.2節の `get` に渡す名前を、記号が消えたときは8.4節の `item` に文字を入れる行を見直しましょう。',
       'スペースだけのときは追加する前に処理が終わります。見本19のような独自の案内はこの課題では不要です。',
     ],
   }),

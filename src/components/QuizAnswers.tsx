@@ -1,8 +1,9 @@
 import { CheckCircle, XCircle } from 'lucide-react'
 import type { QuizAttemptResult } from '../features/quiz/attempts'
-import type { QuizQuestionGradingResult } from '../features/quiz/grading'
-import type { QuizDefinition, QuizQuestion } from '../features/quiz/types'
+import type { QuizDefinition } from '../features/quiz/types'
 import { Card, CardContent } from './ui/card'
+import { MaterialText } from './MaterialText'
+import { QuizChoiceText, QuizPrompt } from './QuizContent'
 
 export function QuizAnswers({ quiz, attempt }: { quiz: QuizDefinition; attempt: QuizAttemptResult }) {
   const resultByQuestionId = new Map(attempt.questionResults.map(result => [result.questionId, result]))
@@ -12,6 +13,12 @@ export function QuizAnswers({ quiz, attempt }: { quiz: QuizDefinition; attempt: 
       {quiz.questions.map((question, index) => {
         const questionResult = resultByQuestionId.get(question.questionId)
         if (questionResult === undefined) return null
+
+        const submitted = question.type === 'single-choice' && questionResult.questionType === 'single-choice'
+          ? question.choices.find(choice => choice.id === questionResult.submittedChoiceId) : undefined
+        const correct = question.type === 'single-choice'
+          ? question.choices.find(choice => choice.id === question.correctChoiceId) : undefined
+        const typed = questionResult.questionType === 'code-completion' ? questionResult.submittedAnswer : null
 
         return (
           <Card
@@ -26,12 +33,14 @@ export function QuizAnswers({ quiz, attempt }: { quiz: QuizDefinition; attempt: 
                   <XCircle role="img" aria-label="不正解" className="w-5 h-5 text-red-600 mt-0.5" />
                 )}
                 <div className="min-w-0 flex-1 space-y-2" style={{ overflowWrap: 'anywhere' }}>
-                  <p className="mb-2 whitespace-pre-wrap">問題{index + 1}: {question.prompt}</p>
+                  <div className="mb-2">問題{index + 1}: <QuizPrompt prompt={question.prompt} /></div>
                   <p className="text-sm">
-                    あなたの回答: {formatSubmittedAnswer(question, questionResult)}
+                    あなたの回答: {submitted ? <QuizChoiceText choice={submitted} /> : typed ?? '未回答'}
                   </p>
-                  <p className="text-sm">正答: {question.correctAnswer}</p>
-                  <p className="text-sm text-muted-foreground">{question.explanation}</p>
+                  <p className="text-sm">正答: {correct ? <QuizChoiceText choice={correct} /> : question.correctAnswer}</p>
+                  <p className="text-sm text-muted-foreground">
+                    <MaterialText>{question.explanation}</MaterialText>
+                  </p>
                 </div>
               </div>
             </CardContent>
@@ -40,20 +49,4 @@ export function QuizAnswers({ quiz, attempt }: { quiz: QuizDefinition; attempt: 
       })}
     </div>
   )
-}
-
-function formatSubmittedAnswer(
-  question: QuizQuestion,
-  result: QuizQuestionGradingResult,
-): string {
-  if (question.type === 'single-choice' && result.questionType === 'single-choice') {
-    const submittedChoice = question.choices.find(choice => choice.id === result.submittedChoiceId)
-    return submittedChoice?.label ?? '未回答'
-  }
-
-  if (question.type === 'code-completion' && result.questionType === 'code-completion') {
-    return result.submittedAnswer ?? '未回答'
-  }
-
-  return '未回答'
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Progress } from './ui/progress'
@@ -29,6 +29,7 @@ import type { QuizId } from '../features/quiz/types'
 import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import { QuizAnswers } from './QuizAnswers'
+import { QuizChoiceText, QuizPrompt } from './QuizContent'
 
 interface QuizProps {
   nodeId: string
@@ -41,8 +42,11 @@ interface QuizProps {
   includeReflection?: boolean
 }
 
-function isQuizShortcut(event: KeyboardEvent<HTMLElement>) {
-  return !event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && event.keyCode !== 229
+type QuizKeyEvent = ReactKeyboardEvent<HTMLElement> | KeyboardEvent
+
+function isQuizShortcut(event: QuizKeyEvent) {
+  const native = 'nativeEvent' in event ? event.nativeEvent : event
+  return !event.defaultPrevented && !event.repeat && !native.isComposing && event.keyCode !== 229
     && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
     && !document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')
 }
@@ -154,7 +158,7 @@ export function Quiz({
     }
   }, [currentQuestion])
 
-  const handleQuestionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+  const handleQuestionKeyDown = (event: QuizKeyEvent) => {
     if (!quiz || !isQuizShortcut(event)) return
 
     const question = quiz.questions[currentQuestion]
@@ -190,7 +194,7 @@ export function Quiz({
       }
     }
 
-    if (event.key === 'Enter' && (question.type === 'single-choice' || isCodeAnswer)) {
+    if (event.key === 'Enter') {
       if (isQuizQuestionAnswered(answers, question)) {
         nextQuestion()
         event.preventDefault()
@@ -208,6 +212,33 @@ export function Quiz({
       event.preventDefault()
     }
   }
+
+  const result = currentAttempt ?? passedAttempt
+  const percentage = result ? Math.round((result.score / result.maxScore) * 100) : 0
+  const proceedFromResult = () => {
+    if (result?.passed) onComplete(percentage)
+    else retryQuiz()
+  }
+
+  const handleResultKeyDown = (event: QuizKeyEvent) => {
+    if (event.key !== 'Enter' || !isQuizShortcut(event) ||
+      (event.target instanceof Element && event.target.closest('button, a[href], input, textarea, select, [contenteditable]'))) return
+    event.preventDefault()
+    proceedFromResult()
+  }
+
+  // Clicking the surrounding text or whitespace can leave focus on the page.
+  // Keep the capture handler on the card for radios and native controls.
+  useEffect(() => {
+    if (!quiz) return
+    const handlePageKey = (event: KeyboardEvent) => {
+      if (event.target !== document.body) return
+      if (result) handleResultKeyDown(event)
+      else handleQuestionKeyDown(event)
+    }
+    window.addEventListener('keydown', handlePageKey)
+    return () => window.removeEventListener('keydown', handlePageKey)
+  })
 
   if (quiz === null) {
     return (
@@ -242,20 +273,6 @@ export function Quiz({
         </div>
       </div>
     )
-  }
-
-  const result = currentAttempt ?? passedAttempt
-  const percentage = result ? Math.round((result.score / result.maxScore) * 100) : 0
-  const proceedFromResult = () => {
-    if (result?.passed) onComplete(percentage)
-    else retryQuiz()
-  }
-
-  const handleResultKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Enter' || !isQuizShortcut(event) ||
-      (event.target instanceof Element && event.target.closest('button, a[href], input, textarea, select, [contenteditable]'))) return
-    event.preventDefault()
-    proceedFromResult()
   }
 
   if (currentAttempt === null && passedAttempt) {
@@ -413,7 +430,9 @@ export function Quiz({
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              <div id={question.questionId} className="text-lg whitespace-pre-wrap">{question.prompt}</div>
+              <div id={question.questionId} className="text-lg">
+                <QuizPrompt prompt={question.prompt} />
+              </div>
 
               {question.type === 'single-choice' && (
                 <RadioGroup
@@ -440,15 +459,9 @@ export function Quiz({
                           aria-label={`${index + 1}. ${choice.label}`}
                           aria-keyshortcuts={String(index + 1)}
                         />
-                        <span className="min-w-0 flex-1" style={{ overflowWrap: 'anywhere' }}>
+                        <span className="quiz-choice-text">
                           <kbd className="quiz-choice-key" aria-hidden="true">{index + 1}</kbd>
-                          {choice.presentation === 'code' ? (
-                            <pre className="inline-block align-top whitespace-pre-wrap font-mono text-sm">
-                              {choice.label}
-                            </pre>
-                          ) : (
-                            choice.label
-                          )}
+                          <QuizChoiceText choice={choice} />
                         </span>
                       </Label>
                     )

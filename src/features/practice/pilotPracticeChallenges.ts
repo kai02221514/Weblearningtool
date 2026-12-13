@@ -14,7 +14,9 @@ const html010InitialCode = `<!DOCTYPE html>
 
 const foundationPage = (body: string) => `<!DOCTYPE html>
 <html>
-  <head><title>HTML基礎</title></head>
+  <head>
+    <title>HTML基礎</title>
+  </head>
   <body>
     ${body}
   </body>
