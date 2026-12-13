@@ -21,7 +21,7 @@ function isNonemptyStringArray(value: unknown): value is string[] {
 
 function isGuide(value: Record<string, unknown>) {
   const { exampleNumber, task, observe, focus } = value
-  return hasText(exampleNumber) && /^\d{2}$/.test(exampleNumber) && hasText(task) && hasText(observe)
+  return (value.inputLine === undefined || hasText(value.inputLine)) && hasText(exampleNumber) && /^\d{2}$/.test(exampleNumber) && hasText(task) && hasText(observe)
     && (focus === undefined || (isRecord(focus)
       && (focus.language === 'html' || focus.language === 'css' || focus.language === 'javascript')
       && hasText(focus.from) && (focus.to === undefined || hasText(focus.to))))
@@ -37,8 +37,16 @@ function isBlock(value: unknown): value is LearningMaterialBlock {
       return isGuide(value) && hasText(value.title) && hasText(value.html)
         && (value.css === undefined || (hasText(value.css) && !/<\/style[\s/>]/i.test(value.css)))
         && (value.javascript === undefined || (hasText(value.javascript) && !/<\/script[\s/>]/i.test(value.javascript)))
+    case 'comparison':
+      return (value.language === 'css' || value.language === 'javascript')
+        && hasText(value.task) && hasText(value.observe)
+        && Array.isArray(value.cases) && value.cases.length === 2
+        && value.cases.every(item => isRecord(item) && hasText(item.label) && hasText(item.html)
+          && hasText(item.code) && !/<\/(style|script)[\s/>]/i.test(item.code)
+          && (item.setup === undefined || (value.language === 'javascript'
+            && hasText(item.setup) && !/<\/script[\s/>]/i.test(item.setup))))
     case 'paragraph':
-      return hasText(value.content)
+      return hasText(value.content) && (value.summary === undefined || hasText(value.summary))
     case 'code':
       return (value.language === 'html' || value.language === 'css' || value.language === 'javascript') && hasText(value.content)
         && (value.previewLabel === undefined || (value.language === 'html' && hasText(value.previewLabel)))
@@ -106,6 +114,7 @@ export function createMaterialCatalog(data: unknown, nodeIds: readonly LearningN
       for (const block of [...section.blocks, ...(section.answer ?? [])]) {
         if (block.kind !== 'example' && block.kind !== 'exampleRef') continue
         const example = block.kind === 'exampleRef' ? resolveExample(sources, block) : block
+        if (example.inputLine) exampleExcerpt(example, { language: 'html', from: example.inputLine })
         if (example.focus) exampleExcerpt(example, example.focus)
       }
     }

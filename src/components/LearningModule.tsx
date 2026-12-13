@@ -24,7 +24,7 @@ import { Button } from './ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { exampleSources, resolveExample } from '../features/material/exampleSources'
-import { LearningExample, StaticHtmlExample } from './LearningExample'
+import { Comparison, LearningExample, StaticHtmlExample } from './LearningExample'
 import { MaterialCode, MaterialText } from './MaterialText'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import './learning-material.css'
@@ -46,7 +46,15 @@ function isLearningFormat(value: string): value is LearningFormat {
 
 function MaterialBlock({ block }: { block: Exclude<LearningMaterialBlock, { kind: 'example' | 'exampleRef' }> }) {
 
+  if (block.kind === 'comparison') return <Comparison block={block} />
+
   if (block.kind === 'paragraph') {
+    if (block.summary) return (
+      <details className="material-details">
+        <summary>{block.summary}</summary>
+        <p><MaterialText>{block.content}</MaterialText></p>
+      </details>
+    )
     return <p className="leading-7 text-muted-foreground"><MaterialText>{block.content}</MaterialText></p>
   }
 

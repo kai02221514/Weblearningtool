@@ -446,7 +446,7 @@ it('records the introduction editions and finishes from the quiz without any pra
     p_kind: 'start',
     p_data: {
       node_id: 'html-800', entry: 'recommendation', display_id: events[0].p_id,
-      material_version: 'experiment-lessons/v11', question_set_version: 'quiz-html-800/v1.2',
+      material_version: 'experiment-lessons/v12', question_set_version: 'quiz-html-800/v1.2',
     },
   })
   const checkIntroSteps = () => {

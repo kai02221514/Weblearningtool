@@ -15,6 +15,7 @@ interface ExampleGuide {
   task: string
   observe: string
   focus?: ExampleFocus
+  inputLine?: string
 }
 
 export interface LearningMaterialExample extends ExampleGuide {
@@ -29,11 +30,21 @@ export interface LearningExampleReference extends ExampleGuide {
   kind: 'exampleRef'
 }
 
+export interface MaterialComparison {
+  kind: 'comparison'
+  language: 'css' | 'javascript'
+  task: string
+  observe: string
+  cases: readonly { label: string; html: string; code: string; setup?: string }[]
+}
+
 export type LearningMaterialBlock =
+  | MaterialComparison
   | LearningMaterialExample
   | LearningExampleReference
   | {
       kind: 'paragraph'
+      summary?: string
       content: string
     }
   | {

@@ -28,7 +28,7 @@ function loadExample(example: LearningMaterialExample) {
 afterEach(() => document.body.replaceChildren())
 
 it('keeps 44 sections and 19 numbered examples with exercises starting in the second unit', () => {
-  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v11')
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v12')
   const units = EXPERIMENT_NODES.map(node => resolveLearningMaterial(node.id)!)
   expect(units.map(unit => unit.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
   const sections = units.flatMap(unit => unit.sections)
@@ -68,13 +68,13 @@ it('resolves every repeated example within its own unit and shows the exact work
       return [block.exampleNumber]
     }).join('+'))
   })
-  expect(references).toBe(15)
+  expect(references).toBe(14)
   expect(placements).toEqual([
     ['01', '01', '01', '01', ''],
     ['02', '02', '03', '03', '04', ''],
     ['', '05', '06', '07', ''],
     ['', '08+09', '10', '10', ''],
-    ['11', '12', '12+13', '14+14', '14', '15', ''],
+    ['11', '12', '12+13', '14+14', '', '15', ''],
     ['', '16', '16', '16', '16', ''],
     ['', '17', '17', '17', ''],
     ['', '18', '18', '19', ''],

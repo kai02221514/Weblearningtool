@@ -1,5 +1,5 @@
 {
-  "version": "experiment-lessons/v11",
+  "version": "experiment-lessons/v12",
   "materials": [
     {
       "nodeId": "html-800",
@@ -1050,24 +1050,22 @@
               "content": "まず、対象を選べているか調べます。ここではHTMLの `<li class=\"task\">` とCSSの `.task` は一致しています。次は、波括弧の中にある二つの宣言を調べましょう。"
             },
             {
-              "kind": "paragraph",
-              "content": "**誤りを含む例**　文字色と余白を別の行に書きましたが、記号が一つ足りません。"
-            },
-            {
-              "kind": "code",
+              "kind": "comparison",
               "language": "css",
-              "content": "color: navy\npadding: 0.5rem;"
-            },
-            {
-              "kind": "exampleRef",
-              "exampleNumber": "14",
-              "task": "こちらは正しく表示できる例です。誤った例と比べて、`color` の行末にどんな違いがありますか。",
-              "observe": "正しい例では `navy` の後ろに `;` があります。これがないと、ブラウザーは改行を越えて `navy padding: 0.5rem` までを一つの色の値として読もうとします。色の値として使えず、余白の指定も独立した宣言になりません。",
-              "focus": {
-                "language": "html",
-                "from": "color: navy;",
-                "to": "padding: 0.5rem;"
-              }
+              "task": "二つの一覧で「見本を読む」の文字色と、点から文字までの間隔を比べましょう。次に、両方のコードで `navy` の直後を見てください。",
+              "cases": [
+                {
+                  "label": "誤りのある例",
+                  "html": "<ul>\n  <li class=\"task\">見本を読む</li>\n  <li>練習を始める</li>\n</ul>",
+                  "code": ".task {\n  color: navy\n  padding: 0.5rem;\n}"
+                },
+                {
+                  "label": "正しい例",
+                  "html": "<ul>\n  <li class=\"task\">見本を読む</li>\n  <li>練習を始める</li>\n</ul>",
+                  "code": ".task {\n  color: navy;\n  padding: 0.5rem;\n}"
+                }
+              ],
+              "observe": "正しい例では `navy` の後ろに `;` があります。区切りがないと、ブラウザーは次の行の `padding: 0.5rem` までを色の値の一部として読みます。色の値として使えず、余白も独立した指定にならないので、どちらも反映されません。"
             },
             {
               "kind": "paragraph",
@@ -1152,10 +1150,6 @@
               "kind": "code",
               "language": "css",
               "content": "① {\n  color: navy②\n  padding: 0.5rem;\n}"
-            },
-            {
-              "kind": "paragraph",
-              "content": "②だけを補って、①を以前の `.task` のままにしたら、どの項目が変わるでしょうか。"
             }
           ],
           "answer": [
@@ -1170,7 +1164,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "`.task` のままでは、どちらの項目も変わりません。二つの宣言が正しく書けていても、クラス名が `task` の項目が一件もないからです。"
+              "content": "`.task` のままでは、`class=\"today\"` の項目を選べません。"
             }
           ]
         }
@@ -1260,11 +1254,16 @@
             },
             {
               "kind": "paragraph",
-              "content": "入力欄の最初の文字を決めているのが `value=\"本を返す\"` です。`input` の `type` は省略しても、一行の文字を入力できます。`size=\"10\"` は欄の見た目の幅の目安です。入力できる文字数には制限を付けていません。段落の `role=\"status\"` は、操作の結果を伝える場所だと読み上げソフトなどに知らせます。"
+              "content": "`value=\"本を返す\"` は、初めに入力欄に入れておく文字を決めます。欄の文字を書き換えても、「表示する」を押すまで段落には前の文字が残ります。"
             },
             {
               "kind": "paragraph",
               "content": "何度か試した後は、見本の「リセット」で欄と段落を初めの状態に戻せます。ほかの節に同じ見本があっても、入力した内容はそれぞれの枠にだけ残ります。"
+            },
+            {
+              "kind": "paragraph",
+              "summary": "入力欄の type と size について",
+              "content": "`input` の `type` を省略すると、一行の文字を入力する欄になります。`size=\"10\"` は見た目の幅の目安です。入力できる文字数を10文字に制限する指定ではありません。"
             }
           ]
         },
@@ -1279,13 +1278,14 @@
             {
               "kind": "exampleRef",
               "exampleNumber": "16",
-              "task": "「やること」の文字を押し、カーソルが移る欄を確かめましょう。先頭の行で、`#` の後ろのつづりを欄の `id=\"task-text\"` と比べてください。",
-              "observe": "文字を押すと欄にカーソルが移るのは、HTMLの `for` と `id` が一致するためです。JavaScriptは、ページを開いて欄ができた時点で一度だけ `#task-text` で欄を探します。「表示する」を押すたびに、その欄に今ある文字を読みます。",
+              "task": "HTMLの `id` と、JavaScriptの `#` の後ろを見比べましょう。欄の文字を「水をやる」に変えて「表示する」を押すと、段落には何が出ますか。",
+              "observe": "「水をやる」と出ます。ページを開いたときに `#task-text` で `id=\"task-text\"` の欄を探し、「表示する」を押したときにその欄の文字を読み取るからです。",
               "focus": {
                 "language": "javascript",
                 "from": "const field =",
                 "to": "const preview ="
-              }
+              },
+              "inputLine": "<input id="
             },
             {
               "kind": "paragraph",
@@ -1435,7 +1435,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "実践の `<script>` と `</script>` の間にあるJavaScriptでは、入力欄を `taskInput`、段落を `taskPreview` と呼びます。まず `#` の後ろと欄の `id` を比べ、次に欄のHTMLが検索の処理より前にあるかを確かめましょう。"
+              "content": "実践では、結果を表示する段落が初めは空です。用事を入力して「文字を表示」を押しても何も出ないときは、`<script>` 内の `const taskInput` で始まる行を見ます。`#` の後ろと、入力欄の `id` を見比べましょう。"
             }
           ],
           "troubleshooting": {
@@ -1537,18 +1537,28 @@
               "content": "**ボタンを押したときに写す場合**　`button` は「表示する」ボタンです。`addEventListener` で、そのボタンに `click` が起きたら `showTask` を呼ぶように登録します。こうしてイベントを受け取る関数を **イベントリスナー** と呼びます。"
             },
             {
-              "kind": "code",
-              "language": "javascript",
-              "content": "button.addEventListener('click', showTask);"
-            },
-            {
               "kind": "paragraph",
-              "content": "**入力が変わるたびに写す場合**　次の行と、ボタンに登録した行を比べましょう。入力欄 `field` で起こる `input` を受け取れば、文字を写す関数はそのまま使えます。"
+              "content": "入力欄 `field` の文字が変わるたびに写すには、入力欄の `input` イベントに同じ関数を登録します。"
             },
             {
-              "kind": "code",
+              "kind": "comparison",
               "language": "javascript",
-              "content": "field.addEventListener('input', showTask);"
+              "task": "両方の欄に「読む」と入力し、変換を確定します。「表示する」を押す前に、どちらの「入力待ち」が「読む」に変わりますか。次に「表示する」を押して比べましょう。",
+              "cases": [
+                {
+                  "label": "ボタンを押したとき",
+                  "html": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" size=\"10\">\n<button type=\"button\" id=\"show\">表示する</button>\n<p id=\"preview\" role=\"status\">入力待ち</p>",
+                  "code": "button.addEventListener('click', showTask);",
+                  "setup": "const field = document.querySelector('#task-text');\nconst preview = document.querySelector('#preview');\n\nfunction showTask() {\n  preview.textContent = field.value;\n}\n\nconst button = document.querySelector('#show');"
+                },
+                {
+                  "label": "入力したとき",
+                  "html": "<label for=\"task-text\">やること</label>\n<input id=\"task-text\" size=\"10\">\n<p id=\"preview\" role=\"status\">入力待ち</p>",
+                  "code": "field.addEventListener('input', showTask);",
+                  "setup": "const field = document.querySelector('#task-text');\nconst preview = document.querySelector('#preview');\n\nfunction showTask() {\n  preview.textContent = field.value;\n}"
+                }
+              ],
+              "observe": "入力しただけで「読む」に変わるのは、入力欄の `input` に登録した例です。ボタンの `click` に登録した例は、押すまで「入力待ち」のままです。どちらも文字を写す処理は `showTask` です。"
             }
           ]
         },
@@ -1714,10 +1724,6 @@
             {
               "kind": "paragraph",
               "content": "実践では、フォームを `taskForm` と呼び、`(event) => { … }` というアロー関数で `event` を受け取ります。見本と実践の枠では外部への送信が制限されています。画面が移らないときも、関数の中に移動を取り消す一行があるかを確かめましょう。"
-            },
-            {
-              "kind": "paragraph",
-              "content": "JavaScriptでは、`//` から行末まではメモです。実践でメモの行に処理を書くときは、`//` も含めて置き換えます。"
             }
           ]
         },
@@ -1874,7 +1880,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "残りの二行は、結果を段落に表示しています。説明の文字と結果を `+` でつないでいるので、キーが見つからないときも「null」という文字で確かめられます。"
+              "content": "`raw.textContent` の行は「task」の結果を、`other.textContent` の行は「task-text」の結果を表示します。キーが見つからないと、画面には「null」と出ます。"
             }
           ],
           "troubleshooting": {
@@ -1949,7 +1955,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "実践では、`new FormData(taskForm)` に続けて `.get(…)` を書き、取り出した値を `title` と呼びます。次の一行で、値の種類と空文字列の両方を確かめます。"
+              "content": "実践のひな形では、`get` で取り出した値を `title` と呼びます。`get` に渡す名前を、入力欄の `name` と比べてください。次の行では、値が文字列か、前後の空白を取っても文字が残るかを調べています。この判定はそのまま使えます。"
             },
             {
               "kind": "code",
@@ -2021,7 +2027,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "欄を「水をやる」に直して追加すると、三件目が増え、案内が消えます。一覧の `aria-live=\"polite\"` は、読み上げソフトが今の読み上げを終えてから変化を知らせるための指定です。"
+              "content": "欄を「水をやる」に直して「追加」を押すと、三件目が増え、案内が消えます。"
             },
             {
               "kind": "paragraph",

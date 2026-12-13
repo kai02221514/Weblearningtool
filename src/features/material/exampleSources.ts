@@ -15,7 +15,7 @@ export function exampleSources(material: LearningMaterialDefinition) {
 export function resolveExample(sources: ReadonlyMap<string, LearningMaterialExample>, block: LearningExampleReference) {
   const source = sources.get(block.exampleNumber)
   if (!source) throw new Error('Unknown example: ' + block.exampleNumber)
-  return { ...source, task: block.task, observe: block.observe, focus: block.focus }
+  return { ...source, task: block.task, observe: block.observe, focus: block.focus, inputLine: block.inputLine }
 }
 
 // Use source anchors instead of copied code or fragile absolute line numbers.

@@ -427,3 +427,17 @@
   }
   .material-text-nav li a:hover { text-decoration: underline; }
 }
+
+.material-comparison {
+  margin-block-end: .75rem;
+}
+
+.material-comparison iframe {
+  block-size: 7rem;
+}
+
+@container (min-width: 43rem) {
+  .material-comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

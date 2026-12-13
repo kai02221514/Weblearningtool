@@ -218,3 +218,35 @@ it('keeps the writing exercise apart from the editor instructions and preserves 
     '<head>\n  <title>用事メモ｜明日</title>\n</head>\n<body>\n  <h1>明日の用事</h1>\n  <p>出かける前に確認します。</p>\n</body>',
   )
 })
+
+it('keeps input attributes optional and shows the HTML id alongside the selector', () => {
+  render(<LearningModule currentNodeId="js-810" currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
+  const summary = within(sectionAt('6.2')).getByText('入力欄の type と size について')
+  expect(summary.closest('details')!.open).toBe(false)
+  fireEvent.click(summary)
+  expect(summary.closest('details')!.open).toBe(true)
+  const section = within(sectionAt('6.3'))
+  expect(section.getByLabelText('HTML の抜粋').textContent).toContain('id="task-text"')
+  expect(section.getByLabelText('JavaScript の抜粋').textContent).toContain('#task-text')
+})
+
+it.each([
+  ['css-811', '5.5', 'CSS', ''],
+  ['js-820', '7.1', 'JavaScript', 'allow-scripts'],
+])('renders both visible excerpts in their own previews for %s', (id, number, language, sandbox) => {
+  render(<LearningModule currentNodeId={id} currentNodeName="" onComplete={vi.fn()} onDashboard={vi.fn()} />)
+  const section = within(sectionAt(number).querySelector<HTMLElement>('.material-comparison')!)
+  const excerpts = section.getAllByLabelText(language + ' の抜粋')
+  const frames = section.getAllByTitle(/のプレビュー$/)
+  expect(frames).toHaveLength(2)
+  expect(excerpts).toHaveLength(2)
+  frames.forEach((frame, index) => {
+    expect(frame.getAttribute('sandbox')).toBe(sandbox)
+    expect(frame.getAttribute('srcdoc')).toContain(excerpts[index].textContent)
+    expect(frame.getAttribute('srcdoc')).not.toContain(excerpts[1 - index].textContent)
+  })
+  if (sandbox) {
+    fireEvent.click(within(sectionAt(number)).getByText('両方をリセット'))
+    expect(frames.every(frame => !frame.isConnected)).toBe(true)
+  }
+})

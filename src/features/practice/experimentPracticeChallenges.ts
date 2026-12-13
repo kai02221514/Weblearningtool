@@ -207,7 +207,7 @@ ${form}
     </script>`),
     editSteps: [
       { target: 'submitButton.addEventListener', action: '登録先をフォームに、`"click"` を送信のイベント名に変えます。' },
-      { target: '// ここでフォームの標準送信を取り消す', cursor: 'select', action: 'メモの代わりに、ページ移動を止める1行を書きます。' },
+      { target: '// ここでフォームの標準送信を取り消す', cursor: 'select', action: '`//` から行末まではメモです。`//` も含めて、ページ移動を止める1行に置き換えます。' },
     ],
     previewSteps: [
       '「本を返す」と入力して「追加」を押すと、「送信イベントを受け取りました」と出ます。',
