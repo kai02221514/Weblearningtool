@@ -24,7 +24,7 @@ update experiment_private.survey_versions set active=false where active;
 update experiment_private.survey_versions set active=true where version='follow-up/4';
 select throws_ok($$select pg_temp.enroll(2,'follow-up-consent/4')$$,'55000',null,
   'stale registration cannot switch a user to v5');
-select pg_temp.enroll(n,'follow-up-consent/5') from generate_series(2,6) n;
+select pg_temp.enroll(n,'follow-up-consent/5') from generate_series(2,7) n;
 select ok(not exists(select from experiment_private.participants where reflection_consented_at is not null
   and user_id::text like 'd6100000-%'), 'no implied reflection consent');
 
@@ -87,5 +87,15 @@ update experiment_private.participants set withdrawn_at=clock_timestamp()
   where user_id='d6100000-0000-4000-8000-000000000006';
 set local role authenticated;
 select throws_ok('select public.get_experiment_survey()','42501',null,'withdrawal blocks retrieval');
+-- Rolling the active definition back must not reassign v5 participants.
+reset role;
+update experiment_private.survey_versions set active=false where active;
+update experiment_private.survey_versions set active=true where version='follow-up/3';
+select is(experiment_private.survey_version_for('d6100000-0000-4000-8000-000000000007'),null,
+  'an unissued v5 participant cannot receive the legacy questionnaire');
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"d6100000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(public.get_experiment_survey()->>'error_origin','seeded','issued references survive rollback');
+select is(public.get_experiment_survey()->>'version','follow-up/4','issued v4 is never rewritten');
 select * from finish();
 rollback;

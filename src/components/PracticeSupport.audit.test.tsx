@@ -588,3 +588,18 @@ it('distinguishes an initial edit from a new error after a successful check', ()
   expect(onErrorDisplay).toHaveBeenLastCalledWith(expect.objectContaining({ explanation_shown: true, review_shown: false }))
   expect(screen.queryByRole('button', { name: 'CSSで一覧の色と余白を変えるを復習' })).toBeNull()
 })
+
+it('does not count fixing the template before the first check as viewing support', () => {
+  const challenge = getExperimentPracticeChallenge('css-811')!
+  const onErrorDisplay = vi.fn()
+  const onPracticeCheck = vi.fn()
+  render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+    onDraftChange={vi.fn()} onStartLearning={vi.fn()} onErrorCheck={vi.fn()} onPracticeCheck={onPracticeCheck}
+    onErrorDisplay={onErrorDisplay} canStartLearning={() => true} />)
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: challenge.initialCode.replace('color: navy', 'color: navy;') },
+  })
+  clickButton(checkLabel)
+  expect(onPracticeCheck).toHaveBeenCalledWith([expect.objectContaining({ status: 'corrected' })])
+  expect(onErrorDisplay).not.toHaveBeenCalled()
+})
