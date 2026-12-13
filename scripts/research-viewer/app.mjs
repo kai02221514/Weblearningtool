@@ -41,8 +41,12 @@ function showQuestions(questions) {
   for (const question of questions) {
     const detail = node('details')
     detail.className = 'question'
-    const summary = node('summary', question.survey_version + '　' + question.question_text)
+    const summary = node('summary', [question.survey_version, question.originLabel, question.question_text].filter(Boolean).join('　'))
     detail.append(summary, node('p', [question.question_id, question.section].filter(Boolean).join(' ・ ')))
+    if (question.displayed != null) {
+      detail.append(node('p', 'この版の発行者のうち、該当する支援を表示 ' + question.displayed +
+        '人 ／ この由来のエラーを票で参照 ' + question.referenced + '人'))
+    }
     const range = question.range?.join('〜') ?? '—'
     detail.append(node('p', '対象 ' + question.applicable + '人 ／ 数値回答 ' + question.counts.answered +
       '人 ／ 中央値 ' + (question.median ?? '—') + ' ／ 範囲 ' + range))

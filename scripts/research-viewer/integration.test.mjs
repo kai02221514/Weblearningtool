@@ -6,8 +6,10 @@ import { createClient } from '@supabase/supabase-js'
 import { expect, it } from 'vitest'
 import { combine } from './dataset.mjs'
 import { connection, fetchResearch, ViewerError } from './supabase.mjs'
+import { summarize } from './summary.mjs'
+import { questionReport, toCsv } from './reports.mjs'
 
-// Opt in only on a disposable stack with activate_follow_up_v3.sql applied.
+// Opt in only on an empty, disposable stack with v3 or v4 activated.
 const workdir = process.env.WLT_VIEWER_TEST_WORKDIR
 const families = ['analysis', 'metrics', 'reflections']
 
@@ -38,12 +40,13 @@ function isolatedStack() {
   }
   const sql = input => command('docker', ['exec', '-i', 'supabase_db_' + project, 'psql',
     '-XAtq', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], input)
-  if (sql(`select exists (select from experiment_private.survey_versions where active and version='follow-up/3')
+  const version = sql(`select version from experiment_private.survey_versions where active
     and not exists (select from experiment_private.research_operators)
-    and not exists (select from experiment_private.participants);`) !== 't') {
-    throw new Error('Activate follow-up/3 in an empty disposable research database first')
+    and not exists (select from experiment_private.participants);`)
+  if (!['follow-up/3', 'follow-up/4'].includes(version)) {
+    throw new Error('Activate follow-up/3 or follow-up/4 in an empty disposable research database first')
   }
-  return { config, sql, adminKey: local.SERVICE_ROLE_KEY }
+  return { config, sql, version, adminKey: local.SERVICE_ROLE_KEY }
 }
 
 function makeClient(origin, key) {
@@ -53,7 +56,7 @@ function makeClient(origin, key) {
   })
 }
 
-async function completeCourse(client) {
+async function completeCourse(client, version) {
   async function rpc(name, args = {}) {
     const { data, error, status } = await client.rpc(name, args)
     if (error) throw new Error(`${name} failed (HTTP ${status})`)
@@ -78,7 +81,7 @@ async function completeCourse(client) {
     await event('stage', visit, { stage: 'quiz' })
     if (node_id !== 'html-800') await event('stage', visit, { stage: 'practice' })
     if (node_id === 'css-811') {
-      await event('error', randomUUID(), { visit_id: visit, origin: 'natural',
+      await event('error', randomUUID(), { visit_id: visit, origin: version === 'follow-up/4' ? 'seeded' : 'natural',
         error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', explanation_shown: true, review_shown: true })
     }
     await event('stage', visit, { stage: 'reflection' })
@@ -89,7 +92,8 @@ async function completeCourse(client) {
     await event('complete', visit, {})
   }
   const form = await rpc('finish_experiment_learning')
-  expect(form.version).toBe('follow-up/3')
+  expect(form.version).toBe(version)
+  if (version === 'follow-up/4') expect(form).toMatchObject({ error_origin: 'seeded', error_node_id: 'css-811' })
   const ratings = Object.fromEntries(form.questions.filter(q => q.available).map(q => [q.id, 4]))
   expect(Object.keys(ratings).length).toBe(17)
   await rpc('submit_experiment_survey', { p_id: form.id, p_answers: { ...ratings, _feedback: '改訂票の合成回答' } })
@@ -97,7 +101,8 @@ async function completeCourse(client) {
 }
 
 it.skipIf(!workdir)('isolated Supabase returns all three exports only to the researcher', async () => {
-  const { config, sql, adminKey } = isolatedStack()
+  const { config, sql, adminKey, version } = isolatedStack()
+  const consent = version === 'follow-up/4' ? 'follow-up-consent/5' : 'follow-up-consent/4'
   // Only the researcher is provisioned manually. Learners use the signup Edge function.
   const admin = makeClient(config.origin, adminKey).auth.admin
   const created = []
@@ -115,7 +120,7 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
       method: 'POST', headers: { apikey: config.key, 'Content-Type': 'application/json' },
       redirect: 'error', signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ ...login, displayName: '青いペンギン',
-        researchConsent: { version: 'follow-up-consent/4', reflections } }),
+        researchConsent: { version: consent, reflections } }),
     })
     expect(response.status).toBe(200)
     const { userId: id, emailConfirmationRequired } = await response.json()
@@ -124,7 +129,7 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     expect(emailConfirmationRequired).toBe(false)
     expect(sql(`select consent_version,reflection_consent_version,metrics_scope is not null
       from experiment_private.participants where user_id='${id}'`))
-      .toBe(`follow-up-consent/4|${reflections ? 'metacognition-consent/1' : ''}|t`)
+      .toBe(`${consent}|${reflections ? 'metacognition-consent/1' : ''}|t`)
     return { id, login }
   }
   let cleanup
@@ -136,7 +141,7 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     const client = makeClient(config.origin, config.key)
     const { error } = await client.auth.signInWithPassword(learner.login)
     if (error) throw new Error('Synthetic learner login failed')
-    const ticket = await completeCourse(client)
+    const ticket = await completeCourse(client, version)
     await client.auth.signOut({ scope: 'local' })
     for (const family of families) {
       const status = await fetchResearch(config, { ...learner.login, families: [family] })
@@ -148,16 +153,33 @@ it.skipIf(!workdir)('isolated Supabase returns all three exports only to the res
     const { tables } = combine(bundles)
     expect(tables.participants.length).toBe(2)
     expect(tables.visits.filter(v => v.completed === 'true').length).toBe(8)
-    expect(tables.answers.filter(r => r.survey_id === ticket && r.survey_version === 'follow-up/3'
+    expect(tables.answers.filter(r => r.survey_id === ticket && r.survey_version === version
       && r.state === 'answered' && r.score === '4').length).toBe(17)
     expect(tables.comments.some(r => r.survey_id === ticket && r.feedback === '改訂票の合成回答')).toBe(true)
     expect(tables.reflections.some(r => r.node_id === 'css-811' && r.note === '単元の合成メモ')).toBe(true)
     expect(tables.diagnoses.length).toBe(1)
+    if (version === 'follow-up/4') {
+      const summary = summarize(tables, {}).questions.filter(q => q.question_id === 'error_explanation')
+      expect(summary).toMatchObject([
+        { originLabel: '自発', displayed: 0, referenced: 0, median: null },
+        { originLabel: '教材由来', displayed: 1, referenced: 1, median: 4 },
+      ])
+      expect(toCsv(questionReport(summary))).toContain('"教材由来","1","1"')
+    }
     const output = JSON.stringify(bundles)
     expect(output).not.toContain('青いペンギン')
     for (const user of [operator, basic, learner]) {
       expect([user.id, user.login.email, user.login.password].some(value => output.includes(value))).toBe(false)
     }
+    const subject = tables.surveys.find(r => r.survey_id === ticket).participant_id
+    const operatorClient = makeClient(config.origin, config.key)
+    if ((await operatorClient.auth.signInWithPassword(operator.login)).error) throw new Error('Operator login failed')
+    const withdrawal = await operatorClient.rpc('withdraw_experiment_participant', { p_participant_id: subject })
+    expect(withdrawal.error).toBeNull()
+    await operatorClient.auth.signOut({ scope: 'local' })
+    const after = await fetchResearch(config, { ...operator.login, families })
+    expect(JSON.stringify(after)).not.toContain(subject)
+    expect(combine(after).tables.participants).toHaveLength(1)
   } finally {
     cleanup = await Promise.allSettled(created.map(id => admin.deleteUser(id)))
   }

@@ -235,7 +235,7 @@ app.post("/signup", async (c) => {
     if (consent !== undefined) {
       if (!consent || typeof consent !== "object" || Array.isArray(consent)
         || Object.keys(consent).length !== 2
-        || !("version" in consent) || consent.version !== "follow-up-consent/4"
+        || !("version" in consent) || (consent.version !== "follow-up-consent/4" && consent.version !== "follow-up-consent/5")
         || !("reflections" in consent) || typeof consent.reflections !== "boolean") {
         return c.json({ error: "研究参加の選択を確認できません。画面を再読み込みして選び直してください。" }, 400)
       }

@@ -61,7 +61,7 @@ describe('研究データの選択と照合', () => {
 describe('表示とCSV保存', () => {
   it('人・版・種類の選択を保存にも適用し、ほかの記録や自由記述を含めない', async () => {
     const { tables } = await sample()
-    const { rows, ids } = scope(tables, { survey_version: 'follow-up/3' }, 'DEMO-01')
+    const { rows, ids } = scope(tables, { survey_version: 'follow-up/4' }, 'DEMO-01')
     expect(ids).toEqual(['DEMO-01'])
     const quiz = report(rows, 'quiz')
     expect(quiz.rows.map(r => r[6])).toEqual(['不合格', '合格'])
@@ -70,7 +70,8 @@ describe('表示とCSV保存', () => {
     expect(csv).not.toContain('DEMO-02')
     expect(csv).not.toContain('ヒント')
     expect(report(rows, 'overview').rows[0].slice(1, 6)).toEqual([3, 2, 1, 2, 541.5])
-    expect(report(rows, 'answers').rows).toHaveLength(5)
+    expect(report(rows, 'answers').rows).toHaveLength(7)
+    expect(report(rows, 'surveys').rows[0].at(-1)).toBe('教材由来')
     expect(report(rows, 'units').rows[0].slice(2)).toEqual([1, 2, 1, 2, 1, 231.5])
   })
   it('同じ履修で検出した後だけ修正と判定する', async () => {
@@ -92,7 +93,7 @@ it('選択肢別に未提出と中央値を区別し、参加者の選択を集�
   const sameQuestion = aggregate('').rows.filter(r => r[1] === 'material_difficulty_css' && r[13] === 3)
   expect(sameQuestion.map(r => [r[0], ...r.slice(4, 11)])).toEqual([
     ['follow-up/2', 1, 0, 0, 0, 1, 0, null],
-    ['follow-up/3', 1, 1, 0, 0, 0, 0, 3],
+    ['follow-up/4', 1, 1, 0, 0, 0, 0, 3],
   ])
   expect(aggregate('DEMO-02').rows[2].slice(4)).toEqual([1, 0, 0, 0, 1, 0, null, undefined, undefined, 3, 'ちょうどよかった', 0])
 })
@@ -100,9 +101,9 @@ it('選択肢別に未提出と中央値を区別し、参加者の選択を集�
 it('改訂4項目の個人別CSVと設問別CSVに旧版・自由記述や他の項目を含めない', async () => {
   const { tables } = await sample()
   const revised = report(tables, 'revised')
-  expect(revised.rows).toEqual([['DEMO-01', '4', '3', '2', '5', 'css-811 色と余白', 'html-880 フォーム', 'follow-up/3', 'S1']])
+  expect(revised.rows).toEqual([['DEMO-01', '4', '3', '2', '5', 'css-811 色と余白', 'html-880 フォーム', 'follow-up/4', 'S1']])
   expect(toCsv(revised)).toContain('"理由への納得","学習時点の適合","今後の練習・復習","学習継続意欲"')
-  expect(report(tables, 'comments').rows[0].at(-1)).toBe('follow-up/3')
+  expect(report(tables, 'comments').rows[0].at(-1)).toBe('follow-up/4')
   expect(report(scope(tables, {}, 'DEMO-02').rows, 'revised')).toBeUndefined()
   const items = summarize(tables, {}).questions.filter(isRevisedItem)
   expect(items.map(q => q.question_id)).toEqual([
@@ -113,4 +114,35 @@ it('改訂4項目の個人別CSVと設問別CSVに旧版・自由記述や他の
   Object.assign(tables.answers[0], { state: 'not_applicable', score: '' })
   Object.assign(tables.answers[1], { state: 'unsubmitted', score: '' })
   expect(report(tables, 'revised').rows[0].slice(1, 3)).toEqual(['対象外', '提出前'])
+})
+
+it('separates support displays, frozen references and valid responses by origin and version', () => {
+  const v = 'follow-up/4'
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const rows = ids.map((participant_id, index) => ({
+    participant_id, survey_id: participant_id, survey_version: index === 4 ? 'follow-up/3' : v,
+  }))
+  const question = survey_version => ({ survey_version, question_id: 'error_explanation',
+    scale: '[{"value":2,"label":"低"},{"value":4,"label":"高"}]' })
+  const error = (participant_id, origin, error_id = 'E') => ({ participant_id, origin, error_id, explanation_shown: 'true' })
+  const t = {
+    participants: rows, visits: [], displays: [],
+    errors: [error('a','natural'), error('a','seeded','other'), error('b','seeded'),
+      error('b','seeded','second'), error('c','seeded'), error('d','unknown'), error('e','natural')],
+    surveys: rows.map(r => ({ ...r, error_id: r.participant_id === 'd' ? '' : 'E' })),
+    questions: [question(v), question('follow-up/3')],
+    answers: rows.map((r,i) => ({ ...r, question_id: 'error_explanation', score: ['4','2','','','2'][i],
+      state: ['answered','answered','unsubmitted','not_applicable','answered'][i] })),
+  }
+  const result = summarize(t, {}).questions
+  expect(result).toHaveLength(4)
+  expect(result[0]).toMatchObject({ survey_version: 'follow-up/3', median: 2 })
+  expect(result[1]).toMatchObject({ originLabel: '自発', displayed: 1, referenced: 1, median: 4 })
+  expect(result[2]).toMatchObject({ originLabel: '教材由来', displayed: 3, referenced: 2, applicable: 2,
+    counts: { answered: 1, unsubmitted: 1 }, median: 2 })
+  expect(result[3]).toMatchObject({ originLabel: '参照なし', applicable: 0, median: null, counts: { not_applicable: 1 } })
+  expect(questionReport(result).rows[4].slice(-3)).toEqual(['教材由来', 3, 2])
+  expect(summarize(scope(t, {}, 'a').rows, {}).questions[1]).toMatchObject({
+    originLabel: '教材由来', displayed: 1, referenced: 0, median: null,
+  })
 })

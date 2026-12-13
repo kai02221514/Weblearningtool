@@ -19,7 +19,7 @@ export interface SignupData {
   password: string
   displayName: string
   researchConsent?: {
-    version: 'follow-up-consent/4'
+    version: 'follow-up-consent/4' | 'follow-up-consent/5'
     reflections: boolean
   }
 }

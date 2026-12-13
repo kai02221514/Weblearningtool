@@ -28,6 +28,10 @@ function suggestNickname() {
   return colors[color % colors.length] + 'の' + animals[animal % animals.length] + (number % 1000)
 }
 
+function usesSupportSurvey() {
+  return import.meta.env.VITE_ENABLE_SUPPORT_SURVEY === '1'
+}
+
 function SignupConsent({ choice, onChange, disabled }: {
   choice: Participation
   onChange: (choice: Participation) => void
@@ -49,6 +53,9 @@ function SignupConsent({ choice, onChange, disabled }: {
             <li>単元ごとの学習時間、ヒントや休憩タイマーの利用状況</li>
             <li>学習後アンケートを提出した場合は、その回答と任意の自由記述</li>
           </ul>
+          {usesSupportSurvey() && (
+            <p>学習後に、実践中に表示されたエラーの説明や復習案内について伺います。課題のひな形に含まれる誤りへの案内も対象です。</p>
+          )}
           <p>入力したコードは収集しません。自由記述やメモに個人情報を書かないでください。</p>
           <p>同意を撤回したいときは、事前に受け取った研究の説明に沿って研究担当者にお知らせください。</p>
         </details>
@@ -157,7 +164,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
           displayName: displayNameValidation.displayName,
           ...(participantSignup && participation !== 'none' && {
             researchConsent: {
-              version: 'follow-up-consent/4',
+              version: usesSupportSurvey() ? 'follow-up-consent/5' : 'follow-up-consent/4',
               reflections: participation === 'study-with-reflections',
             },
           }),

@@ -198,7 +198,7 @@ function checkAnswerVisit(record, target, visits, lastVisits) {
   const { participant_id, survey_version, state, reference_visit_id } = record.data
   if (reference_visit_id === undefined) return // analysis/1 has no per-question visit column.
   if (reference_visit_id) reference(record, visits, participant_id, reference_visit_id)
-  const hasAnchors = ['follow-up/2', 'follow-up/3'].includes(survey_version)
+  const hasAnchors = ['follow-up/2', 'follow-up/3', 'follow-up/4'].includes(survey_version)
   if (survey_version !== 'follow-up/1' && !hasAnchors) return
 
   // References are fixed at issuance, including unanswered and unsubmitted questions.
@@ -240,7 +240,13 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
       const visit = reference(record, visits, participant_id, visit_id).data
       check(record, visit.display_id === display_id && visit.node_id === node_id, '評価票と履修が同じ推薦を参照していません。')
     }
-    if (error_id) reference(record, errors, participant_id, error_id)
+    if (error_id) {
+      const error = reference(record, errors, participant_id, error_id).data
+      if (survey_version === 'follow-up/4') {
+        check(record, ['natural', 'seeded'].includes(error.origin)
+          && (error.explanation_shown === 'true' || error.review_shown === 'true'), '票が評価対象外のエラーを参照しています。')
+      }
+    }
   }
 
   for (const record of tables.answers) {
@@ -250,6 +256,12 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
     const question = reference(record, questions, survey_version, question_id)
     check(record, visibilityStates.has(state) && (state === 'not_applicable'
       || (state === 'unsubmitted') === (survey.data.submitted === 'false')), '回答と評価票の提出状態が一致しません。')
+    if (survey_version === 'follow-up/4' && ['error_explanation', 'review_guidance'].includes(question_id)) {
+      const errorId = survey.data.error_id
+      const flag = question_id === 'error_explanation' ? 'explanation_shown' : 'review_shown'
+      const shown = Boolean(errorId) && reference(record, errors, participant_id, errorId).data[flag] === 'true'
+      check(record, shown === (state !== 'not_applicable'), 'エラー設問の対象と発行時の表示記録が一致しません。')
+    }
     checkAnswerVisit(record, question.data.target, visits, lastVisits)
     const validScore = state === 'answered'
       ? /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(score) && scales.get(question).has(Number(score))
