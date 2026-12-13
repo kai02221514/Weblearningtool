@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getExperimentPracticeChallenge } from '../features/practice/experimentPracticeChallenges'
@@ -20,6 +20,52 @@ function setupExperiment(navigationPending = false) {
   const solved = challenge.initialCode.replace('<!-- liを1つ追加する -->', '<li>課題を試す</li>')
   return { onComplete, onPracticeCheck, editor, solved, user: userEvent.setup() }
 }
+
+it('keeps the edited source, preview and visual confirmation when changing text size', async () => {
+  const { editor, solved, onPracticeCheck, user } = setupExperiment()
+  fireEvent.change(editor, { target: { value: solved } })
+  editor.setSelectionRange(10, 14)
+  await user.click(screen.getByRole('button', { name: '条件を確認' }))
+  await user.click(screen.getByRole('button', { name: 'プレビューを実行' }))
+  const frame = screen.getByTitle('実践課題のプレビュー')
+  await user.click(screen.getByRole('checkbox'))
+  const size = screen.getByRole<HTMLSelectElement>('combobox', { name: '文字サイズ' })
+  expect(size.value).toBe('standard')
+  for (const value of ['large', 'small', 'standard']) {
+    await user.selectOptions(size, value)
+    expect(screen.getByRole('main').dataset.textSize).toBe(value)
+    expect(screen.getByRole('textbox')).toBe(editor)
+    expect([editor.value, editor.selectionStart, editor.selectionEnd]).toEqual([solved, 10, 14])
+    expect(screen.getByTitle('実践課題のプレビュー')).toBe(frame)
+    expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true)
+  }
+  expect(onPracticeCheck).toHaveBeenCalledOnce()
+})
+
+it('suspends practice shortcuts in key help and restores them after Escape', async ({ onTestFinished }) => {
+  // jsdom does not implement the top-layer selectors used by the placement engine.
+  const matches = Element.prototype.matches
+  const matcher = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (selector) {
+    return selector === ':popover-open' || selector === ':modal' ? false : matches.call(this, selector)
+  })
+  onTestFinished(() => matcher.mockRestore())
+  const { user, editor, onPracticeCheck, onComplete } = setupExperiment()
+  const trigger = screen.getByRole('button', { name: 'キー操作' })
+  await user.click(trigger)
+  const help = screen.getByRole('dialog', { name: '実践課題のキー操作' })
+  expect(help.textContent).toContain('条件を確認')
+  expect(help.textContent).toContain('プレビューを実行')
+  await user.keyboard('123{Control>}{Enter}{Shift>}{Enter}{/Shift}{/Control}')
+  expect(help.contains(document.activeElement)).toBe(true)
+  expect(onPracticeCheck).not.toHaveBeenCalled()
+  expect(screen.queryByTitle('実践課題のプレビュー')).toBeNull()
+  expect(onComplete).not.toHaveBeenCalled()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(trigger))
+  await user.keyboard('1')
+  expect(document.activeElement).toBe(editor)
+})
 
 it('checks, previews, confirms and finishes an experiment exercise without a pointer or a second check', async () => {
   const { onComplete, onPracticeCheck, editor, solved, user } = setupExperiment()

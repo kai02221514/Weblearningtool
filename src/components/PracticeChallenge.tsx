@@ -1,7 +1,7 @@
 import { checkCssDeclarationSeparator, CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Play, CheckCircle, AlertTriangle, Home, ArrowRight, RefreshCw, Lightbulb, Square, XCircle, BookOpen } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './ui/card'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
@@ -22,7 +22,7 @@ import type {
   PracticeEvaluationResult,
 } from '../features/practice/types'
 import {
-  PracticeCodeEditor, PracticeCompletionShortcuts, PracticeEditorShortcuts, PracticeRelatedResources, PracticeWorkspace,
+  PracticeCodeEditor, PracticeRelatedResources, PracticeWorkspace,
 } from './PracticeWorkspace'
 import type { PracticeErrorDisplay } from '../utils/experimentSurvey'
 
@@ -524,7 +524,7 @@ function SupportedPracticeChallenge({
 
             <div>
               <h4 className="text-sm mb-2">取り組むこと</h4>
-              <ul className="list-disc space-y-1.5 pl-5 text-sm">
+              <ul className="practice-bullets space-y-1.5 text-sm">
                 {challenge.requirements.map(requirement => (
                   <li key={requirement}>{requirement}</li>
                 ))}
@@ -534,7 +534,7 @@ function SupportedPracticeChallenge({
             <details className="text-sm">
               <summary className="cursor-pointer">回答の目安とよくある間違い</summary>
               <div className="mt-2 space-y-2 text-muted-foreground">
-                <ul className="list-disc space-y-1 pl-4">
+                <ul className="practice-bullets space-y-1">
                   {challenge.acceptedSolutionConditions.map(condition => (
                     <li key={condition}>{condition}</li>
                   ))}
@@ -605,7 +605,6 @@ function SupportedPracticeChallenge({
             </div>
           )}
           <CardContent>
-            <PracticeEditorShortcuts />
             <PracticeCodeEditor
               label="index.html"
               code={code}
@@ -966,7 +965,6 @@ function SupportedPracticeChallenge({
             <p className="text-sm text-muted-foreground">
               コードを編集したら「条件を確認」を押し、プレビューで確認できた項目にチェックを入れます。
             </p>
-            {evaluation?.automaticChecksPassed && <PracticeCompletionShortcuts />}
             <ul className="space-y-2">
               {challenge.completionConditions.map(condition => {
                 const passed = evaluation?.conditionResults.find(item => item.id === condition.id)?.passed
@@ -1015,11 +1013,13 @@ function SupportedPracticeChallenge({
                   : 'チェック結果の保存が終わると、次へ進めます。'}
               </p>
             )}
+          </CardContent>
+          <CardFooter>
             <Button onClick={onComplete} className="w-full" size="lg" disabled={!completionAllowed}>
               {completionLabel}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
-          </CardContent>
+          </CardFooter>
         </Card>
       )}
       resources={(

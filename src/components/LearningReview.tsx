@@ -6,6 +6,7 @@ import { getPilotPracticeChallenge } from '../features/practice/pilotPracticeCha
 import { LearningReviewContext } from './LearningFlowProgress'
 import { LearningModule } from './LearningModule'
 import { QuizAnswers } from './QuizAnswers'
+import { PracticeEditSteps, PracticePreviewSteps } from './ExperimentPracticeSteps'
 
 // Keep the live form mounted. A review has no access to progression, grading,
 // preview execution or research event callbacks.
@@ -38,9 +39,18 @@ export function LearningReview({
       if (!challenge) return <p>この単元に実践課題はありません。</p>
       return <>
         <h3>{challenge.learningObjective}</h3>
-        <ul className="list-disc pl-5">
-          {challenge.requirements.map(item => <li key={item}>{item}</li>)}
-        </ul>
+        {'editSteps' in challenge ? (
+          <>
+            <p>{challenge.description}</p>
+            <PracticeEditSteps challenge={challenge} />
+            <h3>プレビューで確かめること</h3>
+            <PracticePreviewSteps challenge={challenge} />
+          </>
+        ) : (
+          <ul className="practice-bullets">
+            {challenge.requirements.map(item => <li key={item}>{item}</li>)}
+          </ul>
+        )}
         <h3>完了時のコード</h3>
         <pre tabIndex={0} aria-label="完了時のコード"><code>{code ?? challenge.initialCode}</code></pre>
       </>
