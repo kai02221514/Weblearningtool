@@ -37,6 +37,7 @@ interface LearningReflectionFormProps {
   learningObjective: string
   savedReflection?: ReflectionAnswers
   metacognition?: { nodeId: LearningNodeId; saved?: MetacognitionRecord }
+  surveyNext?: boolean
   previousRecommendations?: readonly string[]
   recommendationOptions?: readonly { nodeId: string; label: string }[]
   researchSaveStatus?: 'pending' | 'retrying' | 'saved'
@@ -52,6 +53,7 @@ export function LearningReflectionForm({
   learningObjective,
   savedReflection,
   metacognition,
+  surveyNext = false,
   previousRecommendations = [],
   recommendationOptions,
   researchSaveStatus,
@@ -163,7 +165,7 @@ export function LearningReflectionForm({
                 )}
                 {researchSaveStatus === 'saved' && <p role="status">研究用の学習記録も保存しました。</p>}
                 <Button onClick={onDashboard}>
-                  学習一覧で次の推薦を見る <ArrowRight className="ml-2 h-4 w-4" />
+                  {surveyNext ? 'ホームでアンケートの案内を見る' : '学習一覧で次の推薦を見る'} <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
             ) : (

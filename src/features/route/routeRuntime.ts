@@ -53,6 +53,11 @@ export interface RouteDiagnosisSource {
   knowledge_concept?: string | null
 }
 
+export function completedRequiredUnits({ catalog, progress, result }: RouteRuntimeState) {
+  const satisfied = new Set([...progress.completedNodeIds, ...result.effectiveAssumedNodeIds])
+  return catalog.nodes.length > 0 && catalog.nodes.every(({ nodeId }) => satisfied.has(nodeId))
+}
+
 export function activeReflectionTargets({ latestReflection, progress }: Pick<RouteRuntimeState, 'latestReflection' | 'progress'>) {
   return latestReflection?.struggledNodeIds.filter(nodeId =>
     !progress.completedNodeIds.includes(nodeId) && !progress.assumedNodeIds.includes(nodeId),

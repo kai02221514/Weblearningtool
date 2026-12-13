@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
+import { EXPERIMENT_NODE_IDS } from './domain/experimentCurriculum'
 import { BreakTimer, BreakTimerProvider } from './components/BreakTimer'
 import { loadExperimentSurvey } from './utils/experimentSurvey'
 
@@ -21,7 +22,7 @@ vi.mock('./utils/auth', () => ({
 vi.mock('./utils/learningProgress', () => ({ learningProgressEnabled: false, loadCompletedNodes: async () => [] }))
 vi.mock('./utils/metacognition', () => ({ loadMetacognition: async () => [] }))
 vi.mock('./utils/experimentProgress', () => ({
-  loadExperimentProgress: async () => ({ diagnosis: null, completedNodeIds: [], surveyIssued: true }),
+  loadExperimentProgress: async () => ({ diagnosis: null, completedNodeIds: [...EXPERIMENT_NODE_IDS], surveyIssued: true }),
 }))
 vi.mock('./utils/experimentSurvey', () => ({ loadExperimentSurvey: vi.fn() }))
 
@@ -137,7 +138,7 @@ it('allows answering the experiment survey without focus loss and hides the noti
   await login('c')
   fireEvent.click(button('学習一覧へ戻る'))
   start()
-  fireEvent.click(button('学習後アンケート'))
+  fireEvent.click(button('アンケートの回答に戻る'))
   const option = screen.getByRole<HTMLInputElement>('radio')
   option.focus()
   advance(60_000)

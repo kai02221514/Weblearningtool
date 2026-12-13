@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { EXPERIMENT_CURRICULUM } from './domain/experimentCurriculum'
+import { MVP_NODE_IDS } from './domain/mvpScope'
+import { EXPERIMENT_CURRICULUM, EXPERIMENT_NODE_IDS } from './domain/experimentCurriculum'
 import { getDiagnosis, saveDiagnosis } from './utils/auth'
 import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { resolvePilotQuizByNodeId, resolveQuizByNodeId } from './features/quiz/quizUiModel'
@@ -89,8 +90,7 @@ describe('experiment participant access and logout', () => {
       Response.json(issued ? { id: 'issued', version: 'follow-up/1', questions: [], scale: [], answers: {} } : null),
       progressResponse(['html-810'], false, issued, 'structure_style'),
     )
-    const user = await signIn(EXPERIMENT_CURRICULUM)
-    if (issued) await user.click(await screen.findByRole('button', { name: '学習一覧へ戻る' }))
+    await signIn(EXPERIMENT_CURRICULUM)
     expect(await screen.findByText(/もう一度3問/)).toBeTruthy()
     expect(screen.getAllByRole('combobox')).toHaveLength(3)
     expect(screen.queryByTestId('route-recommendation-html-810')).toBeNull()
@@ -195,7 +195,7 @@ describe('experiment participant access and logout', () => {
     changedPersonalDiagnosis()
     const request = stubExperimentResponses(
       Response.json({ id: 'synthetic-survey', version: 'follow-up/1', questions: [], scale: [], answers: {} }),
-      progressResponse(['html-000']),
+      progressResponse([...MVP_NODE_IDS]),
     )
     vi.mocked(loadMetacognition).mockResolvedValueOnce([{
       nodeId: 'html-000', version: 'metacognition/1', conceptIds: ['none'],
@@ -388,6 +388,17 @@ it('opens the next recommendation after one click while its display is saving an
   expect(events()[6].p_id).not.toBe(events()[4].p_id)
 })
 
+async function passIntroQuiz(user: ReturnType<typeof userEvent.setup>) {
+  const quiz = resolveQuizByNodeId('html-800')!
+  for (const [index, question] of quiz.questions.entries()) {
+    if (question.type !== 'single-choice') throw new Error('Expected single choice')
+    const correct = question.choices.findIndex(choice => choice.id === question.correctChoiceId)
+    await user.click(screen.getAllByRole('radio')[correct])
+    await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
+  }
+  await user.click(await screen.findByRole('button', { name: '合格済み：振り返りへ進む' }))
+}
+
 it('records the introduction editions and finishes from the quiz without any practice visit', async () => {
   localStorage.clear()
   const saved = () => new Response(null, { status: 204 })
@@ -418,14 +429,7 @@ it('records the introduction editions and finishes from the quiz without any pra
   await user.click(screen.getByRole('tab', { name: 'テキスト形式' }))
   await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
   checkIntroSteps()
-  const quiz = resolveQuizByNodeId('html-800')!
-  for (const [index, question] of quiz.questions.entries()) {
-    if (question.type !== 'single-choice') throw new Error('Expected single choice')
-    const correct = question.choices.findIndex(choice => choice.id === question.correctChoiceId)
-    await user.click(screen.getAllByRole('radio')[correct])
-    await user.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
-  }
-  await user.click(await screen.findByRole('button', { name: '合格済み：振り返りへ進む' }))
+  await passIntroQuiz(user)
   checkIntroSteps()
   await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
   await screen.findByText('単元の完了を保存しました。')
@@ -442,7 +446,7 @@ it('records the introduction editions and finishes from the quiz without any pra
   checkIntroSteps()
 })
 
-it('sends only reached stages for the active research visit, deduplicates resumption and flushes before issuing the survey', async () => {
+it('sends only reached stages for the active research visit, deduplicates resumption and hides the survey before completion', async () => {
   localStorage.clear()
   const quizResponse = pendingResponse()
   const reflectionResponse = pendingResponse()
@@ -450,11 +454,6 @@ it('sends only reached stages for the active research visit, deduplicates resump
   const request = stubExperimentResponses(
     Response.json(null), progressResponse(['html-000', 'html-010'], true),
     saved(), saved(), quizResponse.promise, saved(), saved(), reflectionResponse.promise, saved(),
-    Response.json({
-      id: 'synthetic-issued-survey', version: 'follow-up/2',
-      questions: [{ id: 'next_clarity', text: '次の学習内容は明確でしたか？', available: true }],
-      scale: [{ value: 5, label: 'とてもそう思う' }], answers: null,
-    }),
   )
   const events = () => request.mock.calls
     .filter(([url]) => String(url).endsWith('/log_experiment_survey_event'))
@@ -487,6 +486,39 @@ it('sends only reached stages for the active research visit, deduplicates resump
     { p_kind: 'stage', p_id: visitId, p_data: { stage: 'reflection' } },
   ])
   await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
+  expect(screen.queryByText(/アンケート/)).toBeNull()
+  await act(async () => { reflectionResponse.resolve(saved()) })
+  expect(issued()).toBe(false)
+  expect(stages()).toHaveLength(3)
+  expect(events().some(event => event.p_kind === 'complete')).toBe(false)
+})
+
+it('prioritizes the survey over review after the last unit and flushes the display before issuing it', async () => {
+  const display = pendingResponse()
+  const saved = () => new Response(null, { status: 204 })
+  const request = stubExperimentResponses(
+    Response.json(null), progressResponse(EXPERIMENT_NODE_IDS.slice(1), true, false, 'roles_unknown'),
+    saved(), saved(), saved(), saved(), saved(), display.promise,
+    Response.json({
+      id: 'synthetic-issued-survey', version: 'follow-up/2',
+      questions: [{ id: 'next_clarity', text: '次の学習内容は明確でしたか？', available: true }],
+      scale: [{ value: 5, label: 'とてもそう思う' }], answers: null,
+    }),
+  )
+  const issued = () => request.mock.calls.some(([url]) => String(url).endsWith('/finish_experiment_learning'))
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+  const card = await screen.findByTestId('route-recommendation-html-800')
+  expect(screen.queryByText(/アンケート/)).toBeNull()
+  await user.click(within(card).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
+  await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+  await passIntroQuiz(user)
+  await user.click(screen.getByRole('checkbox', { name: /HTMLで入力欄やボタン/ }))
+  await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
+  await user.click(await screen.findByRole('button', { name: 'ホームでアンケートの案内を見る' }))
+  const banner = await screen.findByRole('region', { name: /8単元をすべて完了/ })
+  expect(banner.compareDocumentPosition(screen.getByRole('button', { name: 'この単元を復習する' }))
+    & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   const finishTrigger = screen.getByRole('button', { name: '学習を終えてアンケートへ' })
   finishTrigger.focus()
   await user.keyboard('{Enter}')
@@ -497,15 +529,36 @@ it('sends only reached stages for the active research visit, deduplicates resump
   await user.keyboard('{Enter}')
   await user.click(screen.getByRole('button', { name: '終了してアンケートへ' }))
   expect(issued()).toBe(false)
-  await act(async () => { reflectionResponse.resolve(saved()) })
+  await act(async () => { display.resolve(saved()) })
   expect(await screen.findByRole('heading', { name: '学習後アンケート' })).toBeTruthy()
   expect(issued()).toBe(true)
-  expect(stages()).toHaveLength(3)
-  expect(events().some(event => event.p_kind === 'complete')).toBe(false)
 
   await user.click(screen.getByRole('radio', { name: 'とてもそう思う' }))
   await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
-  await user.click(screen.getByRole('button', { name: '学習後アンケート' }))
+  await user.click(screen.getByRole('button', { name: 'アンケートの回答に戻る' }))
   expect(screen.getByRole<HTMLInputElement>('radio', { name: 'とてもそう思う' }).checked).toBe(true)
   expect(request.mock.calls.some(([url]) => String(url).endsWith('/submit_experiment_survey'))).toBe(false)
+})
+
+it.each([true, false])('hides an issued or new survey when a required unit is missing (issued = %s)', async issued => {
+  const request = stubExperimentResponses(
+    Response.json(issued ? { id: 'issued', version: 'follow-up/2', questions: [], scale: [], answers: null } : null),
+    progressResponse(EXPERIMENT_NODE_IDS.slice(1), true, issued, 'roles_unknown'),
+    new Response(null, { status: 204 }),
+  )
+  await signIn(EXPERIMENT_CURRICULUM)
+  await screen.findByTestId('learning-node-html-800')
+  expect(screen.queryByText(/アンケート/)).toBeNull()
+  expect(request.mock.calls.some(([url]) => String(url).endsWith('/finish_experiment_learning'))).toBe(false)
+})
+
+it('accepts a diagnostic skip without marking the skipped unit complete', async () => {
+  stubExperimentResponses(Response.json(null), Response.json({
+    diagnosis: { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'roles_correct' },
+    completed_node_ids: EXPERIMENT_NODE_IDS.slice(1),
+  }), new Response(null, { status: 204 }))
+  await signIn(EXPERIMENT_CURRICULUM)
+  expect(await screen.findByRole('button', { name: '学習を終えてアンケートへ' })).toBeTruthy()
+  expect(screen.getByTestId('learning-node-html-800').textContent).toContain('診断でスキップ')
+  expect(screen.getByText('100%')).toBeTruthy()
 })

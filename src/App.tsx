@@ -22,6 +22,7 @@ import {
   activeReflectionTargets,
   applyDiagnosis,
   completeRouteNode,
+  completedRequiredUnits,
   createInitialRouteRuntimeState,
   pickRouteDiagnosisAnswers,
   recordConceptReflection,
@@ -154,6 +155,7 @@ export default function App({
   const [researchActive, setResearchActive] = useState(false)
   const [metacognition, setMetacognition] = useState<MetacognitionRecord[]>([])
   const studyMode = experimentMode && !submissionMode
+  const surveyReady = completedRequiredUnits(routeState)
   const evaluateExperience = studyMode && experimentSurveyEnabled && researchActive && !evaluationSurvey
   const [progress, setProgress] = useState<Progress>(() => createInitialProgress(learningNodes))
   const practiceDrafts = useRef<Record<string, string>>({})
@@ -292,13 +294,14 @@ export default function App({
         : null
       setMetacognition(reflections.filter(record => activeNodeIds.has(record.nodeId)))
       setProgress(previous => ({ ...previous, completedNodeIds: completed, ...records }))
-      setRouteState(previous => completed.reduce(completeRouteNode, previous))
+      const restored = completed.reduce(completeRouteNode, createInitialRouteRuntimeState(activeCurriculum))
+      const nextRoute = diagnosis ? applyDiagnosis(restored, diagnosis) : restored
+      setRouteState(nextRoute)
       if (diagnosis) {
         setSavedDiagnosisAnswers(diagnosis)
-        setRouteState(previous => applyDiagnosis(previous, diagnosis))
         setDashboardNotice('diagnosis-restored')
       }
-      setPhase(survey ? 'post-learning-survey' : diagnosis ? 'dashboard' : 'survey')
+      setPhase(survey && completedRequiredUnits(nextRoute) ? 'post-learning-survey' : diagnosis ? 'dashboard' : 'survey')
     } catch (error: unknown) {
       if (activeSession.current !== accessToken) return
       setDiagnosisError({
@@ -752,8 +755,9 @@ export default function App({
           )}
           onRecommendationStart={evaluateExperience ? nodeId => handleStartLearning(nodeId, 'recommendation') : undefined}
           onRecommendationDisplay={evaluateExperience ? recordRecommendationDisplay : undefined}
-          onFinishLearning={evaluateExperience ? handleFinishLearning : undefined}
-          onViewSurvey={evaluationSurvey ? () => setPhase('post-learning-survey') : undefined}
+          onFinishLearning={surveyReady && evaluateExperience ? handleFinishLearning : undefined}
+          surveySubmitted={evaluationSurvey?.answers != null}
+          onViewSurvey={surveyReady && evaluationSurvey ? () => setPhase('post-learning-survey') : undefined}
           surveyBusy={surveyOperation !== null}
           startingRecommendationNodeId={surveyOperation?.kind === 'start' && surveyOperation.entry === 'recommendation'
             ? surveyOperation.nodeId
@@ -857,6 +861,7 @@ export default function App({
           onComplete={confirmCurrentUnit}
           researchSaveStatus={completionResearchSave?.status}
           onRetryResearchSave={retryCompletionResearchSave}
+          surveyNext={surveyReady && (evaluateExperience || evaluationSurvey?.answers === null)}
           previousRecommendations={activeReflectionTargets(routeState)
             .filter(id => id !== progress.currentNodeId)
             .map(id => learningNodes.find(node => node.id === id)?.title ?? id)}
@@ -883,7 +888,7 @@ export default function App({
       break
       
     case 'post-learning-survey':
-      if (!evaluationSurvey) return null
+      if (!evaluationSurvey || !surveyReady) return null
       page = (
         <PostLearningSurvey
           key={evaluationSurvey.id}

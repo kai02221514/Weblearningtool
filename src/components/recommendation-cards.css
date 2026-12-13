@@ -175,3 +175,46 @@
     grid-template-columns: minmax(0, 1fr) minmax(12rem, 28%);
   }
 }
+
+.dashboard-survey {
+  margin-bottom: 1.25rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #95d6ba;
+  border-radius: 1rem;
+  background: #ecfdf5;
+  color: #104832;
+}
+
+.dashboard-survey h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.dashboard-survey svg {
+  flex: none;
+}
+
+.dashboard-survey p {
+  margin-block: 0.5rem 1rem;
+}
+
+.dashboard-survey button {
+  min-height: 2.75rem;
+  height: auto;
+  background: #105b43;
+  color: white;
+  white-space: normal;
+}
+
+.dashboard-survey button:hover {
+  background: #094532;
+}
+
+.optional-review,
+.optional-review .recommendation-card:first-child {
+  border-color: #dde3ea;
+  background: white;
+}
