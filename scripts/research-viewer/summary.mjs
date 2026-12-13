@@ -116,3 +116,71 @@ function summarizeQuestions(questions, answers, surveys, errors) {
       }
     })
 }
+
+// D-063: index the complete participant history before filtering by unit or entry.
+export function repairSummary(visits, attempts) {
+  const visitKey = (id, visit) => JSON.stringify([id, visit])
+  const byId = new Map()
+  const next = new Map()
+  const unavailable = new Set()
+  for (const [id, history] of groupRows(visits ?? [], v => v.participant_id)) {
+    history.sort((a, b) => Number(a.visit_sequence) - Number(b.visit_sequence))
+    if (history.some((v, i) => Number(v.visit_sequence) !== i + 1)) {
+      unavailable.add(id)
+      continue
+    }
+    history.forEach((v, i) => {
+      byId.set(visitKey(id, v.visit_id), v)
+      next.set(visitKey(id, v.visit_id), history[i + 1])
+    })
+  }
+
+  const checks = new Map()
+  const checkKey = (id, visit, code) => JSON.stringify([id, visit, code])
+  for (const event of attempts) {
+    for (const [code, state] of Object.entries(JSON.parse(event.checks))) {
+      const key = checkKey(event.participant_id, event.visit_id, code)
+      if (!checks.has(key)) checks.set(key, [])
+      checks.get(key).push({ event, code, state })
+    }
+  }
+
+  function outcome(records, after) {
+    const later = records?.filter(r => Number(r.event.event_sequence) > after)
+    if (!later?.length) return '後続判定なし'
+    if (later.some(r => r.state === 'corrected')) return '条件達成'
+    return later.at(-1).state === 'indeterminate' ? '判定不能' : '再検出'
+  }
+
+  const details = []
+  for (const records of checks.values()) {
+    const first = records.find(r => r.state === 'detected')
+    if (!first) continue
+    const { event, code } = first
+    const { participant_id: id, visit_id: visit, node_id: unit } = event
+    const key = visitKey(id, visit)
+    const source = byId.get(key)
+    const following = next.get(key)
+    const after = Number(event.event_sequence)
+    const main = outcome(records, after)
+    let support = source ? '対象外' : '照合不可'
+    if (following?.entry === 'support' && following.node_id === unit) {
+      support = outcome(checks.get(checkKey(id, following.visit_id, code)), after)
+    }
+    const overlap = main === '条件達成' && support === '条件達成'
+    details.push({ id, visit, unit, code, source, following, main, support, overlap })
+  }
+
+  function totals(field, rows) {
+    const count = state => rows.filter(row => row[field] === state).length
+    return { total: rows.length, met: count('条件達成'), missing: count('後続判定なし'),
+      unknown: count('判定不能'), repeated: count('再検出') }
+  }
+  const eligible = details.filter(row => !['対象外', '照合不可'].includes(row.support))
+  return {
+    details, main: totals('main', details), support: totals('support', eligible),
+    overlaps: eligible.filter(row => row.overlap).length,
+    unavailable: details.filter(row => row.support === '照合不可').length,
+    ordered: !!visits && !unavailable.size,
+  }
+}
