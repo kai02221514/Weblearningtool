@@ -27,8 +27,8 @@
 ## 再現と検証結果
 
 - Node.js 24。研究者画面の `npm run test -- scripts/research-viewer` はPhase 1で65件、3で67件、4で68件成功。初回はポートの制限で失敗し、許可環境で再実行。監査再現は主集計4/5件、補足1件、重複0件。手動採点は本文あり5件を対象とし概念のみ1件は含めない。
-- `npm run test -- src/App.experimentAccess.test.tsx src/components/LearningModule.keyboard.test.tsx src/components/PracticeSupport.audit.test.tsx` は88件成功。別単元・連打・再試行・キーボード操作を含む。別単元から直接戻る機能は追加していない。
-- `npm run verify` は型検査、Lint、706件、ビルド成功。500 kB超の警告あり。通常時スキップの統合試験1件は下記で別途実施。`npm run test:db -- --workdir <隔離先>` は19ファイル499件成功。
+- `npm run test -- src/App.experimentAccess.test.tsx src/components/LearningModule.keyboard.test.tsx src/components/PracticeSupport.audit.test.tsx` はPhase 2で88件、Phase 5で91件成功。別単元・再試行・キーボード操作に加え、直接復帰の連打、再読み込み相当の再マウント、ログアウト後の別学習者への切り替えを確認した。別単元から直接戻る機能は追加していない。
+- `npm run verify` は型検査、Lint、709件、ビルド成功。500 kB超の警告あり。通常時スキップの統合試験1件は下記で別途実施。`npm run test:db -- --workdir <隔離先>` は19ファイル499件成功。
 - 空の専用ローカル環境で同意 /4・票 /3 と同意 /5・票 /4 を順に用意し、各版で `WLT_VIEWER_TEST_WORKDIR=<隔離先> npm run test -- scripts/research-viewer/integration.test.mjs` が成功。登録、8単元、17問提出、再認証、学習者の出力拒否、研究者の3出力、各CSV単独・まとめての再読込、撤回反映を確認。旧票は同一履修で修正、新版は支援先で修正。復習先に元の確認テスト得点は付かない。撤回と後片付けは自動試験が生成した一時データだけに限定する。
 - 新版の初回試験は17問を期待して16問だった。最後の推薦がCSSで、完了したのが支援先の履修なら `timing_fit` は対象外。この経路は未提出16件で検証し、最後の推薦が完了したjs-830の経路で17問を提出した。試験の履修IDと順序の列指定も訂正。旧版の有効化手順は新版からの逆戻りを拒否するため、再試験には参加者のいない隔離DBで旧版を準備した。設問・対象条件は変更していない。
 - `npm run research:viewer` のサンプルで主判定と補足、別単元参照を確認。合成CSVの単独読込で本文なしだけなら保存不可、2人中本文あり1人・1件だけを採点用に保存できた。保存ファイルには本文がなく評価値と判断根拠は空欄。研究者の直接取得は統合試験で確認した。
