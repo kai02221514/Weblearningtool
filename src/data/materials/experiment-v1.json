@@ -1,5 +1,5 @@
 {
-  "version": "experiment-lessons/v7",
+  "version": "experiment-lessons/v8",
   "materials": [
     {
       "nodeId": "html-800",
@@ -15,7 +15,7 @@
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "「本を返す」と入力して「追加」を押すと、やることリストに用事が一件増えます。ボタンを置くこと、ボタンを青くすること、押したときに用事を加えることには、それぞれ違う言語を使います。"
+              "content": "この教材で作るのは、用事を入力して一覧に加えられるWebアプリ「やることリスト」です。「追加」を押すと、入力欄の「本を返す」が一覧の末尾に加わります。ボタンを置くこと、ボタンを青くすること、押したときに用事を加えることには、それぞれ違う言語を使います。"
             },
             {
               "kind": "paragraph",
@@ -515,7 +515,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "確認テストの「タスク」は、ここでいう用事です。実践では順番を指定しない一覧に、自分の用事を一件加えます。ひな形の `<!-- liを1つ追加する -->` は画面に出ないメモ（コメント）です。`<!--` から `-->` までを新しい一件に置き換え、元の用事と追加した用事にそれぞれ点が付くか確かめましょう。"
+              "content": "確認テストの「タスク」は、ここでいう用事です。実践では順番を指定しない一覧に、「本を返す」などの架空の用事を一件加えます。ひな形の `<!-- liを1つ追加する -->` は画面に出ないメモ（コメント）です。`<!--` から `-->` までを新しい一件に置き換え、元の用事と追加した用事にそれぞれ点が付くか確かめましょう。"
             }
           ]
         }
@@ -539,7 +539,7 @@
       "nodeId": "html-880",
       "title": "入力欄とボタンでフォームを作る",
       "reviewStatus": "実験教材案・研究者最終確認待ち",
-      "statusNote": "ラベルと入力欄のつながりを試し、目印とデータの名前、送信操作の違いを観察します。",
+      "statusNote": "「やること」のラベルを押して入力欄に移る仕組みと、送信した用事を取り出す仕組みを比べます。",
       "sourceDocumentPath": "docs/content/experiment-curriculum-v1.md",
       "sourceSection": "html-880",
       "sections": [
@@ -1285,7 +1285,7 @@
             },
             {
               "kind": "paragraph",
-              "content": "コードはまず、JavaScriptの末尾にある三行だけを読みます。`showTask` がどの操作に割り当てられたかに注目してください。"
+              "content": "見本17の「HTMLとJavaScriptのコードを読む」を開き、JavaScriptの末尾にある三行を読みます。`showTask` がどの操作に割り当てられたかに注目してください。"
             },
             {
               "kind": "example",
@@ -1375,7 +1375,7 @@
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "見本17を初めから試す場合は、テキスト形式の目次から「7.2　入力・クリック・送信で変わる表示を比べる」に戻ります。「読む」と入力し、「確認する」を押してから、入力欄でEnterを押してください。"
+              "content": "スライドを戻すか、テキスト形式の目次から7.2の見本17を開きます。「リセット」を押して「送信 0 回」を確認しましょう。「読む」と入力し、「確認する」を押してから、入力欄でEnterを押してください。"
             },
             {
               "kind": "paragraph",
@@ -1478,7 +1478,7 @@
           "blocks": [
             {
               "kind": "paragraph",
-              "content": "「本を返す」を送信し、次に「水をやる」を送信します。目標は、次のように二つの用事が順に残ることです。"
+              "content": "「やること」欄に「本を返す」と入力して「追加」を押し、続けて「水をやる」も同じように加えます。目標は、次のように二つの用事が入力した順に一覧に残ることです。"
             },
             {
               "kind": "list",
@@ -1532,7 +1532,7 @@
               "title": "見本18　同じ入力から、取り出した値と整えた値を比べる",
               "html": "<form id=\"task-form\">\n  <label for=\"task-text\">やること</label>\n  <input id=\"task-text\" name=\"task\">\n  <button type=\"submit\">調べる</button>\n</form>\n<p id=\"raw\"></p>\n<p id=\"other\"></p>\n<p id=\"result\" role=\"status\"></p>",
               "javascript": "const form = document.querySelector('#task-form');\nconst raw = document.querySelector('#raw');\nconst other = document.querySelector('#other');\nconst result = document.querySelector('#result');\n\nfunction inspectTask(event) {\n  event.preventDefault();\n  const data = new FormData(form);\n  const value = data.get('task');\n  raw.textContent = 'task →「' + value + '」';\n  other.textContent = 'task-text → ' + data.get('task-text');\n\n  if (typeof value !== 'string') return;\n  const text = value.trim();\n  result.textContent = '整えた後 →「' + text + '」';\n}\n\nform.addEventListener('submit', inspectTask);",
-              "observe": "「調べる」を押すたびに上の二つの段落を比べましょう。`task` の結果と、`task-text` の結果に違いがあります。"
+              "observe": "「調べる」を押すと、1行目の `task` には入力した用事が表示されます。空欄なら「」の中は空です。2行目の `task-text` には、どちらの場合も `null` と表示されます。"
             },
             {
               "kind": "table",
