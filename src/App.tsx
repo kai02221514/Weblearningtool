@@ -1,3 +1,5 @@
+import { LearnerSession, type LearnerAccess } from './utils/learnerSession'
+import { LearnerReauthentication } from './components/LearnerReauthentication'
 import { trackLearningActivity } from './utils/learningActivity'
 import { getReflectionOptions } from './features/route/reflectionOptions'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -71,7 +73,7 @@ interface UserData {
   displayName: string
   email: string
   userId: string
-  accessToken?: string
+  accessToken?: LearnerAccess
   age?: string
   occupation?: string
   pace?: string
@@ -163,7 +165,12 @@ export default function App({
   const evaluateExperience = studyMode && experimentSurveyEnabled && researchActive && !evaluationSurvey
   const [progress, setProgress] = useState<Progress>(() => createInitialProgress(learningNodes))
   const practiceDrafts = useRef<Record<string, string>>({})
-  const activeSession = useRef<string | null>(null)
+  const activeSession = useRef<LearnerAccess | null>(null)
+  const [reauthenticate, setReauthenticate] = useState(false)
+  useLayoutEffect(() => () => {
+    if (activeSession.current instanceof LearnerSession) activeSession.current.close()
+    activeSession.current = null
+  }, [])
   const pendingPracticeReviews = useRef(new Map<string, Promise<void>>())
   const persistLocalRecords = learningProgressEnabled && !submissionMode && !experimentMode
   const persistProgress = studyMode || persistLocalRecords
@@ -215,7 +222,7 @@ export default function App({
     setResumeCheckpoint(previous => nodeId && previous?.nodeId !== nodeId ? previous : null)
   }
 
-  const resolveDiagnosis = async (accessToken: string, userId: string) => {
+  const resolveDiagnosis = async (accessToken: LearnerAccess, userId: string) => {
     setDiagnosisError(null)
     setPhase('diagnosis-loading')
 
@@ -322,13 +329,14 @@ export default function App({
     }
   }
 
-  const handleSigninSuccess = async (email: string, displayName: string, accessToken: string, userId: string) => {
+  const handleSigninSuccess = async (email: string, displayName: string, token: string, userId: string) => {
+    const accessToken = submissionMode ? token : LearnerSession.start(token, userId, setReauthenticate)
     activeSession.current = accessToken
     setUserData({ email, displayName, userId, accessToken })
     await resolveDiagnosis(accessToken, userId)
   }
 
-  const saveCurrentDiagnosis = async (answers: DiagnosisAnswers, accessToken: string) => {
+  const saveCurrentDiagnosis = async (answers: DiagnosisAnswers, accessToken: LearnerAccess) => {
     const personal = await saveDiagnosis(answers, accessToken)
     if (researchActive && !evaluationSurvey) {
       try {
@@ -370,7 +378,7 @@ export default function App({
     setPhase(stage)
   }
 
-  const reportSurveyLogError = useCallback((error: unknown, session: string | null) => {
+  const reportSurveyLogError = useCallback((error: unknown, session: LearnerAccess | null) => {
     if (activeSession.current !== session) return
     if (isResearchAccessDenied(error)) clearResearchAccess()
     else setSurveyError(error instanceof Error ? error.message : '学習体験を保存できませんでした。')
@@ -405,11 +413,11 @@ export default function App({
   }, [recordMetric])
 
   useLayoutEffect(() => {
-    if (!metricsScope || !evaluateExperience || !['learning', 'quiz', 'practice'].includes(phase)) return
+    if (reauthenticate || !metricsScope || !evaluateExperience || !['learning', 'quiz', 'practice'].includes(phase)) return
     const visit = surveyVisit.current
     if (visit?.nodeId !== progress.currentNodeId) return
     return trackLearningActivity(activitySession.current, data => recordMetric(data, visit.id))
-  }, [metricsScope, evaluateExperience, phase, progress.currentNodeId, recordMetric])
+  }, [reauthenticate, metricsScope, evaluateExperience, phase, progress.currentNodeId, recordMetric])
 
   const recordRecommendationDisplay = useCallback((display: RecommendationDisplay) => {
     const queue = surveyEvents.current
@@ -430,7 +438,7 @@ export default function App({
 
   const withSurveyEvents = async (
     action: SurveyOperation,
-    operation: (session: string) => Promise<void>,
+    operation: (session: LearnerAccess) => Promise<void>,
     onFailure?: () => void,
   ) => {
     const session = activeSession.current
@@ -673,6 +681,8 @@ export default function App({
   }
 
   const handleReturnToLogin = () => {
+    if (activeSession.current instanceof LearnerSession) activeSession.current.close()
+    setReauthenticate(false)
     activeSession.current = null
     clearResearchAccess()
     setMetacognition([])
@@ -729,7 +739,7 @@ export default function App({
     }
 
     case 'diagnosis-loading':
-      return (
+      page = (
         <div className="min-h-screen flex items-center justify-center p-4">
           <div className="space-y-2 text-center" role="status" aria-live="polite">
             <p className="text-lg font-medium">保存済み診断を確認しています...</p>
@@ -737,9 +747,10 @@ export default function App({
           </div>
         </div>
       )
+      break
 
     case 'diagnosis-error':
-      return (
+      page = (
         <div className="min-h-screen flex items-center justify-center p-4">
           <div className="max-w-md w-full space-y-4">
             <Alert variant="destructive" role="alert" aria-live="assertive">
@@ -761,7 +772,8 @@ export default function App({
           </div>
         </div>
       )
-      
+      break
+
     case 'survey':
       page = (
         <SignupSurvey
@@ -984,5 +996,12 @@ export default function App({
   }
 
   if (submissionMode || !userData) return page
-  return <BreakTimerProvider key={userData.userId} onUsage={metricsScope && evaluateExperience ? recordTimer : undefined}>{page}</BreakTimerProvider>
+  return (
+    <BreakTimerProvider key={userData.userId} onUsage={metricsScope && evaluateExperience ? recordTimer : undefined}>
+      {page}
+      {reauthenticate && userData.accessToken instanceof LearnerSession && (
+        <LearnerReauthentication session={userData.accessToken} email={userData.email} onLogout={handleReturnToLogin} />
+      )}
+    </BreakTimerProvider>
+  )
 }

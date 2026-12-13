@@ -1,3 +1,4 @@
+import type { LearnerAccess } from '../utils/learnerSession'
 import { useState } from 'react'
 import { Button } from './ui/button'
 import { Label } from './ui/label'
@@ -22,9 +23,9 @@ export interface SurveyData {
 
 interface SignupSurveyProps {
   userName: string
-  accessToken: string
+  accessToken: LearnerAccess
   onComplete: (answers: DiagnosisAnswers) => void
-  saveAnswers?: (answers: DiagnosisAnswers, accessToken: string) => Promise<DiagnosisAnswers>
+  saveAnswers?: (answers: DiagnosisAnswers, accessToken: LearnerAccess) => Promise<DiagnosisAnswers>
   initialAnswers?: DiagnosisAnswers
   experimentCurriculum?: boolean
   needsNewDiagnosis?: boolean

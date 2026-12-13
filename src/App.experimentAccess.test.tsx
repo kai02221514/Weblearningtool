@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { MVP_NODE_IDS } from './domain/mvpScope'
 import { EXPERIMENT_CURRICULUM, EXPERIMENT_NODE_IDS } from './domain/experimentCurriculum'
-import { getDiagnosis, saveDiagnosis } from './utils/auth'
+import { getDiagnosis, saveDiagnosis, signin } from './utils/auth'
 import { completeUnitWithMetacognition, loadMetacognition } from './utils/metacognition'
 import { resolvePilotQuizByNodeId, resolveQuizByNodeId } from './features/quiz/quizUiModel'
 
@@ -621,4 +621,42 @@ it('retains the optional comment across dashboard navigation and submits it with
     p_id: 'ticket', p_answers: { continue: 5, _feedback: '教材が分かりやすい' },
   })
   expect(screen.getByText('教材が分かりやすい')).toBeTruthy()
+})
+
+it('re-authenticates the same learner after a 401 without dropping the pending survey draft', async () => {
+  const ticket = {
+    id: 'same-ticket', version: 'follow-up/3', feedback_enabled: true,
+    questions: [{ id: 'learning_continuation_intent', text: '続けたいですか？', available: true }],
+    scale: [{ value: 5, label: 'そう思う' }], answers: null,
+  }
+  const login = (userId: string, sequence: number) => ({
+    userId, success: true, displayName: '合成利用者',
+    accessToken: 'head.' + btoa(JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600, sequence })) + '.signature',
+  })
+  const renewed = login('learner', 3)
+  vi.mocked(signin).mockResolvedValueOnce(login('learner', 1)).mockResolvedValueOnce(login('other', 2)).mockResolvedValueOnce(renewed)
+  const request = stubExperimentResponses(
+    Response.json(ticket), progressResponse([...EXPERIMENT_NODE_IDS], false, true, 'roles_unknown'),
+    new Response(null, { status: 401 }),
+    Response.json({ ...ticket, feedback: '続けたい', answers: { learning_continuation_intent: 5 } }),
+  )
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+  const comment = await screen.findByRole('textbox', { name: /感想・意見/ })
+  fireEvent.change(comment, { target: { value: '続けたい' } })
+  await user.click(screen.getByRole('radio', { name: 'そう思う' }))
+  await user.click(screen.getByRole('button', { name: '回答を保存する' }))
+  const dialog = within(await screen.findByRole('alertdialog'))
+  await user.type(dialog.getByLabelText('パスワード'), 'synthetic')
+  await user.click(dialog.getByRole('button', { name: '再ログインして続ける' }))
+  expect(await dialog.findByRole('alert')).toBeTruthy()
+  expect(request).toHaveBeenCalledTimes(3)
+  expect(comment).toBe(screen.getByDisplayValue('続けたい'))
+  await user.type(dialog.getByLabelText('パスワード'), 'synthetic')
+  await user.click(dialog.getByRole('button', { name: '再ログインして続ける' }))
+  await screen.findByText('回答を保存しました。')
+  expect(request).toHaveBeenCalledTimes(4)
+  expect(request.mock.calls[3][1]?.body).toBe(request.mock.calls[2][1]?.body)
+  expect(request.mock.calls[3][1]?.headers).toMatchObject({ Authorization: 'Bearer ' + renewed.accessToken })
+  expect(signin).toHaveBeenLastCalledWith({ email: 'synthetic@example.invalid', password: 'synthetic' })
+  expect(screen.getByText('続けたい')).toBeTruthy()
 })

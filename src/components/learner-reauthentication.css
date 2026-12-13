@@ -1,0 +1,12 @@
+.learner-reauthentication {
+  max-height: 95dvh;
+  overflow-y: auto;
+  box-shadow: 0 0 0 120vmax #eef4f1;
+}
+
+.learner-reauthentication input {
+  width: 100%;
+  padding: .6rem;
+  border: 1px solid #648274;
+  border-radius: .5rem;
+}

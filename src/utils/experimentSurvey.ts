@@ -1,3 +1,4 @@
+import type { LearnerAccess } from './learnerSession'
 import type { LearningNodeId } from '../domain/mvpScope'
 import type { RecommendationReason } from '../domain/routeGeneration'
 import type { PracticeErrorId } from '../features/learning/learningRecords'
@@ -77,7 +78,7 @@ type SurveyEvent =
   | { kind: 'complete'; id: string; data: Record<string, never> }
   | { kind: 'error'; id: string; data: Omit<PracticeErrorDisplay, 'id'> & { visit_id: string } }
 
-export async function logSurveyEvent(token: string, event: SurveyEvent): Promise<void> {
+export async function logSurveyEvent(token: LearnerAccess, event: SurveyEvent): Promise<void> {
   if (event.kind === 'metric') {
     await requestExperimentProgress(token, 'record_learning_metric', '追加の学習記録を保存できませんでした。再試行してください。', {
       p_scope: event.scope, p_id: event.id, p_visit: event.visitId, p_kind: event.data.type, p_data: event.data.values,
@@ -96,7 +97,7 @@ export class SurveyEventQueue {
   private events: SurveyEvent[] = []
   private pending: Promise<void> | undefined
 
-  constructor(private readonly token: string) {}
+  constructor(private readonly token: LearnerAccess) {}
 
   enqueue(event: SurveyEvent): Promise<void> {
     this.events.push(event)
@@ -118,17 +119,17 @@ export class SurveyEventQueue {
   }
 }
 
-export async function loadExperimentSurvey(token: string): Promise<ExperimentSurvey | null> {
+export async function loadExperimentSurvey(token: LearnerAccess): Promise<ExperimentSurvey | null> {
   const response = await requestExperimentProgress(token, 'get_experiment_survey', '保存済みのアンケートを読み込めませんでした。')
   return response.json()
 }
 
-export async function finishExperimentLearning(token: string): Promise<ExperimentSurvey> {
+export async function finishExperimentLearning(token: LearnerAccess): Promise<ExperimentSurvey> {
   const response = await requestExperimentProgress(token, 'finish_experiment_learning', '学習終了を保存できませんでした。再試行してください。')
   return response.json()
 }
 
-export async function submitExperimentSurvey(token: string, surveyId: string, answers: SurveyAnswers, feedback?: string): Promise<ExperimentSurvey> {
+export async function submitExperimentSurvey(token: LearnerAccess, surveyId: string, answers: SurveyAnswers, feedback?: string): Promise<ExperimentSurvey> {
   const response = await requestExperimentProgress(token, 'submit_experiment_survey', '回答を保存できませんでした。再試行してください。', {
     p_id: surveyId,
     p_answers: feedback?.trim() ? { ...answers, _feedback: feedback.trim() } : answers,
