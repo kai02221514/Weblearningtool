@@ -35,7 +35,12 @@ export function releaseConfig(env) {
   }
 }
 
+export function routeSurveyFlag(args) {
+  return args.length === 2 && args[0] === '--open-signup' && args[1] === '--route-survey' ? '1' : '0'
+}
+
 export function signupFlag(args) {
+  if (routeSurveyFlag(args) === '1') return '1'
   if (!args.length) return '0'
   if (args.length === 1 && args[0] === '--open-signup') return '1'
   throw new Error('受付を開始するときだけ --open-signup を指定してください。')
@@ -45,6 +50,7 @@ async function release() {
   const config = releaseConfig(process.env)
   // Never inherit an ignored local project's DB, function, or registration flags.
   Object.assign(process.env, {
+    VITE_ENABLE_ROUTE_SURVEY: routeSurveyFlag(process.argv.slice(2)),
     VITE_ENABLE_EXPERIMENT_SIGNUP: signupFlag(process.argv.slice(2)), VITE_ENABLE_LOCAL_LEARNING_PROGRESS: '0',
     VITE_SUPABASE_FUNCTION_NAME: 'make-server-f3d88633',
   })

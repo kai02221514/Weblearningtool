@@ -223,3 +223,38 @@ it.each([
   expect(support.textContent).toContain(text + '「CSS宣言の区切りの欠落」')
   expect(screen.queryByText('復習先は分かりましたか。')).toBeNull()
 })
+
+const routeSurvey: ExperimentSurvey = {
+  ...legacySurvey, version: 'follow-up/5', recommendation_node_id: 'js-830',
+  initial_node_id: 'css-811', sequence_node_ids: ['html-810', 'css-811', 'js-830'],
+  questions: [
+    { ...recommendation, section: '推薦について' },
+    { id: 'initial_recommendation_fit', section: '出発点と順番', text: '『○○』は合っていましたか。', available: true },
+    { id: 'learning_sequence_fit', section: '出発点と順番', text: '学んだ順番は合っていましたか。', available: true },
+  ],
+}
+
+it('separates the original suggestion, actual first visits and last recommendation', async () => {
+  const user = userEvent.setup()
+  const onSubmit = vi.fn()
+  render(<SurveyWithDraft survey={routeSurvey} onSubmit={onSubmit} />)
+  const items = screen.getAllByRole('listitem').map(el => el.textContent)
+  expect(items).toHaveLength(3)
+  expect(items[1]).toContain('CSSで一覧の色と余白を変える')
+  expect(screen.getByText('『' + items[1] + '』は合っていましたか。')).toBeTruthy()
+  expect(screen.getByRole('region', { name: '推薦について' }).textContent).toContain(items[2])
+  expect(screen.queryByText('推薦の設問で振り返る単元')).toBeNull()
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: '回答を保存する' })
+  for (const field of screen.getAllByRole('group')) {
+    expect(submit.disabled).toBe(true)
+    await user.click(within(field).getAllByRole('radio')[0])
+  }
+  await user.click(submit)
+  expect(onSubmit.mock.calls[0][0]).toEqual({ next_clarity: 1, initial_recommendation_fit: 1, learning_sequence_fit: 1 })
+})
+
+it('does not substitute the latest recommendation for a missing anchor', () => {
+  render(<SurveyWithDraft survey={{ ...routeSurvey, initial_node_id: null }} onSubmit={vi.fn()} />)
+  expect(screen.getByRole('alert').textContent).toContain('振り返る単元')
+  expect(screen.queryByRole('radio')).toBeNull()
+})

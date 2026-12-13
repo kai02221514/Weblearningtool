@@ -39,8 +39,9 @@ function groupAvailableQuestions(questions: readonly SurveyQuestion[]) {
   return groups
 }
 
-function SurveyQuestionField({ question, scale, answer, saving, saved, onChange }: {
+function SurveyQuestionField({ question, sequence, scale, answer, saving, saved, onChange }: {
   question: SurveyQuestion
+  sequence?: string[]
   scale: ExperimentSurvey['scale']
   answer?: SurveyAnswer | 'not_applicable'
   saving: boolean
@@ -53,9 +54,14 @@ function SurveyQuestionField({ question, scale, answer, saving, saved, onChange 
   const groupScale = question.scale ?? scale
 
   return (
-    <fieldset ref={field} className="post-survey-question" disabled={saving || saved} aria-describedby={unit ? contextId : undefined}>
+    <fieldset ref={field} className="post-survey-question" disabled={saving || saved} aria-describedby={unit || sequence ? contextId : undefined}>
       <legend>{question.text}</legend>
       {unit && <p id={contextId} className="post-survey-reference"><strong>振り返る単元</strong> {unit}</p>}
+      {sequence && (
+        <ol id={contextId} aria-label="各単元を初めて開いた順番" className="post-survey-sequence">
+          {sequence.map((name, index) => <li key={index}>{name}</li>)}
+        </ol>
+      )}
       <div className="post-survey-scale">
         {groupScale.map(option => (
           <label key={option.value} className="post-survey-option">
@@ -93,6 +99,9 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
   const submitting = useRef(false)
   const receipt = useRef<HTMLParagraphElement>(null)
   const groupIdPrefix = useId()
+  const routeForm = survey.version === 'follow-up/5'
+  const initial = survey.initial_node_id && nodeTitles.get(survey.initial_node_id)
+  const sequence = survey.sequence_node_ids?.map(id => nodeTitles.get(id))
   const groups = groupAvailableQuestions(survey.questions)
   const questions = groups.flatMap(group => group.questions)
   const missing = questions.filter(question =>
@@ -128,6 +137,16 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
     }
   }
 
+  if (routeForm && questions.some(q =>
+    (q.id === 'initial_recommendation_fit' && !initial) ||
+    (q.id === 'learning_sequence_fit' && (!sequence || sequence.length < 2 || sequence.some(name => !name)))
+  )) {
+    return <main className="post-survey-page">
+      <p role="alert">振り返る単元を確認できません。再読み込みしても表示されない場合は研究担当者にお知らせください。</p>
+      <Button onClick={onLogout}>ログイン画面へ戻る</Button>
+    </main>
+  }
+
   return (
     <main className="post-survey-page">
       <Card className="post-survey">
@@ -142,9 +161,9 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
               エラーの設問では、練習中に自分で生じさせたエラーで、案内が表示された最後のものを振り返ってください。
             </p>
           )}
-          {(recommendation || (errorLabel && !survey.error_origin)) && (
+          {((recommendation && !routeForm) || (errorLabel && !survey.error_origin)) && (
             <dl className="post-survey-context">
-              {recommendation && (
+              {recommendation && !routeForm && (
                 <div>
                   <dt>推薦の設問で振り返る単元</dt>
                   <dd>{recommendation}</dd>
@@ -167,6 +186,9 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
               return (
                 <section key={questions[0].id} className="post-survey-section" aria-labelledby={titleId}>
                   {title && <h2 id={titleId}>{title}</h2>}
+                  {routeForm && recommendation && questions.some(q => q.id === 'next_clarity') && (
+                    <p className="post-survey-reference">この欄では「<strong>{recommendation}</strong>」についてお答えください。</p>
+                  )}
                   {survey.error_origin && errorLabel && questions.some(q =>
                     q.id === 'error_explanation' || q.id === 'review_guidance'
                   ) && (
@@ -179,7 +201,10 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
                   {questions.map(question => (
                     <SurveyQuestionField
                       key={question.id}
-                      question={question}
+                      question={routeForm && initial && question.id === 'initial_recommendation_fit'
+                        ? { ...question, text: question.text.replace('『○○』', '『' + initial + '』') } : question}
+                      sequence={routeForm && question.id === 'learning_sequence_fit'
+                        ? sequence?.filter((name): name is string => !!name) : undefined}
                       scale={survey.scale}
                       answer={(survey.answers ?? draftAnswers)[question.id]}
                       saving={saving}

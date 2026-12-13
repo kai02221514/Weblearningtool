@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { releaseConfig, signupFlag } from './build-release.mjs'
+import { releaseConfig, signupFlag, routeSurveyFlag } from './build-release.mjs'
 
 const url = 'https://abcdefghijklmnopqrst.supabase.co'
 const env = { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' }
 describe('participant deployment', () => {
   it('only opens signup for an explicit release flag', () => {
+    expect(routeSurveyFlag(['--open-signup'])).toBe('0')
+    expect(routeSurveyFlag(['--open-signup', '--route-survey'])).toBe('1')
+    expect(signupFlag(['--open-signup', '--route-survey'])).toBe('1')
+    expect(() => signupFlag(['--route-survey'])).toThrow()
     expect(signupFlag([])).toBe('0')
     expect(signupFlag(['--open-signup'])).toBe('1')
     expect(() => signupFlag(['--open-signup', 'false'])).toThrow('--open-signup')

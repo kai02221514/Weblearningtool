@@ -28,8 +28,9 @@ function suggestNickname() {
   return colors[color % colors.length] + 'の' + animals[animal % animals.length] + (number % 1000)
 }
 
-function usesSupportSurvey() {
-  return import.meta.env.VITE_ENABLE_SUPPORT_SURVEY === '1'
+function consentVersion() {
+  if (import.meta.env.VITE_ENABLE_ROUTE_SURVEY === '1') return 'follow-up-consent/6'
+  return import.meta.env.VITE_ENABLE_SUPPORT_SURVEY === '1' ? 'follow-up-consent/5' : 'follow-up-consent/4'
 }
 
 function SignupConsent({ choice, onChange, disabled }: {
@@ -44,6 +45,9 @@ function SignupConsent({ choice, onChange, disabled }: {
         <p id="study-purpose">
           学習の順序やつまずいたときの支援が役立つかを調べます。参加しなくても学習できます。
         </p>
+        {consentVersion() === 'follow-up-consent/6' && (
+          <p>学習後のアンケートは選択式で最大19問です。最初のおすすめと、各単元を初めて開いた順番を記録から表示して伺います。提出は任意です。提出する場合は表示された選択式の全問にお答えください。</p>
+        )}
         <details className="space-y-2">
           <summary className="cursor-pointer font-medium text-green-800">研究に使うデータと同意の撤回について</summary>
           <p>研究者は参加者ごとに割り当てたIDを使って、次の記録を分析します。</p>
@@ -53,7 +57,7 @@ function SignupConsent({ choice, onChange, disabled }: {
             <li>単元ごとの学習時間、ヒントや休憩タイマーの利用状況</li>
             <li>学習後アンケートを提出した場合は、その回答と任意の自由記述</li>
           </ul>
-          {usesSupportSurvey() && (
+          {consentVersion() !== 'follow-up-consent/4' && (
             <p>学習後に、実践中に表示されたエラーの説明や復習案内について伺います。課題のひな形に含まれる誤りへの案内も対象です。</p>
           )}
           <p>入力したコードは収集しません。自由記述やメモに個人情報を書かないでください。</p>
@@ -164,7 +168,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
           displayName: displayNameValidation.displayName,
           ...(participantSignup && participation !== 'none' && {
             researchConsent: {
-              version: usesSupportSurvey() ? 'follow-up-consent/5' : 'follow-up-consent/4',
+              version: consentVersion(),
               reflections: participation === 'study-with-reflections',
             },
           }),
