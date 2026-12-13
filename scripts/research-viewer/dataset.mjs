@@ -262,13 +262,18 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
   }
 }
 
-export function parseResearchDataset(files) {
+function readManifest(files) {
   const manifest = readTable(files, 'manifest', analysisVersions['analysis/1'].manifest)
   if (manifest.length !== 1) invalid('manifest.csv', null, '出力情報が1件ではありません。')
   const { schema_version: version, exported_at: exportedAt } = manifest[0].data
-  if (!Object.hasOwn(analysisVersions, version)) invalid('manifest.csv', 2, '対応する分析用出力版がありません。')
   if (!timestampIsValid(exportedAt)) invalid('manifest.csv', 2, '出力日時が不正です。')
 
+  return { version, exportedAt, manifest }
+}
+
+export function parseResearchDataset(files) {
+  const { version, exportedAt, manifest } = readManifest(files)
+  if (!Object.hasOwn(analysisVersions, version)) invalid('manifest.csv', 2, '対応する分析用出力版がありません。')
   const layout = analysisVersions[version]
   const acceptedFiles = new Set(Object.keys(layout).map(table => `${table}.csv`))
   for (const name of files.keys()) {
@@ -284,4 +289,143 @@ export function parseResearchDataset(files) {
   return { version, exportedAt, tables: Object.fromEntries(Object.entries(tables).map(([table, records]) => [
     table, records.map(record => record.data),
   ])) }
+}
+
+const metrics = csvExports['export-metrics'].versions['metrics/1']
+const reflections = csvExports['export-reflections'].versions['reflections/1']
+const layouts = { ...analysisVersions, 'metrics/1': metrics, 'reflections/1': reflections }
+const knownFiles = new Set(Object.values(layouts).flatMap(layout => Object.keys(layout).map(key => key + '.csv')))
+
+function inspectEvents(records) {
+  makeIndex(records, 'participant_id', 'event_sequence')
+  const occurrences = new Map()
+  const sequence = new Map()
+  for (const record of records.sort((a, b) => Number(a.data.event_sequence) - Number(b.data.event_sequence))) {
+    const { participant_id, node_id, visit_id, kind, event_sequence, occurrence, checks,
+      score, max_score, pass_score, passed, action, target } = record.data
+    const key = JSON.stringify([participant_id, node_id, kind])
+    sequence.set(participant_id, (sequence.get(participant_id) ?? 0) + 1)
+    occurrences.set(key, (occurrences.get(key) ?? 0) + 1)
+    check(record, event_sequence === String(sequence.get(participant_id)) && occurrence === String(occurrences.get(key)),
+      '記録順または回数に欠落・重複があります。元の events.csv を選んでください。')
+    check(record, kind === 'timer' ? !node_id && !visit_id : node_id.trim() && visit_id.trim(), '履修・単元が不正です。')
+    const kinds = {
+      quiz: ['score', 'max_score', 'pass_score', 'passed'], practice: ['checks'],
+      hint: [], preference: ['action', 'target'], timer: ['action'],
+    }
+    check(record, Object.hasOwn(kinds, kind) && Object.values(kinds).flat()
+      .every(field => !record.data[field] || kinds[kind].includes(field)), '記録の種類と内容が一致しません。')
+    if (kind === 'quiz') {
+      check(record, (score === '0' || positiveInteger(score)) && positiveInteger(max_score) && positiveInteger(pass_score)
+        && +score <= +max_score && +pass_score <= +max_score && passed === String(+score >= +pass_score), '得点・合否が不正です。')
+    } else if (kind === 'practice') {
+      let results
+      try { results = JSON.parse(checks) } catch { invalid(record.file, record.line, '実践判定のJSONが不正です。') }
+      check(record, results && typeof results === 'object' && !Array.isArray(results) && Object.entries(results)
+        .every(([id, state]) => id.trim() && ['detected', 'corrected', 'indeterminate'].includes(state)), '実践判定が不正です。')
+    } else if (kind === 'preference') {
+      check(record, action === 'select' ? target.trim() : ['keep', 'clear'].includes(action) && !target, '希望の指定が不正です。')
+    } else if (kind === 'timer') {
+      check(record, ['start', 'pause', 'resume', 'cancel', 'notice'].includes(action), 'タイマー操作が不正です。')
+    }
+  }
+}
+
+// File selection without a manifest is limited to independent supplemental tables.
+function parseBundle(files, folder) {
+  const hasManifest = files.has('manifest.csv')
+  const separate = files.has('reflections.csv') ? 'reflections/1' : 'metrics/1'
+  if (!hasManifest && (folder || [...files.keys()].some(name => !Object.hasOwn(layouts[separate], name.slice(0, -4))))) {
+    throw new Error('manifest.csv がありません。通常出力はフォルダーごと、追加記録は「CSVを選ぶ」からも読み込めます。')
+  }
+  const { version, exportedAt } = hasManifest ? readManifest(files) : { version: separate, exportedAt: null }
+  if (Object.hasOwn(analysisVersions, version)) return parseResearchDataset(files)
+  if (!Object.hasOwn(layouts, version)) throw new Error('manifest.csv の出力版に対応していません。')
+  const layout = layouts[version]
+  for (const name of files.keys()) {
+    if (!Object.hasOwn(layout, name.slice(0, -4))) invalid(name, null, '別の出力が混在しています。フォルダーを分けてください。')
+  }
+  const tables = {}
+  for (const [table, fields] of Object.entries(layout)) {
+    if (table === 'manifest' || (!hasManifest && !files.has(table + '.csv'))) continue
+    const rows = readTable(files, table, fields)
+    if (table === 'events') inspectEvents(rows)
+    if (table === 'diagnoses') {
+      makeIndex(rows, 'participant_id')
+      for (const row of rows) check(row, Object.values(row.data).every(value => value.trim()), '初回診断に空欄があります。')
+    }
+    if (table === 'comments') {
+      makeIndex(rows, 'participant_id', 'survey_id')
+      makeIndex(rows, 'survey_id')
+    }
+    if (table === 'activity') {
+      makeIndex(rows, 'participant_id', 'visit_id', 'node_id', 'session_id')
+      for (const row of rows) {
+        const { seconds, measurement_version } = row.data
+        check(row, measurement_version === 'active/1' && /^\d+(\.\d+)?$/.test(seconds)
+          && Number.isSafeInteger(Math.round(Number(seconds) * 1000)), '計測版または秒数が不正です。')
+      }
+    }
+    if (table === 'reflections') {
+      makeIndex(rows, 'participant_id', 'node_id')
+      for (const row of rows) check(row, readArray(row, 'concept_ids').every(id => typeof id === 'string'), '概念IDが不正です。')
+    }
+    tables[table] = rows.map(row => row.data)
+  }
+  return { version, exportedAt, tables }
+}
+
+export async function loadSelection(files, folder) {
+  const directories = new Map()
+  let total = 0
+  let ignored = 0
+  for (const file of files) {
+    if (!knownFiles.has(file.name)) {
+      ignored++
+      continue
+    }
+    const key = folder ? file.webkitRelativePath.split('/').slice(0, -1).join('/') : ''
+    if (!directories.has(key)) directories.set(key, new Map())
+    const group = directories.get(key)
+    if (group.has(file.name)) invalid(file.name, null, '同じ名前のCSVが複数あります。')
+    group.set(file.name, file)
+    total += file.size
+    if (total > 16 * 1024 * 1024 || directories.size > 3) throw new Error('合計16 MiB以内で、出力の種類ごとに1フォルダーを選んでください。')
+  }
+  if (!directories.size) throw new Error('対応するCSVが見つかりません。管理コマンドの出力を選んでください。')
+  const bundles = []
+  for (const group of directories.values()) {
+    const contents = new Map()
+    for (const [name, file] of group) {
+      try {
+        contents.set(name, new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
+      } catch { invalid(name, null, 'UTF-8のCSVを読み取れません。') }
+    }
+    const bundle = parseBundle(contents, folder)
+    const family = bundle.version.split('/')[0]
+    if (bundles.some(item => item.family === family)) throw new Error('同じ種類の出力が複数あります。最新のものだけを選んでください。')
+    bundles.push({ ...bundle, family })
+  }
+  return { bundles, ignored }
+}
+
+export function combine(bundles) {
+  const tables = Object.assign({}, ...bundles.map(bundle => bundle.tables))
+  const ids = new Set(tables.participants?.map(row => row.participant_id))
+  const visits = new Map(tables.visits?.map(row => [JSON.stringify([row.participant_id, row.visit_id]), row.node_id]))
+  const submitted = new Map(tables.surveys?.filter(row => row.submitted === 'true').map(row => [row.participant_id, row.survey_id]))
+  for (const name of ['diagnoses', 'events', 'activity', 'comments', 'reflections']) {
+    for (const row of tables[name] ?? []) {
+      const { participant_id: id, visit_id, node_id, survey_id } = row
+      const key = JSON.stringify([id, visit_id])
+      if (tables.participants && !ids.has(id) || visit_id && (tables.visits || visits.has(key)) && visits.get(key) !== node_id
+        || survey_id && tables.surveys && submitted.get(id) !== survey_id) {
+        invalid(name + '.csv', null, '参加者・履修・提出票が一致しません。同時期の最新出力を選んでください。')
+      }
+      if (visit_id) visits.set(key, node_id)
+      ids.add(id)
+    }
+  }
+  if (!tables.participants) tables.participants = Array.from(ids, participant_id => ({ participant_id }))
+  return { bundles, tables }
 }
