@@ -27,6 +27,8 @@ export interface ExperimentSurvey {
   questions: SurveyQuestion[]
   scale: SurveyScaleOption[]
   answers: Record<string, SurveyAnswer | 'not_applicable'> | null
+  feedback_enabled?: boolean
+  feedback?: string | null
   recommendation_node_id?: LearningNodeId | null
   error_code?: PracticeErrorId | null
 }
@@ -126,10 +128,10 @@ export async function finishExperimentLearning(token: string): Promise<Experimen
   return response.json()
 }
 
-export async function submitExperimentSurvey(token: string, surveyId: string, answers: SurveyAnswers): Promise<ExperimentSurvey> {
+export async function submitExperimentSurvey(token: string, surveyId: string, answers: SurveyAnswers, feedback?: string): Promise<ExperimentSurvey> {
   const response = await requestExperimentProgress(token, 'submit_experiment_survey', '回答を保存できませんでした。再試行してください。', {
     p_id: surveyId,
-    p_answers: answers,
+    p_answers: feedback?.trim() ? { ...answers, _feedback: feedback.trim() } : answers,
   })
   return response.json()
 }

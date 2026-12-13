@@ -597,3 +597,28 @@ it('sends timer usage and only the graded quiz summary for an opted-in visit', a
   expect(attempt.p_data).toEqual({ score: 3, max_score: 3, pass_score: 2, passed: true })
   expect(metrics.some(item => item.p_kind === 'lease' && item.p_visit === attempt.p_visit)).toBe(true)
 })
+
+it('retains the optional comment across dashboard navigation and submits it with the ratings', async () => {
+  const ticket = {
+    id: 'ticket', version: 'follow-up/2', feedback_enabled: true,
+    questions: [{ id: 'continue', text: 'また使いますか？', available: true }],
+    scale: [{ value: 5, label: 'そう思う' }], answers: null,
+  }
+  const request = stubExperimentResponses(
+    Response.json(ticket), progressResponse([...EXPERIMENT_NODE_IDS], false, true, 'roles_unknown'),
+    Response.json({ ...ticket, feedback: '教材が分かりやすい', answers: { continue: 5 } }),
+  )
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+  const comment = await screen.findByRole('textbox', { name: /感想・意見/ })
+  fireEvent.change(comment, { target: { value: '教材が分かりやすい' } })
+  await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
+  await user.click(screen.getByRole('button', { name: 'アンケートの回答に戻る' }))
+  expect(screen.getByDisplayValue('教材が分かりやすい')).toBeTruthy()
+  await user.click(screen.getByRole('radio', { name: 'そう思う' }))
+  await user.click(screen.getByRole('button', { name: '回答を保存する' }))
+  await screen.findByText('回答を保存しました。')
+  expect(JSON.parse(String(request.mock.calls.at(-1)?.[1]?.body))).toEqual({
+    p_id: 'ticket', p_answers: { continue: 5, _feedback: '教材が分かりやすい' },
+  })
+  expect(screen.getByText('教材が分かりやすい')).toBeTruthy()
+})

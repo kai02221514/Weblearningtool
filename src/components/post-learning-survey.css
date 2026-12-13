@@ -167,3 +167,18 @@
   }
 
 }
+
+.post-survey-feedback {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid #d7e1ee;
+  border-radius: 0.75rem;
+  line-height: 1.65;
+}
+
+.post-survey-feedback label { font-weight: 600; }
+.post-survey-feedback p { font-size: 0.9rem; color: #415267; }
+.post-survey-feedback textarea { min-height: 8rem; background: white; }
+.post-survey-feedback small { justify-self: end; }
+.post-survey-feedback .saved-feedback { white-space: pre-wrap; overflow-wrap: anywhere; }

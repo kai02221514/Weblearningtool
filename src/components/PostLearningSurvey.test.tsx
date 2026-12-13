@@ -145,3 +145,26 @@ it('restores a saved v1 survey with its original scale and read-only answers', (
   expect(screen.queryByRole('button', { name: '選択を取り消す' })).toBeNull()
   expect(screen.queryByRole('button', { name: '回答を保存する' })).toBeNull()
 })
+
+it.each(['', '   ', '  実践で理解できた。\n質問もあります。  '])('keeps feedback optional and requires every rating (%s)', async text => {
+  const user = userEvent.setup()
+  const onSubmit = vi.fn().mockResolvedValue(undefined)
+  render(<SurveyWithDraft survey={{ ...legacySurvey, feedback_enabled: true }} onSubmit={onSubmit} />)
+  const feedback = screen.getByRole<HTMLTextAreaElement>('textbox', { name: /感想・意見（任意）/ })
+  expect(feedback.maxLength).toBe(1000)
+  fireEvent.change(feedback, { target: { value: text } })
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: '回答を保存する' })
+  expect(save.disabled).toBe(true)
+  await user.click(screen.getByRole('radio', { name: 'あてはまる' }))
+  await user.click(save)
+  expect(onSubmit.mock.calls).toEqual([[{ next_clarity: 2 }, ...(text.trim() ? [text.trim()] : [])]])
+})
+
+it('keeps old forms unchanged and renders submitted feedback as plain text', () => {
+  const { rerender } = render(<SurveyWithDraft survey={legacySurvey} onSubmit={vi.fn()} />)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  rerender(<SurveyWithDraft survey={{ ...legacySurvey, feedback_enabled: true, answers: { next_clarity: 2 },
+    feedback: '<strong>感想</strong>' }} onSubmit={vi.fn()} />)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getByText('<strong>感想</strong>')).toBeTruthy()
+})

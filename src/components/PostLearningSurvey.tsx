@@ -5,6 +5,7 @@ import type { PracticeErrorId } from '../features/learning/learningRecords'
 import { CSS_MISSING_SEMICOLON_ERROR_ID } from '../features/practice/cssDeclarationCheck'
 import { SUBMISSION_NESTING_ERROR_ID } from '../features/practice/submissionNesting'
 import type { ExperimentSurvey, SurveyAnswer, SurveyAnswers, SurveyQuestion } from '../utils/experimentSurvey'
+import { Textarea } from './ui/textarea'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
 import './post-learning-survey.css'
@@ -13,7 +14,9 @@ interface Props {
   survey: ExperimentSurvey
   draftAnswers: SurveyAnswers
   onDraftChange: Dispatch<SetStateAction<SurveyAnswers>>
-  onSubmit: (answers: SurveyAnswers) => Promise<void>
+  draftFeedback?: string
+  onFeedbackChange?: (text: string) => void
+  onSubmit: (answers: SurveyAnswers, feedback?: string) => Promise<void>
   onLogout: () => void
   onDashboard?: () => void
 }
@@ -82,7 +85,9 @@ function SurveyQuestionField({ question, scale, answer, saving, saved, onChange 
   )
 }
 
-export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, onSubmit, onLogout, onDashboard }: Props) {
+export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftFeedback, onFeedbackChange, onSubmit, onLogout, onDashboard }: Props) {
+  const [localFeedback, setLocalFeedback] = useState('')
+  const feedback = draftFeedback ?? localFeedback
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
@@ -111,7 +116,9 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, onSubm
     setSaving(true)
     setError('')
     try {
-      await onSubmit(Object.fromEntries(questions.map(({ id }) => [id, draftAnswers[id]])))
+      const ratings = Object.fromEntries(questions.map(({ id }) => [id, draftAnswers[id]]))
+      if (survey.feedback_enabled && feedback.trim()) await onSubmit(ratings, feedback.trim())
+      else await onSubmit(ratings)
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : '回答を保存できませんでした。')
     } finally {
@@ -127,7 +134,7 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, onSubm
           <h1>学習後アンケート</h1>
           {survey.answers
             ? <p ref={receipt} tabIndex={-1} className="post-survey-saved" role="status">回答を保存しました。</p>
-            : questions.length > 0 && <p>アンケートの提出は任意です。提出する場合は、全{questions.length}問に回答してください。保存後は変更できません。</p>}
+            : questions.length > 0 && <p>アンケートの提出は任意です。提出する場合は、{survey.feedback_enabled ? '選択式の' : ''}全{questions.length}問に回答してください。保存後は変更できません。</p>}
           {!survey.answers && groups.length > 0 && !hasReferenceContext && (
             <p className="text-sm text-muted-foreground">
               推薦カードから最後に始めた単元について回答してください。カードから始めていない場合は、最後に表示された開始可能なおすすめのうち、最上位の単元を振り返ってください。
@@ -178,6 +185,24 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, onSubm
                 </section>
               )
             })}
+            {survey.feedback_enabled && questions.length > 0 && (
+              <section className="post-survey-feedback">
+                <h2>{survey.answers ? '今回の学習についての感想・意見' : (
+                  <label htmlFor="survey-feedback">今回の学習についての感想・意見（任意）</label>
+                )}</h2>
+                {!survey.answers && <p id="feedback-guide">良かった点、迷ったこと、改善してほしい点などを自由にお書きください。研究に使用するため、名前やメールアドレスなどの個人情報は書かないでください。</p>}
+                {survey.answers ? (
+                  <p className="saved-feedback">{survey.feedback || '記入なし'}</p>
+                ) : (
+                  <>
+                    <Textarea id="survey-feedback" rows={5} maxLength={1000} disabled={saving}
+                      aria-describedby="feedback-guide feedback-length"
+                      value={feedback} onChange={event => (onFeedbackChange ?? setLocalFeedback)(event.target.value)} />
+                    <small id="feedback-length">{feedback.length} / 1000文字</small>
+                  </>
+                )}
+              </section>
+            )}
             {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
             {!survey.answers && questions.length > 0 && (
               <div className="post-survey-progress">

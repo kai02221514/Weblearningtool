@@ -139,6 +139,7 @@ export default function App({
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
   const [metricsScope, setMetricsScope] = useState<string>()
+  const [feedback, setFeedback] = useState('')
   const activitySession = useRef({ id: '', lastInteraction: 0 })
   const [surveyDraftAnswers, setSurveyDraftAnswers] = useState<SurveyAnswers>({})
   const [surveyError, setSurveyError] = useState('')
@@ -187,6 +188,7 @@ export default function App({
     setResearchActive(false)
     setMetricsScope(undefined)
     activitySession.current = { id: '', lastInteraction: 0 }
+    setFeedback('')
     setEvaluationSurvey(null)
     setSurveyDraftAnswers({})
     surveyEvents.current = null
@@ -936,16 +938,19 @@ export default function App({
           key={evaluationSurvey.id}
           survey={evaluationSurvey}
           draftAnswers={surveyDraftAnswers}
+          draftFeedback={feedback}
+          onFeedbackChange={setFeedback}
           onDraftChange={setSurveyDraftAnswers}
           onLogout={handleReturnToLogin}
           onDashboard={handleDashboard}
-          onSubmit={async answers => {
+          onSubmit={async (answers, comment) => {
             const token = activeSession.current
             if (!token) throw new Error('ログインし直してください。')
             try {
-              const saved = await submitExperimentSurvey(token, evaluationSurvey.id, answers)
+              const saved = await submitExperimentSurvey(token, evaluationSurvey.id, answers, comment)
               if (activeSession.current === token) {
                 setEvaluationSurvey(saved)
+                setFeedback('')
                 setSurveyDraftAnswers({})
               }
             } catch (error) {
