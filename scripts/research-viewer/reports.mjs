@@ -62,6 +62,48 @@ function practiceLabels(attempts) {
   })
 }
 
+// Only use anchors frozen when the survey was issued. A unit may have multiple visits.
+function referenceRows(t, questions, questionKey, errors, visits, quizzes, activity) {
+  const surveys = new Map(t.surveys.map(s => [key(s, 'survey_id'), s]))
+  const tests = groupRows(quizzes, r => key(r, 'visit_id'))
+  const times = groupRows(activity, r => key(r, 'visit_id'))
+  const rankKey = r => JSON.stringify([r.participant_id, r.display_id, r.node_id])
+  const ranks = new Map(t.candidates.map(r => [rankKey(r), r.position]))
+  return t.answers.map(answer => {
+    const survey = surveys.get(key(answer, 'survey_id'))
+    const question = questions.get(questionKey(answer))
+    const target = question.target
+    const applicable = !['not_applicable', 'unseen'].includes(answer.state)
+    const recommendation = applicable && ['recommendation', 'reason', 'completed_recommendation'].includes(target)
+    const error = applicable && ['explanation', 'review'].includes(target)
+      ? errors.get(key(survey, 'error_id')) : undefined
+    const anchor = recommendation ? survey.visit_id : error?.visit_id || answer.reference_visit_id
+    const visitKey = JSON.stringify([answer.participant_id, anchor])
+    const visit = applicable && anchor ? visits.get(visitKey) : undefined
+    const node = recommendation ? survey.node_id : visit?.node_id
+    let context = '参照記録なし'
+    if (!applicable) context = answerStates[answer.state]
+    else if (target === 'learning_started') context = '学習全体'
+    else if (recommendation && node) context = visit ? '推薦から開始' : '候補表示のみ'
+    else if (error) context = label(error.origin) + 'のエラー'
+    else if (visit) context = label(visit.entry)
+    let comparison = ''
+    if (node && survey.node_id && !recommendation) {
+      if (node !== survey.node_id) comparison = '別単元'
+      else if (!visit || !survey.visit_id) comparison = '同一単元・履修比較不可'
+      else comparison = survey.visit_id === anchor ? '同一履修' : '同一単元・別履修'
+    }
+    const attempts = visit && tests.get(visitKey)
+    const seconds = visit ? duration(times.get(visitKey) ?? []) : ''
+    return [answer.participant_id, question.position, question.question_text, answerStates[answer.state], answer.score,
+      unit(node), context, comparison, visit?.visit_sequence, visit?.visit_id,
+      recommendation ? survey.display_id : '', recommendation ? ranks.get(rankKey(survey)) : '',
+      error?.error_code, error && flag(error.explanation_shown), error && flag(error.review_shown),
+      attempts?.[0]?.score, visit && t.events ? attempts?.length ?? 0 : '', seconds,
+      answer.survey_version, answer.survey_id, answer.question_id]
+  })
+}
+
 export function reports(t) {
   const result = []
   const add = (id, title, note, fields, rows) => result.push({ id, title, note, fields: ['参加者ID', ...fields], rows })
@@ -191,6 +233,11 @@ export function reports(t) {
         return [r.participant_id, question.question_text, answerStates[r.state], r.score, answer,
           r.survey_version, r.question_id, r.survey_id, r.reference_visit_id, question.section, question.position]
       }))
+    add('references', 'アンケートの参照先',
+      '発行時に確定した設問別の対象です。「推薦との比較」は同じ票の推薦を基準にしています。得点・時間は参照した履修だけの値です。未記録・未読込は空欄です。',
+      ['設問順', '設問', '状態', '点数', '対象単元', '参照内容', '推薦との比較', '履修順', '履修ID', '表示ID', '順位',
+        'エラーコード', '説明表示', '復習表示', '初回得点', '受験回数', '学習秒数', '版', '評価票ID', '設問ID'],
+      referenceRows(t, questions, questionKey, errors, visitsById, quizzes, activity))
     const revised = t.surveys.filter(s => ['follow-up/3', 'follow-up/4'].includes(s.survey_version))
     if (revised.length) {
       const bySurvey = groupRows(t.answers.filter(isRevisedItem), r => r.survey_id)
