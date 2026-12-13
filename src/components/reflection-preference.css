@@ -1,3 +1,34 @@
+.reflection-card label kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  flex: none;
+  border: 1px solid #b7c7dc;
+  border-bottom-width: 2px;
+  border-radius: 0.35rem;
+  background: #f6f9fc;
+  font: 600 0.8rem/1 system-ui, sans-serif;
+  color: #284967;
+}
+
+.reflection-card label:has(input:focus-visible) {
+  outline: 2px solid #1755a6;
+  outline-offset: 2px;
+}
+
+.reflection-card label:has(input:checked) kbd {
+  border-color: #1755a6;
+  background: #1755a6;
+  color: white;
+}
+
+.reflection-card button {
+  min-height: 2.5rem;
+  height: auto;
+  white-space: normal;
+}
+
 .reflection-preference {
   min-width: 0;
   padding: 0.85rem 1rem;

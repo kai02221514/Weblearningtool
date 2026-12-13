@@ -13,10 +13,7 @@ import {
   getQuizAttemptState,
   type QuizAttemptResult,
 } from '../features/quiz/attempts'
-import {
-  QuizGradingInputError,
-  type QuizQuestionGradingResult,
-} from '../features/quiz/grading'
+import { QuizGradingInputError } from '../features/quiz/grading'
 import {
   createEmptyQuizAnswerState,
   buildQuizSubmission,
@@ -28,9 +25,10 @@ import {
   setQuizQuestionAnswer,
   type QuizUiAnswerState,
 } from '../features/quiz/quizUiModel'
-import type { QuizId, QuizQuestion } from '../features/quiz/types'
+import type { QuizId } from '../features/quiz/types'
 import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { LearningFlowProgress } from './LearningFlowProgress'
+import { QuizAnswers } from './QuizAnswers'
 
 interface QuizProps {
   nodeId: string
@@ -41,6 +39,12 @@ interface QuizProps {
   onAttemptFinalized: (attempt: QuizAttemptResult) => void
   attemptHistory: readonly QuizAttemptResult[]
   includeReflection?: boolean
+}
+
+function isQuizShortcut(event: KeyboardEvent<HTMLElement>) {
+  return !event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && event.keyCode !== 229
+    && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+    && !document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')
 }
 
 export function Quiz({
@@ -54,7 +58,8 @@ export function Quiz({
   includeReflection,
 }: QuizProps) {
   const quiz = resolveQuizByNodeId(nodeId)
-  const continueLabel = nodeId === EXPERIMENT_INTRO_ID ? '合格済み：振り返りへ進む' : '合格済み：実践課題へ進む'
+  const nextStepLabel = nodeId === EXPERIMENT_INTRO_ID ? '振り返りへ進む' : '実践課題へ進む'
+  const continueLabel = `合格済み：${nextStepLabel}`
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [answers, setAnswers] = useState<QuizUiAnswerState>(() =>
     quiz === null ? {} : createEmptyQuizAnswerState(quiz)
@@ -63,10 +68,6 @@ export function Quiz({
   const [attemptStartedAt, setAttemptStartedAt] = useState(() => new Date().toISOString())
   const [submitError, setSubmitError] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-
-  useLayoutEffect(() => {
-    headingRef.current?.focus({ preventScroll: true })
-  }, [nodeId])
 
   useEffect(() => {
     setCurrentQuestion(0)
@@ -80,11 +81,13 @@ export function Quiz({
     return quiz === null ? null : getQuizAttemptState(attemptHistory, quiz)
   }, [attemptHistory, quiz])
 
-  const resultByQuestionId = useMemo(() => {
-    return new Map(
-      currentAttempt?.questionResults.map(result => [result.questionId, result]) ?? []
-    )
-  }, [currentAttempt])
+  const passedAttempt = attemptState?.latestAttempt?.passed ? attemptState.latestAttempt : null
+  useLayoutEffect(() => {
+    // A radio or navigation button can remain focused when React reuses the
+    // question card. Give each new question a predictable keyboard entry point.
+    const entry = document.getElementById('quiz-code-answer') ?? headingRef.current
+    entry?.focus()
+  }, [nodeId, currentQuestion, currentAttempt, passedAttempt])
 
   const handleAnswer = useCallback((answer: string) => {
     if (quiz === null) return
@@ -152,26 +155,26 @@ export function Quiz({
   }, [currentQuestion])
 
   const handleQuestionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (!quiz || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
-      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!quiz || !isQuizShortcut(event)) return
 
     const question = quiz.questions[currentQuestion]
     const target = event.target
     const isCodeAnswer = target instanceof HTMLInputElement && target.id === 'quiz-code-answer'
     const radioHasFocus = target instanceof Element && target.closest('[role="radio"]') !== null
-    const controls = 'button, a[href], input, textarea, select, [role="button"], [contenteditable]'
+    const controls = 'nav, button, a[href], input, textarea, select, [role="button"], [contenteditable]'
     if (!isCodeAnswer && !radioHasFocus && target instanceof Element && target.closest(controls)) return
 
     if (question.type === 'single-choice') {
+      const selectChoice = (choiceId: string) => {
+        handleAnswer(choiceId)
+        document.getElementById(`${question.questionId}-${choiceId}`)?.focus()
+        event.preventDefault()
+      }
       const choice = question.choices[Number(event.key) - 1]
       if (/^[1-9]$/.test(event.key) && choice) {
-        handleAnswer(choice.id)
-        event.preventDefault()
+        selectChoice(choice.id)
         return
       }
-
-      // The radio group handles selection and focus when a radio has focus.
-      if (radioHasFocus && event.key !== 'Enter') return
 
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         const currentAnswer = getQuizQuestionAnswer(answers, question)
@@ -182,8 +185,7 @@ export function Quiz({
         const nextIndex = event.key === 'ArrowUp'
           ? (currentIndex > 0 ? currentIndex - 1 : lastIndex)
           : (currentIndex < lastIndex ? currentIndex + 1 : 0)
-        handleAnswer(question.choices[nextIndex].id)
-        event.preventDefault()
+        selectChoice(question.choices[nextIndex].id)
         return
       }
     }
@@ -242,16 +244,31 @@ export function Quiz({
     )
   }
 
-  if (currentAttempt === null && attemptState?.latestAttempt?.passed) {
-    const passedAttempt = attemptState.latestAttempt
-    const percentage = Math.round((passedAttempt.score / passedAttempt.maxScore) * 100)
+  const result = currentAttempt ?? passedAttempt
+  const percentage = result ? Math.round((result.score / result.maxScore) * 100) : 0
+  const proceedFromResult = () => {
+    if (result?.passed) onComplete(percentage)
+    else retryQuiz()
+  }
+
+  const handleResultKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Enter' || !isQuizShortcut(event) ||
+      (event.target instanceof Element && event.target.closest('button, a[href], input, textarea, select, [contenteditable]'))) return
+    event.preventDefault()
+    proceedFromResult()
+  }
+
+  if (currentAttempt === null && passedAttempt) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 p-6">
         <LearningFlowProgress currentStep="quiz" nodeId={nodeId} includeReflection={includeReflection} />
-        <Card>
-          <CardHeader><CardTitle>この確認テストは合格済みです</CardTitle></CardHeader>
+        <Card onKeyDown={handleResultKeyDown} tabIndex={-1}>
+          <CardHeader>
+            <h1 ref={headingRef} tabIndex={-1} aria-describedby="quiz-shortcuts">この確認テストは合格済みです</h1>
+            <p className="learning-key-guide" id="quiz-shortcuts"><span><kbd>Enter</kbd> {nextStepLabel}</span></p>
+          </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
-            <Button onClick={() => onComplete(percentage)}>{continueLabel}</Button>
+            <Button onClick={proceedFromResult}>{continueLabel}</Button>
             <Button variant="outline" onClick={onDashboard}>ダッシュボード</Button>
           </CardContent>
         </Card>
@@ -260,15 +277,13 @@ export function Quiz({
   }
 
   if (currentAttempt !== null) {
-    const percentage = Math.round((currentAttempt.score / currentAttempt.maxScore) * 100)
-
     return (
       <div className="min-h-screen bg-gray-50 py-8">
         <div className="max-w-4xl mx-auto px-4">
           <div className="mb-6">
             <LearningFlowProgress currentStep="quiz" nodeId={nodeId} includeReflection={includeReflection} />
           </div>
-          <Card className="shadow-lg">
+          <Card className="shadow-lg" onKeyDown={handleResultKeyDown} tabIndex={-1}>
             <CardHeader className="text-center">
               <div className={`w-20 h-20 mx-auto mb-4 rounded-full flex items-center justify-center ${
                 currentAttempt.passed ? 'bg-green-100' : 'bg-red-100'
@@ -279,9 +294,9 @@ export function Quiz({
                   <XCircle className="w-10 h-10 text-red-600" />
                 )}
               </div>
-              <CardTitle className="text-2xl">
+              <h1 className="text-2xl" ref={headingRef} tabIndex={-1} aria-describedby="quiz-shortcuts">
                 {currentAttempt.passed ? '合格おめでとうございます！' : 'もう少し復習が必要です'}
-              </CardTitle>
+              </h1>
             </CardHeader>
             <CardContent>
               <div className="text-center mb-6">
@@ -297,39 +312,12 @@ export function Quiz({
                 <p className="text-sm text-muted-foreground mt-3">
                   {currentAttempt.attemptNumber}回目の受験
                 </p>
+                <p className="learning-key-guide" id="quiz-shortcuts" style={{ justifyContent: 'center' }}>
+                  <span><kbd>Enter</kbd> {currentAttempt.passed ? nextStepLabel : '再受験する'}</span>
+                </p>
               </div>
 
-              <div className="space-y-4 mb-6">
-                {quiz.questions.map((question, index) => {
-                  const questionResult = resultByQuestionId.get(question.questionId)
-                  if (questionResult === undefined) return null
-
-                  return (
-                    <Card
-                      key={question.questionId}
-                      className={questionResult.isCorrect ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}
-                    >
-                      <CardContent className="p-4">
-                        <div className="flex items-start gap-3">
-                          {questionResult.isCorrect ? (
-                            <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
-                          ) : (
-                            <XCircle className="w-5 h-5 text-red-600 mt-0.5" />
-                          )}
-                          <div className="flex-1 space-y-2">
-                            <p className="mb-2">問題{index + 1}: {question.prompt}</p>
-                            <p className="text-sm">
-                              あなたの回答: {formatSubmittedAnswer(question, questionResult)}
-                            </p>
-                            <p className="text-sm">正答: {question.correctAnswer}</p>
-                            <p className="text-sm text-muted-foreground">{question.explanation}</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
-              </div>
+              <QuizAnswers quiz={quiz} attempt={currentAttempt} />
 
               <div className="quiz-result-actions flex flex-col gap-3">
                 <Button variant="outline" onClick={onDashboard}>
@@ -345,14 +333,14 @@ export function Quiz({
                 )}
 
                 {!currentAttempt.passed && attemptState?.canAttempt && (
-                  <Button onClick={retryQuiz}>
+                  <Button onClick={proceedFromResult}>
                     <RotateCcw className="w-4 h-4 mr-2" />
                     再受験する
                   </Button>
                 )}
 
                 {currentAttempt.passed && (
-                  <Button onClick={() => onComplete(percentage)}>
+                  <Button onClick={proceedFromResult}>
                     {continueLabel}
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
@@ -369,17 +357,19 @@ export function Quiz({
   const question = quiz.questions[currentQuestion]
   const currentAnswer = getQuizQuestionAnswer(answers, question)
   const isCurrentQuestionAnswered = isQuizQuestionAnswered(answers, question)
+  const lastQuestion = currentQuestion === quiz.questions.length - 1
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-4xl mx-auto px-4">
+      {/* Handle choice keys before Radix schedules arrow focus or cancels Enter. */}
+      <div className="max-w-4xl mx-auto px-4" onKeyDownCapture={handleQuestionKeyDown}>
         <div className="mb-6">
           <LearningFlowProgress currentStep="quiz" nodeId={nodeId} includeReflection={includeReflection} />
         </div>
         <div className="mb-6">
           <div className="quiz-header-layout flex mb-2">
             <div className="quiz-header-copy">
-              <h1 ref={headingRef} tabIndex={-1}>確認テスト: {nodeName}</h1>
+              <h1 ref={headingRef} tabIndex={-1} aria-describedby={`${question.questionId} quiz-shortcuts`}>確認テスト: {nodeName}</h1>
               <p className="text-sm text-muted-foreground">
                 {quiz.maxScore}問中{quiz.passScore}問以上の正解で合格です。
               </p>
@@ -400,11 +390,26 @@ export function Quiz({
           className="shadow-lg"
           role="region"
           aria-labelledby={question.questionId}
+          aria-describedby="quiz-shortcuts"
           tabIndex={0}
-          onKeyDown={handleQuestionKeyDown}
         >
           <CardHeader>
             <CardTitle>問題 {currentQuestion + 1}</CardTitle>
+            <div className="learning-key-guide" id="quiz-shortcuts">
+              {question.type === 'single-choice' ? (
+                <>
+                  <span><kbd>1</kbd>〜<kbd>{question.choices.length}</kbd> または <kbd>↑</kbd> <kbd>↓</kbd> で選択</span>
+                  {currentQuestion > 0 && <span><kbd>←</kbd> 前の問題</span>}
+                </>
+              ) : (
+                <span>入力中は <kbd>←</kbd> <kbd>→</kbd> でカーソル移動</span>
+              )}
+              <span>
+                <kbd>Enter</kbd>
+                {!lastQuestion && question.type === 'single-choice' && <> または <kbd>→</kbd></>}
+                {lastQuestion ? ' 採点する' : ' 次の問題へ'}
+              </span>
+            </div>
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
@@ -412,6 +417,7 @@ export function Quiz({
 
               {question.type === 'single-choice' && (
                 <RadioGroup
+                  orientation="vertical"
                   aria-labelledby={question.questionId}
                   value={currentAnswer?.type === 'single-choice' ? currentAnswer.choiceId : ''}
                   onValueChange={(value) => handleAnswer(value)}
@@ -423,18 +429,19 @@ export function Quiz({
                       <Label
                         key={choice.id}
                         htmlFor={optionId}
-                        className="flex items-center space-x-2 p-3 rounded border hover:bg-gray-50 cursor-pointer"
+                        className={`flex items-center space-x-2 p-3 rounded border cursor-pointer ${
+                          currentAnswer?.type === 'single-choice' && currentAnswer.choiceId === choice.id
+                            ? 'border-blue-500 bg-blue-50' : 'hover:bg-gray-50'
+                        }`}
                       >
                         <RadioGroupItem
                           value={choice.id}
                           id={optionId}
-                          onKeyDown={(event) => {
-                            // Radix cancels Enter before it can bubble to the question card.
-                            if (event.key === 'Enter') handleQuestionKeyDown(event)
-                          }}
+                          aria-label={`${index + 1}. ${choice.label}`}
+                          aria-keyshortcuts={String(index + 1)}
                         />
-                        <span className="flex-1">
-                          <span className="mr-2 text-muted-foreground">{index + 1}.</span>
+                        <span className="min-w-0 flex-1" style={{ overflowWrap: 'anywhere' }}>
+                          <kbd className="quiz-choice-key" aria-hidden="true">{index + 1}</kbd>
                           {choice.presentation === 'code' ? (
                             <pre className="inline-block align-top whitespace-pre-wrap font-mono text-sm">
                               {choice.label}
@@ -454,6 +461,7 @@ export function Quiz({
                   <Label htmlFor="quiz-code-answer">答えを入力してください</Label>
                   <Input
                     id="quiz-code-answer"
+                    aria-describedby={`${question.questionId} quiz-shortcuts`}
                     placeholder="回答を入力"
                     value={currentAnswer?.type === 'code-completion' ? currentAnswer.answer : ''}
                     onChange={(event) => handleAnswer(event.target.value)}
@@ -481,7 +489,7 @@ export function Quiz({
                   onClick={nextQuestion}
                   disabled={!isCurrentQuestionAnswered}
                 >
-                  {currentQuestion === quiz.questions.length - 1 ? '結果を見る' : '次の問題'}
+                  {lastQuestion ? '結果を見る' : '次の問題'}
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
               </div>
@@ -491,22 +499,6 @@ export function Quiz({
       </div>
     </div>
   )
-}
-
-function formatSubmittedAnswer(
-  question: QuizQuestion,
-  result: QuizQuestionGradingResult,
-): string {
-  if (question.type === 'single-choice' && result.questionType === 'single-choice') {
-    const submittedChoice = question.choices.find(choice => choice.id === result.submittedChoiceId)
-    return submittedChoice?.label ?? '未回答'
-  }
-
-  if (question.type === 'code-completion' && result.questionType === 'code-completion') {
-    return result.submittedAnswer ?? '未回答'
-  }
-
-  return '未回答'
 }
 
 function createQuizAttemptId(quizId: QuizId, attemptNumber: number): string {

@@ -6,6 +6,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { Auth } from './components/Auth'
 import { SignupSurvey } from './components/SignupSurvey'
 import { LearningModule } from './components/LearningModule'
+import { LearningReview } from './components/LearningReview'
 import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
 import { ExperimentPractice } from './components/ExperimentPractice'
@@ -1017,6 +1018,20 @@ export default function App({
       return <div>エラー: 不明なフェーズです</div>
   }
 
+  if (phase === 'quiz' || phase === 'practice' || phase === 'reflection') {
+    page = (
+      <LearningReview
+        key={phase + progress.currentNodeId}
+        nodeId={progress.currentNodeId}
+        nodeName={progress.currentNodeName}
+        attempts={quizAttemptHistory}
+        code={practiceDrafts.current[progress.currentNodeId]}
+        locked={reauthenticate || surveyOperation !== null}
+      >
+        {page}
+      </LearningReview>
+    )
+  }
   if (submissionMode || !userData) return page
   return (
     <BreakTimerProvider key={userData.userId} onUsage={metricsScope && evaluateExperience ? recordTimer : undefined}>

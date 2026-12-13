@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { LearningNode } from '../domain/mvpScope'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import { Button } from './ui/button'
@@ -16,21 +16,66 @@ interface WorkspaceProps {
   completion: ReactNode
   resources: ReactNode
   includeReflection?: boolean
+  onCheck?: () => void
+  onRunPreview?: () => void
 }
+
+function goToPanel(panel: HTMLDivElement | null, selector: string) {
+  panel?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
+  panel?.scrollIntoView?.({ block: 'start' })
+}
+
+const completionTarget = 'input[type="checkbox"]:enabled:not(:checked), button:enabled'
 
 export function PracticeWorkspace({
   title, navigation, brief, editor, preview, codeCheck, completion, resources, includeReflection = true,
+  onCheck, onRunPreview,
 }: WorkspaceProps) {
+  const workspace = useRef<HTMLElement>(null)
   const editorPanel = useRef<HTMLDivElement>(null)
   const previewPanel = useRef<HTMLDivElement>(null)
+  const checkPanel = useRef<HTMLDivElement>(null)
+  const completionPanel = useRef<HTMLDivElement>(null)
 
-  function goToPanel(panel: HTMLDivElement | null, target: 'textarea' | 'h2') {
-    panel?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true })
-    panel?.scrollIntoView?.({ block: 'start' })
+  function goToCompletion() {
+    const panel = completionPanel.current
+    goToPanel(panel, panel?.querySelector(completionTarget) ? completionTarget : 'h2')
   }
 
+  useEffect(() => {
+    function handleKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || event.altKey ||
+        document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')) return
+      const target = event.target
+      if (target instanceof Element && target !== document.body && !workspace.current?.contains(target)) return
+
+      const inEditor = target instanceof HTMLTextAreaElement && editorPanel.current?.contains(target)
+      if (!inEditor && target instanceof Element &&
+        target.closest('input:not([type="checkbox"]), textarea, select, [contenteditable], [role="textbox"]')) return
+
+      if (event.key === 'Enter' && event.ctrlKey !== event.metaKey) {
+        const action = event.shiftKey ? onRunPreview : onCheck
+        if (!action) return
+        event.preventDefault()
+        action()
+        goToPanel(event.shiftKey ? previewPanel.current : checkPanel.current, 'h2')
+        return
+      }
+
+      // Digits in the source must always be inserted, never interpreted as navigation.
+      if (inEditor || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (event.key === '1') goToPanel(editorPanel.current, 'textarea')
+      else if (event.key === '2') goToPanel(previewPanel.current, 'h2')
+      else if (event.key === '3') goToCompletion()
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [onCheck, onRunPreview])
+
   return (
-    <main className="practice-page min-h-screen bg-gray-50">
+    <main ref={workspace} className="practice-page min-h-screen bg-gray-50">
       <header className="practice-page-header">
         <div className="practice-content">
           <div className="practice-title-row">
@@ -41,24 +86,49 @@ export function PracticeWorkspace({
         </div>
       </header>
       <div className="practice-content practice-body">
+        <nav className="practice-jumps learning-key-guide" aria-label="実践画面内の移動">
+          <span>コード欄の外で数字キー</span>
+          <Button type="button" variant="outline" aria-keyshortcuts="1" onClick={() => goToPanel(editorPanel.current, 'textarea')}>
+            <kbd aria-hidden="true">1</kbd>コードを編集
+          </Button>
+          <Button type="button" variant="outline" aria-keyshortcuts="2" onClick={() => goToPanel(previewPanel.current, 'h2')}>
+            <kbd aria-hidden="true">2</kbd>プレビューへ
+          </Button>
+          <Button type="button" variant="outline" aria-keyshortcuts="3" onClick={goToCompletion}>
+            <kbd aria-hidden="true">3</kbd>完了条件へ
+          </Button>
+        </nav>
         {brief}
         <div className="practice-workspace">
-          <nav className="practice-jumps" aria-label="実践画面内の移動">
-            <Button type="button" variant="outline" onClick={() => goToPanel(editorPanel.current, 'textarea')}>
-              コードを編集
-            </Button>
-            <Button type="button" variant="outline" onClick={() => goToPanel(previewPanel.current, 'h2')}>
-              プレビューへ
-            </Button>
-          </nav>
           <div ref={editorPanel}>{editor}</div>
           <div ref={previewPanel}>{preview}</div>
-          {codeCheck}
-          {completion}
+          <div ref={checkPanel}>{codeCheck}</div>
+          <div ref={completionPanel}>{completion}</div>
         </div>
         {resources}
       </div>
     </main>
+  )
+}
+
+export function PracticeEditorShortcuts({ manualPreview = false }: { manualPreview?: boolean }) {
+  return (
+    <div className="learning-key-guide">
+      <span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 条件を確認</span>
+      {manualPreview && <span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> プレビューを実行</span>}
+      <span><kbd>Shift</kbd> + <kbd>Tab</kbd> コード欄から出る</span>
+      <span>Mac は Ctrl の代わりに <kbd>⌘</kbd> も使えます</span>
+    </div>
+  )
+}
+
+export function PracticeCompletionShortcuts() {
+  return (
+    <div className="learning-key-guide">
+      <span><kbd>Space</kbd> 目視確認にチェック</span>
+      <span><kbd>Tab</kbd> 次の項目へ</span>
+      <span>完了ボタンで <kbd>Enter</kbd> 次へ</span>
+    </div>
   )
 }
 

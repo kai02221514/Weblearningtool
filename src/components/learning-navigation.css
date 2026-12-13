@@ -1,0 +1,154 @@
+.learning-flow .learning-flow-steps {
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+}
+
+.learning-step {
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+  color: #526071;
+  background: #f4f6f9;
+  border-radius: .5rem;
+  min-height: 2.65rem;
+  padding: .45rem .65rem;
+  font-size: .875rem;
+  font-weight: 500;
+  width: 100%;
+  line-height: 1.45;
+}
+
+.learning-step-number {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.35rem;
+  height: 1.35rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.learning-step.current { background: #165ac3; color: white; }
+.learning-step.completed, .learning-step.reviewable { background: #ecf8f3; color: #116047; }
+.learning-step:is(.completed, .reviewable) .learning-step-number { border: 0; width: 1rem; }
+.learning-step.reviewable { border: 1px solid #a7d7c3; cursor: pointer; }
+.learning-step.reviewable > svg { margin-left: auto; }
+.learning-step.reviewable:hover { background: #d7f2e5; border-color: #177559; }
+
+.learning-key-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem 1rem;
+  margin: .65rem 0 0;
+  font-size: .83rem;
+  color: #435469;
+  line-height: 1.65;
+}
+
+.learning-key-guide kbd, .learning-review kbd {
+  display: inline-block;
+  vertical-align: baseline;
+  background: white;
+  color: #233d59;
+  border: 1px solid #c4cfda;
+  border-bottom-width: 2px;
+  border-radius: .3rem;
+  padding: .06rem .34rem;
+  min-width: 1.45rem;
+  text-align: center;
+  font: 600 .8rem/1.35 system-ui, sans-serif;
+}
+
+.learning-review-shade, .learning-review {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+}
+.learning-review-shade { background: rgb(12 28 48 / .54); }
+.learning-review {
+  margin: auto;
+  width: min(58rem, 96vw);
+  height: min(54rem, 94dvh);
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #f6f8fb;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 12px 60px #071d3633;
+}
+.learning-review-bar {
+  background: white;
+  border-bottom: 1px solid #d7dfe8;
+  padding: .85rem 1.2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  justify-content: space-between;
+}
+.learning-review-bar h2 { font-size: 1.1rem; font-weight: 650; }
+.learning-review-bar .learning-key-guide { margin: 0; flex-basis: 100%; gap: .4rem; }
+.learning-review-bar button {
+  border-radius: .45rem;
+  padding: .45rem .75rem;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: .9rem;
+}
+.learning-review-bar button[aria-pressed] { background: #eef3fb; color: #244875; }
+.learning-review-bar button[aria-pressed="true"] { background: #194b83; color: white; }
+.learning-review-bar button:hover { text-decoration: underline; }
+.learning-return { background: #1557bf; color: white; }
+.learning-review-body {
+  min-height: 0;
+  padding: 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.learning-review-body:focus { outline: none; }
+.learning-review-body > h3 { font-weight: 600; margin: .5rem 0 1rem; }
+.learning-review-body > ul { margin-bottom: 1.5rem; }
+.learning-review-body > pre {
+  overflow-x: auto;
+  padding: 1rem;
+  border-radius: .6rem;
+  background: #13273e;
+  color: white;
+  line-height: 1.65;
+}
+.learning-flow button:focus-visible, .learning-review button:focus-visible {
+  outline: 3px solid #236ab9;
+  outline-offset: 3px;
+}
+@media (max-width: 40rem) {
+  .learning-flow .learning-flow-steps { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .learning-step { padding-inline: .4rem; gap: .3rem; }
+  .learning-review { width: 100%; height: 100dvh; border-radius: 0; }
+  .learning-review-body, .learning-review-bar { padding: .8rem; }
+  .learning-review-bar button { padding: .4rem .5rem; font-size: .825rem; }
+  .learning-review-bar h2 { font-size: .96rem; }
+}
+
+.recommendation-action kbd, .material-formats kbd, .quiz-choice-key {
+  border: 1px solid currentColor;
+  padding: .04rem .3rem;
+  font: 600 .8rem/1.3 system-ui, sans-serif;
+  border-radius: .25rem;
+}
+
+.material-section > h2:focus-visible {
+  outline: 2px solid #2868a4;
+  outline-offset: .25rem;
+}
+.quiz-choice-key { margin-right: .6rem; color: #425a76; }
+label:has([role="radio"][aria-checked="true"]) .quiz-choice-key {
+  color: white;
+  background: #1557bf;
+  border-color: #1557bf;
+}
+@media (max-width: 32rem) {
+  .material-formats [data-slot="tabs-trigger"] > svg { display: none; }
+}

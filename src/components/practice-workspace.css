@@ -260,29 +260,52 @@
   font-weight: 650;
 }
 
-.practice-jumps {
-  display: none;
+.practice-jumps.learning-key-guide {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.practice-workspace h2:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 0.2rem;
+  border-radius: 0.25rem;
+}
+
+.practice-panel .learning-key-guide + div {
+  margin-top: 0.75rem;
 }
 
 @media (width < 52rem) {
-  .practice-jumps {
-    display: flex;
+  .practice-jumps.learning-key-guide {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     position: sticky;
     top: 0;
     z-index: 2;
-    gap: 0.5rem;
-    padding-block: 0.5rem;
+    gap: 0.25rem;
+    padding: 0.5rem 0;
     background: #f6f8fb;
     border-bottom: 1px solid var(--practice-border);
   }
 
-  .practice-jumps button {
-    flex: 1;
-    min-height: 2.75rem;
-    padding-inline: 0.25rem;
+  .practice-jumps > span {
+    grid-column: 1 / -1;
   }
 
-  .practice-workspace :is(div, h2, textarea, button, input) {
-    scroll-margin-top: 4.5rem;
+  .practice-jumps button {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 2.75rem;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    font-size: 0.8rem;
+    white-space: normal;
+  }
+
+  .practice-body :is(div, h2, textarea, button, input, summary) {
+    scroll-margin-top: 6.5rem;
   }
 }

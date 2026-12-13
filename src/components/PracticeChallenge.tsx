@@ -21,7 +21,9 @@ import type {
   PracticeChallengeDefinition,
   PracticeEvaluationResult,
 } from '../features/practice/types'
-import { PracticeCodeEditor, PracticeRelatedResources, PracticeWorkspace } from './PracticeWorkspace'
+import {
+  PracticeCodeEditor, PracticeCompletionShortcuts, PracticeEditorShortcuts, PracticeRelatedResources, PracticeWorkspace,
+} from './PracticeWorkspace'
 import type { PracticeErrorDisplay } from '../utils/experimentSurvey'
 
 const mvpLearningNodes = getMvpLearningNodes()
@@ -409,20 +411,6 @@ function SupportedPracticeChallenge({
     }
   }, [challenge.nodeId, code, cssSeparatorStatus, detectedErrorIds, onErrorCheck, onRecordReview, requiresPreviewConfirmation, startingCode])
 
-  // キーボードショートカット: Ctrl/Cmd+Enter でコード実行
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl+Enter または Cmd+Enter でコード実行
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        runCode()
-        e.preventDefault()
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [runCode])
-
   const updateCode = (nextCode: string) => {
     // 保存応答は、そのとき確認したコードの状態にだけ反映する。
     pendingReviewSave.current = null
@@ -511,6 +499,7 @@ function SupportedPracticeChallenge({
   return (
     <PracticeWorkspace
       title={challenge.title}
+      onCheck={reviewSave === 'saving' ? undefined : runCode}
       includeReflection={includeReflection}
       navigation={(
         <Button type="button" variant="outline" size="sm" onClick={onDashboard}>
@@ -591,7 +580,7 @@ function SupportedPracticeChallenge({
           <CardHeader>
             <h2>コードエディタ</h2>
             <div className="practice-actions">
-              <Button size="sm" onClick={runCode} disabled={reviewSave === 'saving'}>
+              <Button size="sm" aria-keyshortcuts="Control+Enter Meta+Enter" onClick={runCode} disabled={reviewSave === 'saving'}>
                 <Play className="mr-1 h-4 w-4" />
                 条件を確認
               </Button>
@@ -616,6 +605,7 @@ function SupportedPracticeChallenge({
             </div>
           )}
           <CardContent>
+            <PracticeEditorShortcuts />
             <PracticeCodeEditor
               label="index.html"
               code={code}
@@ -643,7 +633,7 @@ function SupportedPracticeChallenge({
         <div className="practice-body">
           <Card className="practice-panel">
             <CardHeader className="pb-2">
-              <h2>コードのチェック</h2>
+              <h2 tabIndex={-1}>コードのチェック</h2>
               <p className="text-xs text-muted-foreground">
                 {Object.values(SRK_LABELS).join(' ／ ')}。コード上の手がかりから修正候補を示します。
               </p>
@@ -971,11 +961,12 @@ function SupportedPracticeChallenge({
       )}
       completion={(
         <Card className="practice-panel">
-          <CardHeader className="pb-2"><h2>完了条件</h2></CardHeader>
+          <CardHeader className="pb-2"><h2 tabIndex={-1}>完了条件</h2></CardHeader>
           <CardContent className="space-y-3">
             <p className="text-sm text-muted-foreground">
               コードを編集したら「条件を確認」を押し、プレビューで確認できた項目にチェックを入れます。
             </p>
+            {evaluation?.automaticChecksPassed && <PracticeCompletionShortcuts />}
             <ul className="space-y-2">
               {challenge.completionConditions.map(condition => {
                 const passed = evaluation?.conditionResults.find(item => item.id === condition.id)?.passed

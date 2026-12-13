@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import type { RecommendationDisplay } from '../utils/experimentSurvey'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -152,6 +152,22 @@ export function Dashboard({
   const submissionComplete = submissionMode && SUBMISSION_NODE_IDS.every(id => progress.completedNodeIds.includes(id))
   const mvpComplete = !submissionMode && visibleNodes.every(node => progress.completedNodeIds.includes(node.id))
   const highlightSurvey = !surveySubmitted && Boolean(onFinishLearning || onViewSurvey)
+  const showRouteKeys = !highlightSurvey && recommendations.some(item => !item.missing.length)
+  useEffect(() => {
+    if (!showRouteKeys || surveyBusy) return
+    const start = (event: KeyboardEvent) => {
+      if (event.repeat || event.isComposing || event.keyCode === 229 || event.defaultPrevented ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !/^[1-3]$/.test(event.key)) return
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return
+      if (document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')) return
+      const choice = recommendations[Number(event.key) - 1]
+      if (!choice || choice.missing.length > 0) return
+      event.preventDefault()
+      onRecommendationStart(choice.node.id)
+    }
+    window.addEventListener('keydown', start)
+    return () => window.removeEventListener('keydown', start)
+  }, [showRouteKeys, surveyBusy, recommendations, onRecommendationStart])
   const completionMessage = submissionComplete ? '提出版のHTML基礎4単元をすべて完了しました。'
     : mvpComplete ? learningNodesArray === defaultNodes
       ? 'MVPの12単元をすべて完了しました。'
@@ -283,6 +299,7 @@ export function Dashboard({
                   {recommendations.length > 0 && <Badge variant="outline" className="bg-white text-blue-700 border-blue-300">
                     上位{recommendations.length}件
                   </Badge>}
+                  {showRouteKeys && <span className="text-sm text-muted-foreground">ボタンの数字キーでも単元を開けます</span>}
                 </div>
 
                 {(!highlightSurvey || routeResult.status === 'error') && <p data-testid="route-status" className={`text-sm mb-3 ${
@@ -356,11 +373,13 @@ export function Dashboard({
                                 </p>
                                 <Button
                                   className="recommendation-action"
+                                  aria-keyshortcuts={showRouteKeys ? String(index + 1) : undefined}
                                   onClick={() => onRecommendationStart(node.id)}
                                   disabled={surveyBusy}
                                   aria-busy={isStarting}
                                   variant={!highlightSurvey && index === 0 ? 'default' : 'outline'}
                                 >
+                                  {showRouteKeys && <kbd aria-hidden="true">{index + 1}</kbd>}
                                   {isStarting ? '単元を開いています…' : action}
                                   <ArrowRight aria-hidden="true" />
                                 </Button>
