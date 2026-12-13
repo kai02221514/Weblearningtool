@@ -162,7 +162,7 @@ VITE_SUPABASE_FUNCTION_NAME=make-server-f3d88633
 
 公開相当の本人用保存を `VITE_ENABLE_EXPERIMENT_PROGRESS=1` のビルドで確認する。合成確認では専用ローカルDBにマイグレーションを適用し、接続先と公開用キーを設定した上で `VITE_ENABLE_EXPERIMENT_PROGRESS=1 npm run build` を実行し、出力した `build/` だけをループバックに静的配信する。通常のビルドは設定値 `0` を使う。
 
-合成利用者の認証アカウントを作成し、検証用のデータベース管理者が `experiment_private.participants` に認証IDを登録する。同意済みケースでは合成用の同意版と同意時刻を設定し、未同意ケースでは両方を空にする。撤回済みケースでは同じ参加者行に撤回時刻を設定する。アプリからの参加登録や同意状態の更新経路は設けていない。実在参加者の登録と同意は、承認された実施手順に従う。
+旧版や撤回済みの合成ケースでは、検証用のデータベース管理者が `experiment_private.participants` に認証IDと必要な版・時刻を設定する。現行版の新規登録は [D-060](../research/09-decision-log.md#d-060) と[公開手順](participant-release.md)に従う。アプリから既存の同意状態を更新する経路は設けない。
 
 対象ビルドの `/` から、研究登録・同意済み、未登録、未同意、撤回済みの合成利用者でログインする。診断と単元完了を保存し、再ログイン後に診断3項目と完了単元IDが復元され、同じ単元の完了を再送しても件数が増えないことを確認する。認証していない画面や別人のアカウントから本人用記録を参照・変更できないこと、未登録・未同意・撤回済みの研究APIアクセスが拒否されることを確認する。[D-039](../research/09-decision-log.md#d-039) · [D-044](../research/09-decision-log.md#d-044)
 
@@ -220,7 +220,7 @@ Supabase Authの「Allow new users to sign up」をオフにする。参加者�
 
 1. 対象環境のSupabase Authで「Allow new users to sign up」を有効にし、「Confirm email」をオフにする。ローカルの合成環境では `auth.email.enable_confirmations = false` を使う。[Supabaseのメールとパスワード認証](https://supabase.com/docs/guides/auth/passwords) · [ローカル設定](https://supabase.com/docs/guides/local-development/cli/config#authemailenable_confirmations)
 2. `VITE_ENABLE_EXPERIMENT_PROGRESS=1` に加えて `VITE_ENABLE_EXPERIMENT_SIGNUP=1` を指定し、参加者用ビルドを作成する。学習後アンケートを使う場合は `VITE_ENABLE_EXPERIMENT_SURVEY=1` も指定する。本人は登録後、確認メールの操作を経ずにログインと初回診断に進む。
-3. 研究参加を希望した利用者について、研究者が承認済み手順で本人と認証IDを照合し、参加登録と版付き同意を確認する。研究用の振り返りを扱う際は追加同意も記録する。
+3. 実験版の新規作成時に参加を選ぶと、参加登録と版付き同意が自動保存される。研究用の振り返りは別に選択したときだけ有効。本人用のみを選んだ利用者を自動登録しない。既存の利用者は承認済みの手順で扱う。
 4. 配備前に隔離した合成環境で、メール確認なしの登録、本人用学習・学習記録、研究機能の同意条件、受付停止時の登録拒否を確認する。
 
 ## Supabase CLI
