@@ -1,44 +1,65 @@
 import { useId, useState } from 'react'
 import type { LearningMaterialExample } from '../features/material/types'
+import { exampleExcerpt } from '../features/material/exampleSources'
 import { createPracticePreviewDocument } from '../features/practice/previewDocument'
 import { MaterialCode, MaterialText } from './MaterialText'
 import { Button } from './ui/button'
 
-export function LearningExample({ example }: { example: LearningMaterialExample }) {
+const languages = { html: 'HTML', css: 'CSS', javascript: 'JavaScript' } as const
+
+export function StaticHtmlExample({ html, label }: { html: string; label: string }) {
+  return (
+    <div className="material-example-grid material-static-example">
+      <MaterialCode language="HTML" excerpt>{html}</MaterialCode>
+      <div className="material-example-output">
+        <div className="material-example-output-header">{label}</div>
+        <iframe title={label + ' のプレビュー'} sandbox="" referrerPolicy="no-referrer"
+          srcDoc={createPracticePreviewDocument(html)} />
+      </div>
+    </div>
+  )
+}
+
+export function LearningExample({ example, id, sectionLabel }: {
+  example: LearningMaterialExample
+  id: string
+  sectionLabel: string
+}) {
   const titleId = useId()
   const [revision, setRevision] = useState(0)
-  const sources = [
-    ['HTML', example.html],
-    ['CSS', example.css],
-    ['JavaScript', example.javascript],
-  ] as const
   const hasForm = /<form[\s>]/i.test(example.html)
   const sandbox = [example.javascript ? 'allow-scripts' : '', hasForm ? 'allow-forms' : ''].filter(Boolean).join(' ')
-  const html = example.html.replace(/^\s*<!doctype\s+html\s*>/i, '')
   const document = createPracticePreviewDocument(
-    html + (example.css ? `\n<style>${example.css}</style>` : '')
+    example.html + (example.css ? `\n<style>${example.css}</style>` : '')
       + (example.javascript ? `\n<script>${example.javascript}</script>` : ''),
     Boolean(example.javascript),
   )
-  const code = (
+  const { focus } = example
+  const excerpt = focus && exampleExcerpt(example, focus)
+  const fullSource = (
     <div className="material-example-source">
-      {sources.map(([language, source]) => source && (
-        <MaterialCode key={language} language={language}>{source}</MaterialCode>
+      {(['html', 'css', 'javascript'] as const).map(language => example[language] && (
+        <MaterialCode key={language} language={languages[language]} highlight={focus?.language === language ? excerpt : undefined}>
+          {example[language]}
+        </MaterialCode>
       ))}
     </div>
   )
-
+  // The opening demonstration is about using the app. Later sections
+  // introduce each language with an excerpt from this same working source.
+  const previewOnly = !focus && Boolean(example.javascript)
   return (
-    <figure className="material-example" aria-labelledby={titleId}>
+    <figure id={id} tabIndex={-1} className="material-example" aria-labelledby={titleId}>
       <figcaption className="material-example-title" id={titleId}>{example.title}</figcaption>
-      <div className="material-example-grid">
-        {example.javascript ? (
-          <details className="material-details">
-            <summary>{example.css ? 'HTML・CSS・JavaScript' : 'HTMLとJavaScript'}のコードを読む</summary>
-            {code}
-          </details>
-        ) : code}
-        <div className="material-example-output">
+      <p className="material-example-task"><MaterialText>{example.task}</MaterialText></p>
+      <div className={previewOnly ? 'material-example-preview-only' : 'material-example-grid'}>
+        {excerpt ? (
+          <MaterialCode language={languages[focus.language]} excerpt
+            lines={excerpt.first === excerpt.last ? `${excerpt.first}行目` : `${excerpt.first}〜${excerpt.last}行目`}>
+            {excerpt.code}
+          </MaterialCode>
+        ) : !previewOnly && fullSource}
+        <div className="material-example-output" data-expanded={Boolean(hasForm && example.javascript) || example.html.includes('<ol>')}>
           <div className="material-example-output-header">
             <span>表示・動作</span>
             {(hasForm || example.javascript) && (
@@ -49,14 +70,23 @@ export function LearningExample({ example }: { example: LearningMaterialExample 
           </div>
           <iframe
             key={revision}
-            title={example.title + ' のプレビュー'}
+            title={sectionLabel + '　' + example.title + ' のプレビュー'}
             sandbox={sandbox}
             referrerPolicy="no-referrer"
             srcDoc={document}
           />
         </div>
       </div>
-      <p className="material-example-observation"><MaterialText>{example.observe}</MaterialText></p>
+      <details className="material-details material-example-result">
+        <summary>結果と理由を確認</summary>
+        <p className="material-example-observation"><MaterialText>{example.observe}</MaterialText></p>
+      </details>
+      {(previewOnly || excerpt) && (
+        <details className="material-details material-full-source">
+          <summary>コード全体を見る</summary>
+          {fullSource}
+        </details>
+      )}
     </figure>
   )
 }

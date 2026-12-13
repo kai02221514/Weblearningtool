@@ -3,6 +3,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { EXPERIMENT_NODES } from '../../domain/experimentCurriculum'
 import { checkHtmlStructure } from '../practice/htmlStructureCheck'
+import { exampleExcerpt, exampleSources, resolveExample } from './exampleSources'
+import { createMaterialCatalog } from './materialCatalog'
 import { EXPERIMENT_MATERIAL_VERSION, resolveLearningMaterial } from './pilotMaterials'
 import type { LearningMaterialExample } from './types'
 
@@ -26,7 +28,7 @@ function loadExample(example: LearningMaterialExample) {
 afterEach(() => document.body.replaceChildren())
 
 it('keeps 44 sections and 19 numbered examples with exercises starting in the second unit', () => {
-  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v9')
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v10')
   const units = EXPERIMENT_NODES.map(node => resolveLearningMaterial(node.id)!)
   expect(units.map(unit => unit.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
   const sections = units.flatMap(unit => unit.sections)
@@ -41,6 +43,59 @@ it('keeps 44 sections and 19 numbered examples with exercises starting in the se
   examples.forEach((example, index) => {
     expect(example.title.startsWith('見本' + String(index + 1).padStart(2, '0') + '　')).toBe(true)
   })
+})
+
+it('resolves every repeated example within its own unit and shows the exact working lines', () => {
+  let references = 0
+  const placements = EXPERIMENT_NODES.map(node => {
+    const material = resolveLearningMaterial(node.id)!
+    const sources = exampleSources(material)
+    return material.sections.map(section => section.blocks.flatMap(block => {
+      if (block.kind !== 'example' && block.kind !== 'exampleRef') return []
+      if (block.kind === 'exampleRef') references++
+      const example = block.kind === 'exampleRef' ? resolveExample(sources, block) : block
+      expect(example.task).toBe(block.task)
+      expect(example.observe).toBe(block.observe)
+      const focus = example.focus
+      if (focus) {
+        const { code, first, last } = exampleExcerpt(example, focus)
+        expect(code).toContain(focus.from)
+        if (focus.to) expect(code).toContain(focus.to)
+        expect(sources.get(block.exampleNumber)![focus.language]!.split('\n').slice(first - 1, last).join('\n')).toBe(code)
+      } else if (example.javascript) {
+        expect(section.title).toMatch(/^1\.1/)
+      }
+      return [block.exampleNumber]
+    }).join('+'))
+  })
+  expect(references).toBe(15)
+  expect(placements).toEqual([
+    ['01', '01', '01', '01', ''],
+    ['02', '02', '03', '03', '04', ''],
+    ['', '05', '06', '07', ''],
+    ['', '08+09', '10', '10', ''],
+    ['11', '12', '12+13', '14+14', '14', '15', ''],
+    ['', '16', '16', '16', '16', ''],
+    ['', '17', '17', '17', ''],
+    ['', '18', '18', '19', ''],
+  ])
+})
+
+it('rejects stale or ambiguous links and excerpts before the reader opens the lesson', () => {
+  const unit = resolveLearningMaterial('js-810')!
+  const example = examplesFor(unit.nodeId)[0]
+  const reference = { kind: 'exampleRef', exampleNumber: example.exampleNumber, task: '試す', observe: '結果' }
+  function compile(block: unknown) {
+    const sections = [{ ...unit.sections[0], blocks: [example, block] }]
+    return createMaterialCatalog({ version: 'test', materials: [{ ...unit, sections }] }, [unit.nodeId])
+  }
+  expect(() => compile(example)).toThrow(/Duplicate example/)
+  expect(() => compile({ ...reference, exampleNumber: '00' })).toThrow(/Unknown example/)
+  expect(() => compile({ ...reference, html: '<p>別のコード</p>' })).toThrow(/Invalid learning material/)
+  const excerpt = (from: string, to?: string) => compile({ ...reference, focus: { language: 'html', from, to } })
+  expect(() => excerpt('absent')).toThrow(/Missing or ambiguous/)
+  expect(() => excerpt('task-text')).toThrow(/Missing or ambiguous/)
+  expect(() => excerpt('<button', '<label')).toThrow(/Reversed/)
 })
 
 it.each(EXPERIMENT_NODES)('publishes concept-led material with valid preview examples for $id', node => {
