@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LearningReflectionForm } from './LearningReflectionForm'
@@ -35,6 +35,75 @@ function renderForm(record?: MetacognitionRecord, previousRecommendations: strin
 const submit = () => screen.getByRole('button', { name: '振り返りを確定して単元を完了する' })
 
 afterEach(cleanup)
+
+it('selects concepts and preferences by number and requires a separate Enter to confirm', async () => {
+  const { user, onComplete } = renderForm(undefined, ['CSSの基本'])
+  const innerFirst = screen.getByRole<HTMLInputElement>('checkbox', { name: '内側の要素から先に閉じる' })
+  expect(innerFirst.getAttribute('aria-keyshortcuts')).toBe('2')
+  expect(screen.getByText(/数字キーで選択/)).toBeTruthy()
+  await user.keyboard('2')
+  expect(document.activeElement).toBe(innerFirst)
+  expect(innerFirst.checked).toBe(true)
+  await user.keyboard('4')
+  expect(innerFirst.checked).toBe(false)
+  await user.keyboard('2357')
+  expect(screen.getByText('希望による優先を解除します。')).toBeTruthy()
+  await user.keyboard('65{Enter}')
+  expect(document.activeElement).toBe(submit())
+  expect(fireEvent.keyDown(submit(), { key: 'Enter', repeat: true })).toBe(false)
+  expect(onComplete).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(
+    { goalAttainment: null, difficulty: '', nextAction: '' },
+    ['html-040'],
+    { conceptIds: ['inner-first', 'indentation'], note: '' },
+    ['inner-first', 'indentation'],
+  )
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '学習一覧で次の推薦を見る' }))
+})
+
+it('preserves native editing, IME input and modal focus without selecting or submitting', async () => {
+  const { user, onComplete } = renderForm()
+  const heading = screen.getByRole('heading', { name: '学習の振り返り' })
+  for (const options of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { ctrlKey: true }, { shiftKey: true }]) {
+    expect(fireEvent.keyDown(heading, { key: '1', ...options })).toBe(true)
+  }
+  const dialog = document.createElement('dialog')
+  dialog.open = true
+  document.body.append(dialog)
+  try {
+    await user.keyboard('1{Enter}')
+    expect(document.activeElement).toBe(heading)
+  } finally {
+    dialog.remove()
+  }
+  await user.keyboard('012{ArrowLeft}{Enter}3')
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('1\n32')
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox').every(input => !input.checked)).toBe(true)
+  expect(onComplete).not.toHaveBeenCalled()
+})
+
+it('keeps native radio arrows and the two-unit limit for numbered choices', async () => {
+  const user = userEvent.setup()
+  const onComplete = vi.fn()
+  render(<LearningReflectionForm
+    currentNodeName="入れ子構造"
+    learningObjective="閉じる順序を理解する"
+    recommendationOptions={['A', 'B', 'C'].map(label => ({ nodeId: label, label }))}
+    onComplete={onComplete}
+    onDashboard={vi.fn()}
+  />)
+  await user.keyboard('2')
+  const goal = screen.getByRole<HTMLInputElement>('radio', { name: 'ヒントや例を見ながらできた' })
+  expect(goal.checked).toBe(true)
+  expect(fireEvent.keyDown(goal, { key: 'ArrowDown' })).toBe(true)
+  await user.keyboard('567')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'C' }).disabled).toBe(true)
+  await user.keyboard('57{Enter}{Enter}')
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(
+    { goalAttainment: 'with_help', difficulty: '', nextAction: '' }, ['B', 'C'],
+  )
+})
 
 it('keeps restored concepts in the saved record but recommends only a newly checked concept', async () => {
   const { user, onComplete } = renderForm(saved)

@@ -1,6 +1,6 @@
 import { MAX_REFLECTION_SELECTIONS } from '../features/route/reflectionOptions'
 import './reflection-preference.css'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
@@ -22,6 +22,46 @@ import {
   type GoalAttainment,
   type ReflectionAnswers,
 } from '../features/learning/learningRecords'
+
+function Choice({ number, ...props }: ComponentProps<'input'> & { number: number }) {
+  const key = number <= 9 ? String(number) : undefined
+  return (
+    <>
+      <input {...props} aria-keyshortcuts={key} />
+      {key && <kbd aria-hidden="true">{key}</kbd>}
+    </>
+  )
+}
+
+function handleReflectionKey(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+    event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+    document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')) return
+
+  const target = event.target
+  if (!(target instanceof HTMLElement) ||
+    target.closest('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable], a, select')) return
+  if (event.repeat) {
+    // Holding Enter to reach the button must not also submit or leave the result.
+    if (event.key === 'Enter') event.preventDefault()
+    return
+  }
+  if (event.key === 'Enter') {
+    if (target.closest('button')) return
+    const submit = event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]:enabled')
+    if (!submit) return
+    event.preventDefault()
+    submit.focus()
+  } else if (/^[0-9]$/.test(event.key)) {
+    const choice = event.currentTarget.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      `[aria-keyshortcuts="${event.key}"]:enabled`,
+    )
+    if (!choice) return
+    event.preventDefault()
+    choice.focus()
+    if (choice instanceof HTMLInputElement) choice.click()
+  }
+}
 
 interface LearningReflectionFormProps {
   onComplete: (
@@ -71,6 +111,10 @@ export function LearningReflectionForm({
   const [isComplete, setIsComplete] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [completionError, setCompletionError] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+  }, [])
 
   const hasPrevious = previousRecommendations.length > 0
   let preferenceMessage = hasPrevious ? '前回の希望をそのまま使います。' : '希望を指定せずに進めます。'
@@ -80,6 +124,11 @@ export function LearningReflectionForm({
   }
 
   const showsReflection = Boolean(metacognition) || showPersonalReflection
+  const concepts = metacognition ? [...METACOGNITION_CONCEPTS[metacognition.nodeId], {
+    id: METACOGNITION_NONE, label: METACOGNITION_NONE_LABEL,
+  }] : []
+  const goals = showPersonalReflection ? Object.entries(GOAL_ATTAINMENT) : []
+  const recommendationOffset = concepts.length + (showPersonalReflection ? goals.length + 1 : 0)
   const hasSavedReflection = conceptIds.length > 0 || note.trim().length > 0
     || hasReflection({ goalAttainment, difficulty, nextAction })
 
@@ -97,6 +146,7 @@ export function LearningReflectionForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isSaving || isComplete) return
     setCompletionError('')
     setIsSaving(true)
     try {
@@ -129,10 +179,10 @@ export function LearningReflectionForm({
             <Home className="mr-2 h-4 w-4" /> 学習一覧へ戻る
           </Button>
         )}
-        <LearningFlowProgress currentStep="reflection" nodeId={metacognition?.nodeId} />
-        <Card>
+        <LearningFlowProgress currentStep="reflection" nodeId={metacognition?.nodeId} disabled={isComplete || isSaving} />
+        <Card className="reflection-card" onKeyDown={isSaving ? undefined : handleReflectionKey}>
           <CardHeader>
-            <h1 className="text-lg font-medium">
+            <h1 ref={heading} tabIndex={-1} className="text-lg font-medium">
               {isComplete ? `${currentNodeName} を完了しました` : showsReflection ? '学習の振り返り' : '単元の完了'}
             </h1>
           </CardHeader>
@@ -164,12 +214,19 @@ export function LearningReflectionForm({
                   </div>
                 )}
                 {researchSaveStatus === 'saved' && <p role="status">研究用の学習記録も保存しました。</p>}
-                <Button onClick={onDashboard}>
+                <Button onClick={onDashboard} autoFocus={researchSaveStatus !== 'pending' && researchSaveStatus !== 'retrying'}>
                   {surveyNext ? 'ホームでアンケートの案内を見る' : '学習一覧で次の推薦を見る'} <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
             ) : (
               <form className="space-y-5" onSubmit={submit}>
+                <div className="learning-key-guide">
+                  {(showsReflection || Boolean(recommendationOptions?.length)) && <span>数字キーで選択・切り替え</span>}
+                  {metacognition && <span><kbd>0</kbd> 学習メモへ</span>}
+                  <span><kbd>Tab</kbd> 次の項目へ</span>
+                  <span><kbd>Enter</kbd> 完了ボタンへ、もう一度押して確定</span>
+                  {showsReflection && <span>文字入力中は <kbd>Enter</kbd> で改行</span>}
+                </div>
                 <p className="rounded-md bg-blue-50 p-3 text-sm">
                   <strong>「{currentNodeName}」の目標</strong><br />
                   {learningObjective}
@@ -182,12 +239,9 @@ export function LearningReflectionForm({
                         回答は任意です。複数選べます。新しく選んだ概念だけ、今回の学習中の復習推薦に反映します。
                         「{METACOGNITION_NONE_LABEL}」を選んで確定すると、この単元のつまずきに基づく推薦を解除します。
                       </p>
-                      {[...METACOGNITION_CONCEPTS[metacognition.nodeId], {
-                        id: METACOGNITION_NONE,
-                        label: METACOGNITION_NONE_LABEL,
-                      }].map(({ id, label }) => (
+                      {concepts.map(({ id, label }, index) => (
                         <label key={id} className="flex min-h-8 items-center gap-2">
-                          <input type="checkbox" checked={conceptIds.includes(id)}
+                          <Choice number={index + 1} type="checkbox" checked={conceptIds.includes(id)}
                             onChange={event => selectConcept(id, event.target.checked)} />
                           {label}
                         </label>
@@ -198,7 +252,7 @@ export function LearningReflectionForm({
                       <p id="metacognition-note-hint" className="text-sm text-muted-foreground">
                         次に試したいことや、まだ説明しにくいことを500字以内で残せます。名前やメールアドレスなどの個人情報は書かないでください。
                       </p>
-                      <Textarea id="metacognition-note" maxLength={MAX_METACOGNITION_NOTE_LENGTH}
+                      <Textarea id="metacognition-note" aria-keyshortcuts="0" maxLength={MAX_METACOGNITION_NOTE_LENGTH}
                         aria-describedby="metacognition-note-hint" value={note} disabled={isSaving}
                         onChange={event => setNote(event.target.value)}
                         placeholder={metacognition.nodeId === EXPERIMENT_INTRO_ID
@@ -221,9 +275,9 @@ export function LearningReflectionForm({
                 </p>
                 <fieldset className="space-y-2" disabled={isSaving}>
                   <legend className="font-medium">目標をどのくらい達成できましたか？</legend>
-                  {Object.entries(GOAL_ATTAINMENT).map(([value, label]) => (
+                  {goals.map(([value, label], index) => (
                     <label key={value} className="flex min-h-8 items-center gap-2">
-                      <input type="radio" name="goal-attainment" value={value}
+                      <Choice number={concepts.length + index + 1} type="radio" name="goal-attainment" value={value}
                         checked={goalAttainment === value}
                         onChange={() => setGoalAttainment(value as GoalAttainment)}
                       />
@@ -231,7 +285,7 @@ export function LearningReflectionForm({
                     </label>
                   ))}
                   <label className="flex min-h-8 items-center gap-2">
-                    <input type="radio" name="goal-attainment" checked={goalAttainment === null}
+                    <Choice number={recommendationOffset} type="radio" name="goal-attainment" checked={goalAttainment === null}
                       onChange={() => setGoalAttainment(null)}
                     />
                     回答しない
@@ -259,11 +313,12 @@ export function LearningReflectionForm({
                     {recommendationOptions.length > 1 && (
                       <p>最大{Math.min(MAX_REFLECTION_SELECTIONS, recommendationOptions.length)}件まで選べます。</p>
                     )}
-                    {recommendationOptions.map(({ nodeId, label }) => {
+                    {recommendationOptions.map(({ nodeId, label }, index) => {
                       const selected = recommendationSelection?.includes(nodeId) ?? false
                       return (
                         <label key={nodeId}>
-                          <input
+                          <Choice
+                            number={recommendationOffset + index + 1}
                             type="checkbox"
                             checked={selected}
                             disabled={!selected && (recommendationSelection?.length ?? 0) >= MAX_REFLECTION_SELECTIONS}
@@ -282,13 +337,13 @@ export function LearningReflectionForm({
                         <p>前回の希望「{previousRecommendations.join('」「')}」</p>
                         <div className="reflection-actions">
                           <label>
-                            <input type="radio" name="route-reflection-action"
+                            <Choice number={recommendationOffset + recommendationOptions.length + 1} type="radio" name="route-reflection-action"
                               checked={recommendationSelection === undefined}
                               onChange={() => setRecommendationSelection(undefined)} />
                             前回の希望を残す
                           </label>
                           <label>
-                            <input type="radio" name="route-reflection-action"
+                            <Choice number={recommendationOffset + recommendationOptions.length + 2} type="radio" name="route-reflection-action"
                               checked={recommendationSelection?.length === 0}
                               onChange={() => setRecommendationSelection([])} />
                             前回の希望を取り消す

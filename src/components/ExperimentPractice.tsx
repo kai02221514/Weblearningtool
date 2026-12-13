@@ -12,7 +12,9 @@ import { canCompletePractice } from '../features/practice/practiceCompletionGate
 import { createPracticePreviewDocument, createPracticeRuntimePreviewDocument } from '../features/practice/previewDocument'
 import type { PracticeEvaluationResult } from '../features/practice/types'
 import type { PracticeErrorDisplay } from '../utils/experimentSurvey'
-import { PracticeCodeEditor, PracticeRelatedResources, PracticeWorkspace } from './PracticeWorkspace'
+import {
+  PracticeCodeEditor, PracticeCompletionShortcuts, PracticeEditorShortcuts, PracticeRelatedResources, PracticeWorkspace,
+} from './PracticeWorkspace'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
 
@@ -148,6 +150,7 @@ export function ExperimentPractice({
     : undefined
   const basicIssues = sourceDiagnostics.filter(issue => issue !== separatorIssue)
   const hasCode = Boolean(code.trim())
+  const canRun = hasCode && !navigationPending
   const stripWhitespace = (value: string) => value.replace(/\s/g, '')
   const edited = hasCode && stripWhitespace(code) !== stripWhitespace(challenge.initialCode)
   const hasIndeterminateChecks = checks.some(error => error.status === 'indeterminate')
@@ -216,6 +219,8 @@ export function ExperimentPractice({
   return (
     <PracticeWorkspace
       title={challenge.title}
+      onCheck={canRun ? check : undefined}
+      onRunPreview={canRun ? initializePreview : undefined}
       navigation={(
         <Button type="button" variant="outline" disabled={navigationPending} onClick={onDashboard}>
           学習一覧へ戻る
@@ -249,13 +254,14 @@ export function ExperimentPractice({
               <p role="status" className="text-sm text-muted-foreground">復習先を開いています。</p>
             ) : (
               <div className="practice-actions">
-                <Button type="button" disabled={!hasCode} onClick={check}>条件を確認</Button>
-                <Button type="button" variant="outline" disabled={!hasCode} onClick={initializePreview}>プレビューを実行</Button>
+                <Button type="button" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!canRun} onClick={check}>条件を確認</Button>
+                <Button type="button" aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter" variant="outline" disabled={!canRun} onClick={initializePreview}>プレビューを実行</Button>
                 <Button type="button" variant="ghost" onClick={() => edit(challenge.initialCode)}>ひな形に戻す</Button>
               </div>
             )}
           </CardHeader>
           <CardContent className="space-y-3">
+            {!navigationPending && <PracticeEditorShortcuts manualPreview />}
             {(evaluation || runtimeIssue) && (
               <div className="practice-check-summary">
                 <p role="status">
@@ -381,11 +387,12 @@ export function ExperimentPractice({
       )}
       completion={(
         <Card className="practice-panel">
-          <CardHeader><h2>完了条件</h2></CardHeader>
+          <CardHeader><h2 tabIndex={-1}>完了条件</h2></CardHeader>
           <CardContent className="space-y-3">
             <p role="status" className="text-sm text-muted-foreground">
               {completionHint}
             </p>
+            {canConfirmPreview && <PracticeCompletionShortcuts />}
             <ul className="space-y-2">
               {challenge.completionConditions.map(condition => {
                 const result = evaluation?.conditionResults.find(item => item.id === condition.id)
