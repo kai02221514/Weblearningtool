@@ -39,7 +39,7 @@
 
 ## 設定と版
 
-`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v2` は、教材 `experiment-lessons/v9`、確認テスト `quiz-<単元ID>/v1.2`（第1・第2単元）と `v1.1`（第3〜8単元）、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.2`。研究用の推薦表示にはカタログと推薦データの版を記録し、履修には実際に開いた教材と問題集合の版を記録する。
+`VITE_LEARNING_CURRICULUM=experiment-v1` をビルド時に指定するとこの8単元を表示する。空欄は通常版。提出モードではD-032の4単元を使う。教材は `src/data/materials/experiment-v1.json`。通常版 `src/data/materials/active.json` をそのまま保持し、異なる単元IDで進捗・振り返りを記録する。実験版のカタログ `experiment-todo/v2` は、教材 `experiment-lessons/v10`、確認テスト `quiz-<単元ID>/v1.2`（第1・第2単元）と `v1.1`（第3〜8単元）、推薦対応データ `experiment-errors/v1`、振り返り `metacognition/experiment-v1` に対応する。ルートの優先規則は `route-spec/1.2`。研究用の推薦表示にはカタログと推薦データの版を記録し、履修には実際に開いた教材と問題集合の版を記録する。
 
 `experiment-lessons/v2` では、HTML文書・リストの案内を実践と照合し、CSSのフォーカスとJavaScriptのイベントを試せるHTMLを補った。DOM参照、ボタン・Enter、安全な文字表示を試す手順をひな形とそろえた。単元ID、確認テスト、エラー対応の版は従来どおり。旧本文 `experiment-lessons/v1` はコミット `788759d4` の同じパスで参照できる。
 
@@ -119,3 +119,11 @@ DOM参照、イベントの種類、フォームの既定処理、文字列表�
 全7課題で、ひな形のどこをどう編集するかと、プレビューで何を確かめるかを分けた。ノートPCでは課題、コード、プレビューを横に並べ、補足は選んで開ける。文字サイズの変更は実践画面内に限る。構成と文字設定は [Codecademy の学習画面](https://help.codecademy.com/hc/en-us/articles/1260803449210-Updates-to-our-Learning-Environment) を参考にした。
 
 8単元44節、見本19件、設問24問の正解・配点、課題の完了判定、推薦・振り返りの記録仕様は維持する。D-049に従い、履修済みの教材版は書き換えない。
+
+## 初学者向けの説明と見本の対応（2026-12-13）
+
+教材 `experiment-lessons/v10` は、研究者の依頼を受けて、本文の指示だけで初めての読者が操作対象と結果を確かめられるように全8単元44節を改稿した。同じ見本を参照する節でも、その節の中に問い、対象のコード、表示・動作、開いて読める結果と理由を置く。導入の最初は操作を優先し、コードは開いて読める。HTMLの書き換えや改行の比較には、短いコードから生成した表示を添える。
+
+見本番号は01〜19のまま、15か所で同じソースを参照して表示する。これとは別に短い比較用の表示が3か所ある。確認テスト24問、実践7課題、単元の前提、採点、推薦、同意、収集方法に変更はない。D-049に従い、以前の履修に記録した教材版を維持する。確認用の全章開放は研究者の端末内に限り、配布するアプリの履修条件は変更しない。
+
+[改稿に使ったプロンプト](../operations/lesson-screen-authoring-prompt.md)と[教材の比較・各章の根拠・確認結果](lesson-screen-review.md)を参照。
