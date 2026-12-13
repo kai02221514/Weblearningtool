@@ -3,7 +3,20 @@ import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 
 export default defineConfig({
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'check-experiment-mode',
+        configResolved({ mode, env }) {
+          if (mode !== 'experiment') return;
+          if (env.VITE_LEARNING_CURRICULUM !== 'experiment-v1' ||
+              env.VITE_ENABLE_EXPERIMENT_PROGRESS !== '1' ||
+              env.VITE_ENABLE_EXPERIMENT_SURVEY !== '1') {
+            throw new Error('実験モードの教材・進捗・評価票の設定が上書きされています。.env.experiment と起動時の環境変数を確認してください。');
+          }
+        },
+      },
+    ],
     resolve: {
       extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
       alias: {
