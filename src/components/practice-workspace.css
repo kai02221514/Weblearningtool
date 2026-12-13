@@ -259,3 +259,30 @@
   font-size: .875rem;
   font-weight: 650;
 }
+
+.practice-jumps {
+  display: none;
+}
+
+@media (width < 52rem) {
+  .practice-jumps {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    gap: 0.5rem;
+    padding-block: 0.5rem;
+    background: #f6f8fb;
+    border-bottom: 1px solid var(--practice-border);
+  }
+
+  .practice-jumps button {
+    flex: 1;
+    min-height: 2.75rem;
+    padding-inline: 0.25rem;
+  }
+
+  .practice-workspace :is(div, h2, textarea, button, input) {
+    scroll-margin-top: 4.5rem;
+  }
+}

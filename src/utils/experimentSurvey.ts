@@ -1,3 +1,4 @@
+import type { LearnerAccess } from './learnerSession'
 import type { LearningNodeId } from '../domain/mvpScope'
 import type { RecommendationReason } from '../domain/routeGeneration'
 import type { PracticeErrorId } from '../features/learning/learningRecords'
@@ -27,6 +28,8 @@ export interface ExperimentSurvey {
   questions: SurveyQuestion[]
   scale: SurveyScaleOption[]
   answers: Record<string, SurveyAnswer | 'not_applicable'> | null
+  feedback_enabled?: boolean
+  feedback?: string | null
   recommendation_node_id?: LearningNodeId | null
   error_code?: PracticeErrorId | null
 }
@@ -51,7 +54,18 @@ export interface PracticeErrorDisplay {
   review_shown: boolean
 }
 
+export type TimerAction = 'start' | 'pause' | 'resume' | 'cancel' | 'notice'
+export type LearningMetric =
+  | { type: 'quiz'; values: { score: number; passed: boolean; max_score: number; pass_score: number } }
+  | { type: 'practice'; values: Record<string, 'detected' | 'corrected' | 'indeterminate'> }
+  | { type: 'preference'; values: { action: 'keep' | 'clear' } | { action: 'select'; target: string } }
+  | { type: 'timer'; values: { action: TimerAction } }
+  | { type: 'hint'; values: Record<string, never> }
+  | { type: 'lease'; values: { session_id: string } }
+  | { type: 'active'; values: { session_id: string; ms: number } }
+
 type SurveyEvent =
+  | { kind: 'metric'; id: string; scope: string; visitId: string | null; data: LearningMetric }
   | { kind: 'display'; id: string; data: RecommendationDisplay }
   | { kind: 'start'; id: string; data: {
     node_id: string
@@ -64,7 +78,13 @@ type SurveyEvent =
   | { kind: 'complete'; id: string; data: Record<string, never> }
   | { kind: 'error'; id: string; data: Omit<PracticeErrorDisplay, 'id'> & { visit_id: string } }
 
-export async function logSurveyEvent(token: string, event: SurveyEvent): Promise<void> {
+export async function logSurveyEvent(token: LearnerAccess, event: SurveyEvent): Promise<void> {
+  if (event.kind === 'metric') {
+    await requestExperimentProgress(token, 'record_learning_metric', '追加の学習記録を保存できませんでした。再試行してください。', {
+      p_scope: event.scope, p_id: event.id, p_visit: event.visitId, p_kind: event.data.type, p_data: event.data.values,
+    })
+    return
+  }
   await requestExperimentProgress(token, 'log_experiment_survey_event', '学習体験を保存できませんでした。再試行してください。', {
     p_kind: event.kind,
     p_id: event.id,
@@ -77,7 +97,7 @@ export class SurveyEventQueue {
   private events: SurveyEvent[] = []
   private pending: Promise<void> | undefined
 
-  constructor(private readonly token: string) {}
+  constructor(private readonly token: LearnerAccess) {}
 
   enqueue(event: SurveyEvent): Promise<void> {
     this.events.push(event)
@@ -99,20 +119,20 @@ export class SurveyEventQueue {
   }
 }
 
-export async function loadExperimentSurvey(token: string): Promise<ExperimentSurvey | null> {
+export async function loadExperimentSurvey(token: LearnerAccess): Promise<ExperimentSurvey | null> {
   const response = await requestExperimentProgress(token, 'get_experiment_survey', '保存済みのアンケートを読み込めませんでした。')
   return response.json()
 }
 
-export async function finishExperimentLearning(token: string): Promise<ExperimentSurvey> {
+export async function finishExperimentLearning(token: LearnerAccess): Promise<ExperimentSurvey> {
   const response = await requestExperimentProgress(token, 'finish_experiment_learning', '学習終了を保存できませんでした。再試行してください。')
   return response.json()
 }
 
-export async function submitExperimentSurvey(token: string, surveyId: string, answers: SurveyAnswers): Promise<ExperimentSurvey> {
+export async function submitExperimentSurvey(token: LearnerAccess, surveyId: string, answers: SurveyAnswers, feedback?: string): Promise<ExperimentSurvey> {
   const response = await requestExperimentProgress(token, 'submit_experiment_survey', '回答を保存できませんでした。再試行してください。', {
     p_id: surveyId,
-    p_answers: answers,
+    p_answers: feedback?.trim() ? { ...answers, _feedback: feedback.trim() } : answers,
   })
   return response.json()
 }

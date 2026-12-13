@@ -1,3 +1,4 @@
+import { learnerFetch, type LearnerAccess } from './learnerSession'
 import {
   SUPABASE_FUNCTION_URL,
   SUPABASE_PUBLISHABLE_KEY,
@@ -79,13 +80,17 @@ async function requestEdgeFunction<T>(
   path: string,
   init: RequestInit,
   fallbackError: string,
+  accessToken?: LearnerAccess,
 ): Promise<T> {
   validateSupabaseConfig()
 
   let response: Response
 
   try {
-    response = await fetch(`${SUPABASE_FUNCTION_URL}${path}`, init)
+    const url = `${SUPABASE_FUNCTION_URL}${path}`
+    response = accessToken === undefined
+      ? await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })
+      : await learnerFetch(accessToken, url, init)
   } catch {
     throw new Error(
       'Supabaseへ接続できません。接続先URL、ネットワーク、Edge Functionのデプロイ状態を確認してください。',
@@ -123,33 +128,32 @@ export async function signin(data: SigninData) {
   }, 'サインインに失敗しました')
 }
 
-export async function getDisplayName(accessToken: string): Promise<Profile> {
+export async function getDisplayName(accessToken: LearnerAccess): Promise<Profile> {
   const result = await requestEdgeFunction<{ profile: Profile }>('/display-name', {
     method: 'GET',
-    headers: authenticatedHeaders(accessToken),
-  }, '表示名の取得に失敗しました')
+    headers: authenticatedHeaders(),
+  }, '表示名の取得に失敗しました', accessToken)
 
   return result.profile
 }
 
 export async function updateDisplayName(
   displayName: string,
-  accessToken: string,
+  accessToken: LearnerAccess,
 ): Promise<Profile> {
   const result = await requestEdgeFunction<{ success: boolean; profile: Profile }>('/display-name', {
     method: 'PUT',
-    headers: authenticatedHeaders(accessToken),
+    headers: authenticatedHeaders(),
     body: JSON.stringify({ displayName }),
-  }, '表示名の更新に失敗しました')
+  }, '表示名の更新に失敗しました', accessToken)
 
   return result.profile
 }
 
-function authenticatedHeaders(accessToken: string): HeadersInit {
+function authenticatedHeaders(): HeadersInit {
   return {
     'Content-Type': 'application/json',
     apikey: SUPABASE_PUBLISHABLE_KEY,
-    Authorization: `Bearer ${accessToken}`,
   }
 }
 
@@ -163,12 +167,12 @@ export function buildDiagnosisSavePayload(answers: DiagnosisAnswers) {
   }
 }
 
-export async function getDiagnosis(accessToken: string, experimentCurriculum = false): Promise<DiagnosisReadResult> {
+export async function getDiagnosis(accessToken: LearnerAccess, experimentCurriculum = false): Promise<DiagnosisReadResult> {
   const path = experimentCurriculum ? '/diagnosis?curriculum=experiment-v1' : '/diagnosis'
   const result = await requestEdgeFunction<DiagnosisReadResult>(path, {
     method: 'GET',
-    headers: authenticatedHeaders(accessToken),
-  }, '診断状態の取得に失敗しました')
+    headers: authenticatedHeaders(),
+  }, '診断状態の取得に失敗しました', accessToken)
   if (result.status === 'incomplete') return result
   const diagnosis = validateStoredDiagnosis(result.diagnosis)
   if (!diagnosis || !isCompatibleDiagnosisVersion(diagnosis.diagnosisVersion, experimentCurriculum)) {
@@ -179,7 +183,7 @@ export async function getDiagnosis(accessToken: string, experimentCurriculum = f
 
 export async function saveDiagnosis(
   answers: DiagnosisAnswers,
-  accessToken: string,
+  accessToken: LearnerAccess,
 ): Promise<StoredDiagnosis> {
   const result = await requestEdgeFunction<{
     success: boolean
@@ -187,9 +191,9 @@ export async function saveDiagnosis(
     diagnosis: StoredDiagnosis
   }>('/diagnosis', {
     method: 'PUT',
-    headers: authenticatedHeaders(accessToken),
+    headers: authenticatedHeaders(),
     body: JSON.stringify(buildDiagnosisSavePayload(answers)),
-  }, '診断の保存に失敗しました')
+  }, '診断の保存に失敗しました', accessToken)
 
   const saved = validateStoredDiagnosis(result.diagnosis)
   if (!saved || saved.diagnosisVersion !== diagnosisVersionForAnswers(answers)

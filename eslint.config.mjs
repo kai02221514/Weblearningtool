@@ -15,7 +15,7 @@ export default tseslint.config(
     ],
   },
   {
-    files: ['scripts/research-viewer/*.mjs', 'scripts/research-csv-schema.mjs'],
+    files: ['scripts/research-viewer/*.mjs', 'scripts/research-csv-schema.mjs', 'scripts/research-csv-format.mjs', 'scripts/build-release*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },

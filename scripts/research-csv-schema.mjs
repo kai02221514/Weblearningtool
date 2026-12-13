@@ -25,6 +25,19 @@ const analysisV3Columns = {
 }
 
 export const csvExports = {
+  'export-metrics': {
+    rpc: 'export_learning_metrics',
+    versions: {
+      'metrics/1': {
+        diagnoses: ['participant_id', 'programming_experience', 'rule_confidence', 'knowledge_concept'],
+        events: ['participant_id', 'event_sequence', 'visit_id', 'node_id', 'kind', 'occurrence',
+          'score', 'max_score', 'pass_score', 'passed', 'checks', 'action', 'target'],
+        activity: ['participant_id', 'visit_id', 'node_id', 'session_id', 'measurement_version', 'seconds'],
+        comments: ['participant_id', 'survey_id', 'feedback'],
+        manifest: analysisV1Columns.manifest,
+      },
+    },
+  },
   export: {
     rpc: 'export_experiment_analysis',
     versions: { 'analysis/1': analysisV1Columns, 'analysis/2': analysisV2Columns, 'analysis/3': analysisV3Columns },

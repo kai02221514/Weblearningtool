@@ -192,10 +192,9 @@ describe('learning resume', () => {
       { nodeId: 'html-040', stage: 'learning' },
     )
     await openApp(user, primaryId, { experimentMode: true, experimentSurveyEnabled: true })
-    await screen.findByRole('heading', { name: '学習後アンケート' })
-    expect(readLearningCheckpoint(primaryScope)).toBeNull()
-    await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
     const restored = await screen.findByRole('region', { name: '学習を再開' })
+    expect(screen.queryByText(/アンケート/)).toBeNull()
+    expect(readLearningCheckpoint(primaryScope)).toBeNull()
     expect(restored.textContent).toContain('リスト')
   })
 })

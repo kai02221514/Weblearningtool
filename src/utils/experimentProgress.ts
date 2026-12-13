@@ -1,3 +1,4 @@
+import { learnerFetch, type LearnerAccess } from './learnerSession'
 import { validateDiagnosisAnswers, type DiagnosisAnswers } from '../../supabase/functions/_shared/diagnosis'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, validateSupabaseConfig } from '../config/supabase'
 import { isLearningNodeId, type LearningNodeId } from '../domain/mvpScope'
@@ -13,27 +14,26 @@ export class ExperimentAccessError extends Error {
 export class ExperimentLearningEndedError extends Error {}
 
 export async function requestExperimentProgress(
-  accessToken: string,
-  operation: 'get_experiment_progress' | 'save_experiment_diagnosis' | 'complete_experiment_unit'
+  accessToken: LearnerAccess,
+  operation: 'answer_initial_assessment' | 'record_learning_metric' | 'get_experiment_progress' | 'save_experiment_diagnosis' | 'complete_experiment_unit'
     | 'log_experiment_survey_event' | 'get_experiment_survey' | 'finish_experiment_learning' | 'submit_experiment_survey',
   message: string,
   body: Record<string, unknown> = {},
 ): Promise<Response> {
   validateSupabaseConfig()
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${operation}`, {
+  const response = await learnerFetch(accessToken, `${SUPABASE_URL}/rest/v1/rpc/${operation}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       apikey: SUPABASE_PUBLISHABLE_KEY,
-      Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    keepalive: operation === 'record_learning_metric',
   }).catch(() => { throw new Error(message) })
   if (response.status === 401 || response.status === 403) {
     throw new ExperimentAccessError(response.status)
   }
-  if ((operation === 'log_experiment_survey_event' || operation === 'save_experiment_diagnosis') && response.status === 409) {
+  if (['log_experiment_survey_event', 'save_experiment_diagnosis', 'answer_initial_assessment', 'record_learning_metric'].includes(operation) && response.status === 409) {
     const data = await response.json().catch(() => null)
     if (data?.code === 'PT409') throw new ExperimentLearningEndedError('学習は終了済みです。再ログインするとアンケートを開けます。')
   }
@@ -41,11 +41,13 @@ export async function requestExperimentProgress(
   return response
 }
 
-export async function loadExperimentProgress(accessToken: string): Promise<{
+export async function loadExperimentProgress(accessToken: LearnerAccess): Promise<{
   diagnosis: DiagnosisAnswers | null
   completedNodeIds: LearningNodeId[]
   surveyIssued: boolean
   surveyStageTracking: boolean
+  metricsScope?: string
+  needsInitialAssessment?: boolean
 }> {
   const message = '保存済みの診断と学習進捗を読み込めませんでした。'
   const response = await requestExperimentProgress(accessToken, 'get_experiment_progress', message)
@@ -57,6 +59,10 @@ export async function loadExperimentProgress(accessToken: string): Promise<{
     throw new Error(message)
   }
   const surveyFeatures = {
+    ...('metrics_scope' in data && typeof data.metrics_scope === 'string' ? {
+      metricsScope: data.metrics_scope,
+      needsInitialAssessment: 'needs_initial_assessment' in data && data.needs_initial_assessment === true,
+    } : {}),
     surveyIssued: 'survey_issued' in data && data.survey_issued === true,
     surveyStageTracking: 'survey_stage_tracking' in data && data.survey_stage_tracking === true,
   }
@@ -69,8 +75,9 @@ export async function loadExperimentProgress(accessToken: string): Promise<{
   return { diagnosis: diagnosis.data, completedNodeIds: data.completed_node_ids, ...surveyFeatures }
 }
 
-export async function saveExperimentDiagnosis(answers: DiagnosisAnswers, accessToken: string): Promise<DiagnosisAnswers> {
-  await requestExperimentProgress(accessToken, 'save_experiment_diagnosis', '診断を保存できませんでした。', {
+export async function saveExperimentDiagnosis(answers: DiagnosisAnswers, accessToken: LearnerAccess, scope?: string): Promise<DiagnosisAnswers> {
+  await requestExperimentProgress(accessToken, scope ? 'answer_initial_assessment' : 'save_experiment_diagnosis', '診断を保存できませんでした。', {
+    p_scope: scope,
     p_programming_experience: answers.programming_experience,
     p_rule_confidence: answers.rule_confidence,
     p_knowledge_concept: answers.knowledge_concept,
@@ -78,7 +85,7 @@ export async function saveExperimentDiagnosis(answers: DiagnosisAnswers, accessT
   return answers
 }
 
-export async function completeExperimentUnit(accessToken: string, nodeId: LearningNodeId): Promise<void> {
+export async function completeExperimentUnit(accessToken: LearnerAccess, nodeId: LearningNodeId): Promise<void> {
   await requestExperimentProgress(
     accessToken, 'complete_experiment_unit', '単元の完了を保存できませんでした。もう一度お試しください。',
     { p_node_id: nodeId },

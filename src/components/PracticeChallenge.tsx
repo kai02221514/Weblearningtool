@@ -627,7 +627,7 @@ function SupportedPracticeChallenge({
       )}
       preview={(
         <Card className="practice-panel">
-          <CardHeader><h2>プレビュー</h2></CardHeader>
+          <CardHeader><h2 tabIndex={-1}>プレビュー</h2></CardHeader>
           <CardContent>
             <iframe
               srcDoc={previewDocument}

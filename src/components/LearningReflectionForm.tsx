@@ -1,4 +1,5 @@
 import { MAX_REFLECTION_SELECTIONS } from '../features/route/reflectionOptions'
+import './reflection-preference.css'
 import { useState } from 'react'
 import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
@@ -36,6 +37,8 @@ interface LearningReflectionFormProps {
   learningObjective: string
   savedReflection?: ReflectionAnswers
   metacognition?: { nodeId: LearningNodeId; saved?: MetacognitionRecord }
+  surveyNext?: boolean
+  previousRecommendations?: readonly string[]
   recommendationOptions?: readonly { nodeId: string; label: string }[]
   researchSaveStatus?: 'pending' | 'retrying' | 'saved'
   onRetryResearchSave?: () => void
@@ -50,6 +53,8 @@ export function LearningReflectionForm({
   learningObjective,
   savedReflection,
   metacognition,
+  surveyNext = false,
+  previousRecommendations = [],
   recommendationOptions,
   researchSaveStatus,
   onRetryResearchSave,
@@ -66,6 +71,13 @@ export function LearningReflectionForm({
   const [isComplete, setIsComplete] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [completionError, setCompletionError] = useState('')
+
+  const hasPrevious = previousRecommendations.length > 0
+  let preferenceMessage = hasPrevious ? '前回の希望をそのまま使います。' : '希望を指定せずに進めます。'
+  if (recommendationSelection?.length === 0) preferenceMessage = '希望による優先を解除します。'
+  else if (recommendationSelection) {
+    preferenceMessage = hasPrevious ? '前回の希望を今回選んだ単元に変更します。' : '選んだ単元を優先します。'
+  }
 
   const showsReflection = Boolean(metacognition) || showPersonalReflection
   const hasSavedReflection = conceptIds.length > 0 || note.trim().length > 0
@@ -153,7 +165,7 @@ export function LearningReflectionForm({
                 )}
                 {researchSaveStatus === 'saved' && <p role="status">研究用の学習記録も保存しました。</p>}
                 <Button onClick={onDashboard}>
-                  学習一覧で次の推薦を見る <ArrowRight className="ml-2 h-4 w-4" />
+                  {surveyNext ? 'ホームでアンケートの案内を見る' : '学習一覧で次の推薦を見る'} <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
             ) : (
@@ -241,15 +253,16 @@ export function LearningReflectionForm({
                 </div>
                 </>}
                 {recommendationOptions && recommendationOptions.length > 0 && (
-                  <fieldset className="space-y-2" disabled={isSaving}>
-                    <legend className="font-medium">次に確認したい関連単元（任意・最大2件）</legend>
-                    <p className="text-sm text-muted-foreground">
-                      選択を確定すると推薦に反映します。この選択は今回の学習中だけ有効です。
-                    </p>
+                  <fieldset className="reflection-preference" disabled={isSaving}>
+                    <legend>次に学びたい単元（任意）</legend>
+                    <p>チェックすると、単元の完了後にホームの「おすすめルート」で優先します。前提単元や復習が先に出ることもあります。</p>
+                    {recommendationOptions.length > 1 && (
+                      <p>最大{Math.min(MAX_REFLECTION_SELECTIONS, recommendationOptions.length)}件まで選べます。</p>
+                    )}
                     {recommendationOptions.map(({ nodeId, label }) => {
                       const selected = recommendationSelection?.includes(nodeId) ?? false
                       return (
-                        <label key={nodeId} className="flex min-h-8 items-center gap-2">
+                        <label key={nodeId}>
                           <input
                             type="checkbox"
                             checked={selected}
@@ -264,18 +277,30 @@ export function LearningReflectionForm({
                         </label>
                       )
                     })}
-                    <label className="flex min-h-8 items-center gap-2">
-                      <input type="radio" name="route-reflection-action"
-                        checked={recommendationSelection === undefined}
-                        onChange={() => setRecommendationSelection(undefined)} />
-                      スキップ（前回の希望を維持）
-                    </label>
-                    <label className="flex min-h-8 items-center gap-2">
-                      <input type="radio" name="route-reflection-action"
-                        checked={recommendationSelection?.length === 0}
-                        onChange={() => setRecommendationSelection([])} />
-                      希望なし（前回の希望を解除）
-                    </label>
+                    {hasPrevious && (
+                      <>
+                        <p>前回の希望「{previousRecommendations.join('」「')}」</p>
+                        <div className="reflection-actions">
+                          <label>
+                            <input type="radio" name="route-reflection-action"
+                              checked={recommendationSelection === undefined}
+                              onChange={() => setRecommendationSelection(undefined)} />
+                            前回の希望を残す
+                          </label>
+                          <label>
+                            <input type="radio" name="route-reflection-action"
+                              checked={recommendationSelection?.length === 0}
+                              onChange={() => setRecommendationSelection([])} />
+                            前回の希望を取り消す
+                          </label>
+                        </div>
+                      </>
+                    )}
+                    <p role="status">
+                      <ArrowRight aria-hidden="true" size={18} />
+                      {preferenceMessage}
+                    </p>
+                    <small>希望は今回の学習中だけ有効です。</small>
                   </fieldset>
                 )}
                 {completionError && <p role="alert" className="text-sm text-red-800">{completionError}</p>}

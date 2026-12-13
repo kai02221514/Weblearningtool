@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { csvExports, writeExport } from '../research-csv-export.mjs'
-import { parseResearchDataset } from './dataset.mjs'
+import { parseResearchDataset, loadSelection } from './dataset.mjs'
 
 const exportedAt = '2026-12-12T19:26:45.123456+00:00'
 const questionText = 'HTMLの教材で、どこに「難しい」と感じましたか。\r\n見出し "と" 段落'
@@ -37,11 +37,11 @@ function analysis(version = 'analysis/3') {
   }
 }
 
-async function exportedFiles(dataset) {
+async function exportedFiles(dataset, spec = csvExports.export) {
   const temp = await mkdtemp(join(tmpdir(), 'research-viewer-'))
   try {
     const destination = join(temp, 'output')
-    await writeExport(destination, dataset, csvExports.export)
+    await writeExport(destination, dataset, spec)
     return new Map(await Promise.all((await readdir(destination)).map(async name => [
       name, await readFile(join(destination, name), 'utf8'),
     ])))
@@ -228,4 +228,38 @@ describe('parseResearchDataset', () => {
     const scoreFiles = await exportedFiles(invalidScore)
     expect(() => parseResearchDataset(scoreFiles)).toThrow(/answers\.csv 2行目.*数値/)
   })
+})
+
+it('研究者用コマンドの metrics/1 で空欄、改行、判定JSON、小数秒を読み込む', async () => {
+  const participant_id = 'a'
+  const visit = { participant_id, visit_id: 'v', node_id: 'css-811' }
+  const output = await exportedFiles({
+    manifest: [{ schema_version: 'metrics/1', exported_at: exportedAt }],
+    diagnoses: [{ participant_id, programming_experience: 'no', rule_confidence: 'low', knowledge_concept: 'roles_unknown' }],
+    events: [{ ...visit, event_sequence: 1, kind: 'quiz', occurrence: 1, score: 0, max_score: 3, pass_score: 2, passed: false },
+      { ...visit, event_sequence: 2, kind: 'practice', occurrence: 1, checks: { E_EXP_CSS_DECLARATION_SEPARATOR: 'detected' } }],
+    activity: [{ ...visit, session_id: 's', measurement_version: 'active/1', seconds: 0.125 }],
+    comments: [{ participant_id, survey_id: 'form', feedback: questionText }, { participant_id: 'b', survey_id: 'empty', feedback: null }],
+  }, csvExports['export-metrics'])
+  const files = Array.from(output, ([name, csv]) => {
+    const blob = new Blob([csv])
+    return { name, size: blob.size, webkitRelativePath: 'metrics/' + name, arrayBuffer: () => blob.arrayBuffer() }
+  })
+  const { bundles: [{ tables }] } = await loadSelection(files, true)
+  expect(tables.comments.map(row => row.feedback)).toEqual([questionText, ''])
+  expect(tables.activity[0].seconds).toBe('0.125')
+  expect(tables.events[0].score).toBe('0')
+  expect(tables.events[1].checks).toContain('detected')
+})
+
+it('改訂版でも振り返りが参照する履修を検証し、別の履修を混ぜない', async () => {
+  const data = analysis()
+  for (const table of ['surveys', 'questions', 'answers']) data[table][0].survey_version = 'follow-up/3'
+  data.questions[0].target = 'reflection'
+  data.questions[0].question_id = data.answers[0].question_id = 'reflection_future_practice'
+  data.visit_stages.push({ participant_id: 'participant-a', visit_id: 'visit-a', stage: 'reflection' })
+  expect(parseResearchDataset(await exportedFiles(data)).tables.answers[0].reference_visit_id).toBe('visit-a')
+  data.answers[0].reference_visit_id = ''
+  const files = await exportedFiles(data)
+  expect(() => parseResearchDataset(files)).toThrow('履修参照')
 })

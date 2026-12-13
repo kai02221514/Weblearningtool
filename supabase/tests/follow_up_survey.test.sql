@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(58);
 
 select is((select active from experiment_private.survey_versions where version = 'follow-up/2'),
   false, 'v2 requires operational activation');
@@ -112,17 +112,34 @@ select ok(not (select q ? 'reference_node_id' from jsonb_array_elements(public.g
   where q->>'id' = 'continuation_intent'), 'continuation intention has no arbitrary unit reference');
 select is((select q #>> '{scale,2,label}' from jsonb_array_elements(public.get_experiment_survey()->'questions') q
   where q->>'id' = 'material_difficulty_html'), 'ちょうどよかった', 'difficulty uses a directional item scale');
-select throws_ok($$select public.submit_experiment_survey(current_setting('test.v2_id')::uuid,'{"practice_difficulty_css":4}')$$,
-  '22023', null, 'ineligible answers cannot be fabricated');
-select throws_ok($$select public.submit_experiment_survey(current_setting('test.v2_id')::uuid,'{"material_difficulty_html":6}')$$,
-  '22023', null, 'a score outside the question scale is refused');
+select set_config('test.v2_complete', '{
+  "material_difficulty_html":3,"material_difficulty_css":2,"practice_difficulty_html":5,
+  "reflection_understanding":4,"reflection_next_action":1,"continuation_intent":4
+}', true);
+with valid as (select current_setting('test.v2_complete')::jsonb as scores)
+select throws_ok(format('select public.submit_experiment_survey(%L::uuid, %L::jsonb)',
+    current_setting('test.v2_id'), invalid.payload), '22023', null, invalid.reason)
+from valid, lateral (values
+  (scores || '{"practice_difficulty_css":4}', 'ineligible answers cannot be fabricated'),
+  (scores || '{"material_difficulty_html":6}', 'a score outside the question scale is refused'),
+  (scores || '{"unknown":3}', 'unrecognized questions are rejected'),
+  ('{}'::jsonb, 'all scores missing'),
+  (null::jsonb, 'null payload'),
+  ('[]'::jsonb, 'non-object payload'),
+  (scores - 'continuation_intent', 'a single missing item blocks submission'),
+  (scores || '{"continuation_intent":null}', 'JSON null is not an answer'),
+  (scores || '{"continuation_intent":"unseen"}', 'unseen is no longer accepted'),
+  (scores || '{"continuation_intent":"unanswered"}', 'unanswered is no longer accepted'),
+  (scores || '{"continuation_intent":"4"}', 'a numeric string is not a score'),
+  (scores || '{"continuation_intent":""}', 'an empty string is not a score')
+) as invalid(payload, reason);
+select is(public.get_experiment_survey()->'answers', 'null'::jsonb,
+  'the same v2 survey remains unsubmitted after invalid attempts');
 select lives_ok($$select public.submit_experiment_survey(current_setting('test.v2_id')::uuid,
-  '{"material_difficulty_html":3,"practice_difficulty_html":"unseen","reflection_understanding":"unanswered","continuation_intent":4}')$$,
-  'mixed rating and missingness persist for the registered v2 definition');
-select ok(public.get_experiment_survey()->'answers' @> '{
-    "material_difficulty_html":3,"practice_difficulty_html":"unseen","reflection_understanding":"unanswered",
-    "practice_difficulty_css":"not_applicable","continuation_intent":4
-  }'::jsonb, 'answers retain both scores and distinct missingness after reload');
+  current_setting('test.v2_complete')::jsonb)$$,
+  'a complete v2 submission succeeds after correcting the answers');
+select ok(public.get_experiment_survey()->'answers' @> (current_setting('test.v2_complete')::jsonb ||
+  '{"practice_difficulty_css":"not_applicable"}'), 'scores and ineligible items are restored after reload');
 select is(public.submit_experiment_survey(current_setting('test.v2_id')::uuid,'{"material_difficulty_html":2}')
     #>> '{answers,material_difficulty_html}', '3', 'submitting again does not rewrite saved answers');
 select throws_ok($$select public.log_experiment_survey_event('stage','b5200000-0000-4000-8002-000000000001','{"stage":"reflection"}')$$,
@@ -136,6 +153,9 @@ select throws_ok($$select * from experiment_private.survey_question_visits$$,
 select public.save_experiment_diagnosis('no', 'none', 'unknown');
 select is((select q->'available' from jsonb_array_elements(public.finish_experiment_learning()->'questions') q
   where q->>'id' = 'continuation_intent'), 'false'::jsonb, 'finishing without opening a unit does not force subjective answers');
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{}')$$,
+  '22023', null, 'a form with no applicable questions cannot be submitted empty');
+select is(public.get_experiment_survey()->'answers', 'null'::jsonb, 'a zero-item form is never marked submitted');
 
 reset role;
 select is((select count(*) from experiment_private.survey_visit_stages

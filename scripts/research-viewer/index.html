@@ -9,47 +9,126 @@
 </head>
 <body>
   <header>
-    <div class="container">
-      <p class="product-name">Weblearningtool</p>
-      <h1>研究ログ閲覧</h1>
-      <p>推薦、履修、実践エラー、学習後アンケートを照合できます。</p>
+    <div class="container line">
+      <div class="identity">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#087563"/><path d="M10 23v-6m7 6V10m7 13V14" stroke="white" stroke-width="3.5" stroke-linecap="round"/></svg>
+        <h1>研究ログ閲覧</h1><span>Weblearningtool</span>
+      </div>
+      <div class="privacy">研究者専用</div>
     </div>
   </header>
   <main class="container">
-    <section class="panel" aria-labelledby="import-heading">
-      <h2 id="import-heading">分析用CSVを読み込む</h2>
-      <p id="folder-help">管理コマンドで取得したフォルダーを1つ選びます。データはこのタブのメモリー上で扱い、再読み込みで消えます。撤回を反映するには最新の出力を使用してください。</p>
-      <div class="controls">
-        <button type="button" id="choose-folder" aria-describedby="folder-help">CSVフォルダーを選ぶ</button>
-        <input id="folder" type="file" webkitdirectory hidden>
-        <button type="button" id="clear" disabled>閲覧データを消去</button>
+    <section id="source" class="panel">
+      <div class="line">
+        <div><h2 id="intro">研究データを取得</h2><p id="manifest"></p></div>
+        <div class="controls">
+          <button id="connect" class="primary" aria-haspopup="dialog">Supabaseから取得</button>
+          <button id="choose-folder">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>
+            フォルダーを選ぶ
+          </button>
+          <input id="folder" type="file" webkitdirectory hidden>
+          <button id="choose-files">CSVを選ぶ</button>
+          <input id="files" type="file" accept=".csv" multiple hidden>
+          <button id="clear" hidden>データを消去</button>
+        </div>
       </div>
+      <p id="folder-help">研究者アカウントで最新の記録を取得できます。保存済みのCSVも開けます。</p>
       <p id="status" role="status"></p>
       <p id="failure" role="alert" hidden></p>
     </section>
-    <div id="results" hidden>
-      <section class="panel" aria-labelledby="overview-heading">
-        <h2 id="overview-heading">全体</h2>
-        <p id="manifest"></p>
+    <dialog id="invitation" aria-labelledby="invite-heading">
+      <form id="activate" method="dialog" autocomplete="off">
+        <h2 id="invite-heading">研究者アカウントの初回設定</h2>
+        <p>招待メールを受け取ったアドレスを入力し、専用のパスワードを設定してください。</p>
+        <label class="field">招待先メールアドレス<input type="email" id="invite-email" required maxlength="254"></label>
+        <label class="field">新しいパスワード（12文字以上）<input type="password" id="new-password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+        <label class="field">パスワードを再入力<input type="password" id="confirm-password" required maxlength="128" autocomplete="new-password"></label>
+        <p id="invite-message" role="alert"></p>
+        <div class="controls"><button type="button" id="invite-cancel">キャンセル</button>
+          <button id="activate-button" class="primary" type="submit">パスワードを設定</button></div>
+      </form>
+    </dialog>
+    <dialog id="login" aria-labelledby="login-title">
+      <form id="sign-in" method="dialog" autocomplete="off">
+        <h2 id="login-title">Supabaseから取得</h2>
+        <p id="destination"></p>
+        <fieldset id="options">
+          <legend>取得するデータ</legend>
+          <label><input type="checkbox" name="family" value="analysis" checked>通常出力（推薦・履修・アンケート）</label>
+          <label><input type="checkbox" name="family" value="metrics" checked>追加記録（テスト・実践・自由記述など）</label>
+          <label><input type="checkbox" name="family" value="reflections" checked>単元の振り返り（概念・メモ）</label>
+        </fieldset>
+        <label class="field">研究者のメールアドレス<input type="email" id="email" autocomplete="off" required maxlength="254"></label>
+        <label class="field">パスワード<input type="password" id="password" autocomplete="off" required maxlength="1024"></label>
+        <p>取得のたびに再認証します。取得を開始すると現在の閲覧データは消去されます。</p>
+        <p id="login-message" role="alert" hidden></p>
         <div class="controls">
-          <label class="field">アンケート版<select id="survey-version"></select></label>
-          <label class="field">推薦ルート版<select id="route-version"></select></label>
-          <label class="field">教材カタログ版<select id="catalog-version"></select></label>
-          <label class="field">エラーデータ版<select id="data-version"></select></label>
+          <button type="button" id="cancel">キャンセル</button>
+          <button type="submit" class="primary" id="fetch-data" disabled>認証して取得</button>
         </div>
-        <dl id="totals" class="totals"></dl>
-      </section>
-      <section class="panel" aria-labelledby="questions-heading">
-        <h2 id="questions-heading">アンケート集計</h2>
-        <p>対象数には、数値回答、無回答、旧版の未体験、提出前を含めます。中央値と範囲は数値回答のみです。</p>
-        <div id="question-results"></div>
-      </section>
-      <section class="panel" aria-labelledby="participant-heading">
-        <h2 id="participant-heading">参加者別の照合</h2>
-        <label class="field">仮名参加者<select id="participant"></select></label>
-        <div id="participant-results"></div>
-      </section>
+      </form>
+    </dialog>
+    <section id="welcome">
+      <div class="line"><h2>確認できるデータ</h2><button id="sample">サンプルで試す <span aria-hidden="true">→</span></button></div>
+      <div class="catalog">
+        <article class="panel">
+          <strong>通常出力</strong><h3>推薦・履修とアンケート</h3>
+          <ul><li>推薦理由と実際の履修順</li><li>到達段階とエラー支援</li><li>提出状況、設問別の回答と分布</li></ul>
+          <p>フォルダー一式を選択</p><code>export</code>
+        </article>
+        <article class="panel">
+          <strong>追加記録</strong><h3>学習の過程と自由記述</h3>
+          <ul><li>初回診断、得点・合否、実践判定</li><li>修正履歴、学習時間、関連単元の希望</li><li>ヒント、タイマー、任意コメント</li></ul>
+          <p>フォルダーまたは個別のCSVを選択</p><code>export-metrics</code>
+        </article>
+        <article class="panel">
+          <strong>単元の振り返り</strong><h3>難しかった概念とメモ</h3>
+          <ul><li>単元ごとに選択した概念</li><li>追加同意のある学習メモ</li><li>振り返り定義の版</li></ul>
+          <p>フォルダーまたは個別のCSVを選択</p><code>export-reflections</code>
+        </article>
+      </div>
+      <details class="guide"><summary>保存済みCSVを使う場合の手順</summary>
+        <p>研究者用の端末で再認証後、必要な出力を取得します。保護された保存先に study フォルダーを用意し、下のパスを置き換えてください。</p>
+        <pre>npm run research:operations -- export /path/to/study/analysis
+npm run research:operations -- export-metrics /path/to/study/metrics
+npm run research:operations -- export-reflections /path/to/study/reflections</pre>
+        <p>「フォルダーを選ぶ」で各出力または親の study を選びます。個別に見る場合は「CSVを選ぶ」で diagnoses.csv、events.csv、activity.csv、comments.csv のうち必要なもの、または reflections.csv を指定します。合計16 MiBまで読み込めます。</p>
+      </details>
+    </section>
+    <div id="results" hidden>
+      <div class="line filters">
+        <label class="field">参加者<select id="participant"></select></label>
+        <label class="field">データの種類<select id="kind"></select></label>
+        <details id="versions"><summary>版で絞り込む</summary>
+          <div class="controls">
+            <label class="field">アンケート版<select id="survey-version"></select></label>
+            <label class="field">推薦ルート版<select id="route-version"></select></label>
+            <label class="field">教材カタログ版<select id="catalog-version"></select></label>
+            <label class="field">エラーデータ版<select id="data-version"></select></label>
+          </div>
+        </details>
+        <button id="reset">絞り込みを解除</button>
+      </div>
+      <dl id="totals"></dl>
+      <div class="workspace">
+        <nav class="panel" aria-label="データの種類"><h3>データの種類</h3><div id="menu"></div></nav>
+        <section class="panel report">
+          <div class="line">
+            <h2 id="title"></h2>
+            <button class="primary" id="download">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+              結果をCSVで保存
+            </button>
+          </div>
+          <p id="note"></p>
+          <div id="table"></div>
+          <div class="line" id="pages"><span id="range"></span><div class="controls"><button id="prev">前へ</button><button id="next">次へ</button></div></div>
+          <section id="questions" hidden><div class="line"><h3>設問別の集計</h3><button id="save-summary">集計をCSVで保存</button></div><div id="question-results"></div></section>
+        </section>
+      </div>
     </div>
+    <footer>閲覧データはこのタブのメモリー上で扱います。撤回を反映するには再取得してください。保存済みのCSVは自動更新されません。</footer>
   </main>
 </body>
 </html>

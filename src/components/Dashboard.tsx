@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Progress } from './ui/progress'
 import { Badge } from './ui/badge'
 import { Avatar, AvatarFallback } from './ui/avatar'
+import { BreakTimer } from './BreakTimer'
 import { 
   BookOpen, 
   CheckCircle, 
@@ -36,6 +37,7 @@ interface DashboardProps {
   onRecommendationDisplay?: (display: RecommendationDisplay) => void
   onFinishLearning?: () => void
   onViewSurvey?: () => void
+  surveySubmitted?: boolean
   surveyBusy?: boolean
   startingRecommendationNodeId?: string
   surveyError?: string
@@ -70,6 +72,7 @@ export function Dashboard({
   onRecommendationDisplay,
   onFinishLearning,
   onViewSurvey,
+  surveySubmitted = false,
   surveyBusy = false,
   startingRecommendationNodeId,
   surveyError,
@@ -86,7 +89,6 @@ export function Dashboard({
   nodes: learningNodesArray = defaultNodes,
   resumePanel,
 }: DashboardProps) {
-  const overallProgress = (progress.completedNodeIds.length / progress.totalNodes) * 100
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed': return 'bg-green-100 text-green-800 border-green-200'
@@ -106,6 +108,8 @@ export function Dashboard({
 
   const { completedNodeIds } = progress
   const { effectiveAssumedNodeIds } = routeResult
+  const skippedCount = submissionMode ? 0 : effectiveAssumedNodeIds.filter(id => !completedNodeIds.includes(id)).length
+  const overallProgress = completedNodeIds.length / Math.max(1, progress.totalNodes - skippedCount) * 100
   const prerequisiteProgress = useMemo(
     () => ({ completedNodeIds, effectiveAssumedNodeIds }),
     [completedNodeIds, effectiveAssumedNodeIds],
@@ -147,6 +151,7 @@ export function Dashboard({
   const visibleNodes = submissionMode ? learningNodesArray.filter(node => isSubmissionNode(node.id)) : learningNodesArray
   const submissionComplete = submissionMode && SUBMISSION_NODE_IDS.every(id => progress.completedNodeIds.includes(id))
   const mvpComplete = !submissionMode && visibleNodes.every(node => progress.completedNodeIds.includes(node.id))
+  const highlightSurvey = !surveySubmitted && Boolean(onFinishLearning || onViewSurvey)
   const completionMessage = submissionComplete ? '提出版のHTML基礎4単元をすべて完了しました。'
     : mvpComplete ? learningNodesArray === defaultNodes
       ? 'MVPの12単元をすべて完了しました。'
@@ -186,27 +191,8 @@ export function Dashboard({
                   学習記録
                 </Button>
               )}
-              {onViewSurvey && (
+              {surveySubmitted && onViewSurvey && (
                 <Button onClick={onViewSurvey} variant="outline">学習後アンケート</Button>
-              )}
-              {onFinishLearning && (
-                <AlertDialog>
-                  <AlertDialogTrigger type="button" className={buttonVariants({ variant: 'outline' })} disabled={surveyBusy}>
-                    学習を終えてアンケートへ
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>今回の学習を終了してアンケートへ進みますか？</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        終了すると、今回の学習体験について回答する項目が確定します。中断して後で学習を続ける場合は、この画面を閉じて「ログイン画面へ戻る」を選んでください。
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>学習を続ける</AlertDialogCancel>
-                      <AlertDialogAction onClick={onFinishLearning}>終了してアンケートへ</AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
               )}
               <Button onClick={onReturnToLogin} disabled={surveyBusy} variant="ghost">
                 {onReturnWithoutSaving ? '保存を再試行してログイン画面へ戻る' : 'ログイン画面へ戻る'}
@@ -227,7 +213,34 @@ export function Dashboard({
           </div>
         )}
         {surveyBusy && <p role="status" className="mb-4 text-sm">学習体験を保存しています…</p>}
-        {notice && (
+        {highlightSurvey && (
+          <section className="dashboard-survey" aria-labelledby="survey-next">
+            <h2 id="survey-next"><CheckCircle aria-hidden="true" />{completionMessage ?? '今回の学習対象をすべて完了しました。'}</h2>
+            <p>次は学習後アンケートです。復習をしなくても回答できます。</p>
+            {onViewSurvey ? (
+              <Button onClick={onViewSurvey} disabled={surveyBusy}>アンケートの回答に戻る</Button>
+            ) : (
+              <AlertDialog>
+                <AlertDialogTrigger type="button" className={buttonVariants()} disabled={surveyBusy}>
+                  学習を終えてアンケートへ
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>今回の学習を終了してアンケートへ進みますか？</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      終了すると、今回の学習体験について回答する項目が確定します。
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>学習を続ける</AlertDialogCancel>
+                    <AlertDialogAction onClick={onFinishLearning}>終了してアンケートへ</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </section>
+        )}
+        {!highlightSurvey && notice && (
           <div
             className="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900"
             role="status"
@@ -241,16 +254,17 @@ export function Dashboard({
             {notice === 'unit-completed' && 'このセッションで単元を完了し、現在の進捗から推薦ルートを更新しました。'}
           </div>
         )}
+        {!submissionMode && <BreakTimer />}
         <div className="flex flex-col gap-6">
           {/* 学習モジュール */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BookOpen className="w-5 h-5" />
-                次に学ぶ単元
+                {highlightSurvey ? '単元の復習（任意）' : '次に学ぶ単元'}
               </CardTitle>
               <CardDescription>
-                診断の回答と今の学習状況をもとに、次の単元を案内します。
+                {highlightSurvey ? 'もう一度確認したい単元があれば、ここから開けます。' : '診断の回答と今の学習状況をもとに、次の単元を案内します。'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -258,26 +272,27 @@ export function Dashboard({
 
               {/* routeGeneratorが返した生成順を保つ上位3件 */}
               <section
-                className="recommendation-panel"
+                className={highlightSurvey ? 'recommendation-panel optional-review' : 'recommendation-panel'}
+                hidden={highlightSurvey && !recommendations.length && !routeResult.warnings.length && routeResult.status !== 'error'}
                 aria-labelledby="recommendation-heading"
                 data-testid="route-recommendation-panel"
               >
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                   <Lightbulb className="w-5 h-5 text-blue-600" />
-                  <h3 id="recommendation-heading" className="font-semibold text-blue-900">現在のおすすめルート</h3>
+                  <h3 id="recommendation-heading" className="font-semibold text-blue-900">{highlightSurvey ? '復習のおすすめ' : '現在のおすすめルート'}</h3>
                   {recommendations.length > 0 && <Badge variant="outline" className="bg-white text-blue-700 border-blue-300">
                     上位{recommendations.length}件
                   </Badge>}
                 </div>
 
-                <p data-testid="route-status" className={`text-sm mb-3 ${
+                {(!highlightSurvey || routeResult.status === 'error') && <p data-testid="route-status" className={`text-sm mb-3 ${
                   routeResult.status === 'error' ? 'text-red-800' :
                   routeResult.status === 'completed' ? 'text-green-800' :
                   routeResult.status === 'insufficient-input' ? 'text-amber-800' :
                   'text-muted-foreground'
                 }`}>
                   {routeStatusMessage}
-                </p>
+                </p>}
 
                 {routeResult.warnings.length > 0 && (
                   <div className="space-y-1 mb-3" role="status" data-testid="route-warnings">
@@ -344,7 +359,7 @@ export function Dashboard({
                                   onClick={() => onRecommendationStart(node.id)}
                                   disabled={surveyBusy}
                                   aria-busy={isStarting}
-                                  variant={index === 0 ? 'default' : 'outline'}
+                                  variant={!highlightSurvey && index === 0 ? 'default' : 'outline'}
                                 >
                                   {isStarting ? '単元を開いています…' : action}
                                   <ArrowRight aria-hidden="true" />
@@ -456,7 +471,7 @@ export function Dashboard({
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm">全体の進捗</span>
+                <span className="text-sm">{skippedCount ? '学習対象の進捗（診断スキップを除く）' : '全体の進捗'}</span>
                 <span className="text-sm">{Math.round(overallProgress)}%</span>
               </div>
               <Progress value={overallProgress} className="w-full" />

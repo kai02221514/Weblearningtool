@@ -50,6 +50,10 @@ select lives_ok(
 insert into public.user_diagnoses
   (user_id, programming_experience, rule_confidence, knowledge_concept, diagnosis_version)
   values (auth.uid(), 'yes', 'partial', 'structure_style', 'diagnosis-k/v1');
+select public.log_experiment_survey_event('display', 'b4000000-0000-4000-8001-000000000001',
+  '{"route_version":"route-spec/1.2","catalog_version":"1.0.0","data_version":"1.0.0","candidates":[
+    {"node_id":"html-010","position":1,"startable":true,"reasons":["NEXT_UNLOCKED"]}
+  ]}');
 select public.finish_experiment_learning();
 select is(public.get_experiment_progress()->'survey_issued', 'true'::jsonb,
   'progress reports issuance even before submission');
@@ -60,7 +64,8 @@ select throws_ok(
 update public.user_diagnoses set programming_experience = 'no' where user_id = auth.uid();
 select is((select programming_experience from public.user_diagnoses where user_id = auth.uid()),
   'no', 'a participant can still edit their personal diagnosis');
-select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{}');
+select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  '{"next_clarity":4,"reason_understanding":3,"recommendation_acceptance":5}');
 select throws_ok(
   $$select public.save_experiment_diagnosis('no', 'none', 'unknown')$$,
   'PT409', null, 'a later sign-in cannot resync the personal diagnosis after submission'

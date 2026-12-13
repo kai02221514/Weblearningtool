@@ -1,0 +1,226 @@
+import { answerStates, groupRows, summarize } from './summary.mjs'
+
+const revisedItems = new Map([
+  ['reason_acceptance', '理由への納得'],
+  ['timing_fit', '学習時点の適合'],
+  ['reflection_future_practice', '今後の練習・復習'],
+  ['learning_continuation_intent', '学習継続意欲'],
+])
+
+export function isRevisedItem(question) {
+  return question.survey_version === 'follow-up/3' && revisedItems.has(question.question_id)
+}
+
+const units = new Map(Object.entries({
+  'html-800': '3言語の役割', 'html-810': '見出しと段落', 'html-840': '一覧',
+  'html-880': 'フォーム', 'css-811': '色と余白', 'js-810': '入力の表示',
+  'js-820': 'イベント処理', 'js-830': '一覧への追加',
+}))
+const names = {
+  yes: 'あり', no: 'なし', confident: '概ね理解している', partial: '一部は理解している',
+  low: 'あまり自信がない', none: 'ほとんど分からない', roles_correct: 'CSS → JavaScript → HTML（正解）',
+  roles_unknown: '分からない', roles_swap_html_css: 'HTML → JavaScript → CSS', roles_swap_css_js: 'JavaScript → CSS → HTML',
+  start: '開始', pause: '一時停止', resume: '再開', cancel: '取消', notice: '休憩通知',
+  select: '希望を指定', keep: '前回の希望を維持', clear: '希望を解除',
+  recommendation: '推薦', list: '単元一覧', support: 'エラー支援',
+  quiz: '確認テスト', practice: '実践', reflection: '振り返り',
+  natural: '自発', seeded: '仕込み', unknown: '由来不明',
+}
+const label = key => Object.hasOwn(names, key) ? names[key] : key
+const unit = id => units.has(id) ? id + ' ' + units.get(id) : id
+const flag = value => value === 'true' ? 'あり' : 'なし'
+const by = field => (a, b) => a.participant_id.localeCompare(b.participant_id) || Number(a[field]) - Number(b[field])
+const key = (row, field) => JSON.stringify([row.participant_id, row[field]])
+const duration = rows => rows.length ? rows.reduce((sum, row) => sum + Math.round(+row.seconds * 1000), 0) / 1000 : ''
+const pass = rows => rows.length ? rows.filter(row => row.passed === 'true').length : ''
+const surveyState = row => !row ? '未発行' : row.submitted === 'true' ? '提出済み' : '未提出'
+
+export function scope(tables, filters, participant) {
+  const normalized = { ...tables, displays: tables.displays ?? [], surveys: tables.surveys ?? [], visits: [], errors: [], questions: [], answers: [] }
+  const ids = summarize(normalized, filters).participants.sort()
+  const selected = new Set(ids.filter(id => !participant || id === participant))
+  const rows = Object.fromEntries(Object.entries(tables).map(([name, list]) =>
+    [name, list.filter(row => !('participant_id' in row) || selected.has(row.participant_id))]))
+  return { ids, rows }
+}
+
+function practiceLabels(attempts) {
+  const pending = new Set()
+  return attempts.map(row => {
+    const results = Object.entries(JSON.parse(row.checks)).map(([code, state]) => {
+      const id = JSON.stringify([row.participant_id, row.visit_id, code])
+      let status = '判定不能'
+      if (state === 'detected') {
+        status = '検出'
+        pending.add(id)
+      }
+      if (state === 'corrected') status = pending.delete(id) ? '検出後に修正' : '条件を満たす'
+      return code + '　' + status
+    })
+    return [row.participant_id, unit(row.node_id), row.occurrence, results.join('\n') || '対象エラーなし',
+      row.event_sequence, row.visit_id]
+  })
+}
+
+export function reports(t) {
+  const result = []
+  const add = (id, title, note, fields, rows) => result.push({ id, title, note, fields: ['参加者ID', ...fields], rows })
+  const events = [...(t.events ?? [])].sort(by('event_sequence'))
+  const quizzes = events.filter(e => e.kind === 'quiz')
+  const attempts = events.filter(e => e.kind === 'practice')
+  const hints = events.filter(e => e.kind === 'hint')
+  const visits = [...(t.visits ?? [])].sort(by('visit_sequence'))
+  const activity = t.activity ?? []
+  const personal = rows => {
+    const groups = groupRows(rows, row => row.participant_id)
+    return id => groups.get(id) ?? []
+  }
+  const quizFor = personal(quizzes)
+  const attemptsFor = personal(attempts)
+  const visitsFor = personal(visits)
+  const secondsFor = personal(activity)
+  const surveys = personal(t.surveys ?? [])
+  const count = list => list.length || ''
+  const columns = [
+    ['完了した履修', t.visits, id => visitsFor(id).filter(v => v.completed === 'true').length],
+    ['受験回数', t.events, id => count(quizFor(id))],
+    ['合格回数', t.events, id => pass(quizFor(id))],
+    ['実践判定', t.events, id => count(attemptsFor(id))],
+    ['学習秒数', t.activity, id => duration(secondsFor(id))],
+    ['アンケート', t.surveys, id => surveyState(surveys(id)[0])],
+    ...[['初回診断', t.diagnoses], ['自由記述', t.comments?.filter(row => row.feedback)], ['振り返り', t.reflections]]
+      .map(([title, list]) => {
+        const group = personal(list ?? [])
+        return [title, list, id => group(id).length ? 'あり' : '']
+      }),
+  ].filter(([, loaded]) => loaded)
+  add('overview', '参加者一覧', '参加者IDを選ぶと個別の結果に絞り込めます。「—」は該当する記録がない項目です。',
+    columns.map(([title]) => title), t.participants.map(({ participant_id: id }) => [id, ...columns.map(([, , get]) => get(id))]))
+
+  if (t.events || t.activity || t.visits) {
+    const groups = groupRows([...visits, ...quizzes, ...attempts, ...hints, ...activity], row => key(row, 'node_id'))
+    add('units', '単元別の結果', '同じ参加者・単元の再履修を含めて集計します。学習時間は負担・計測品質の確認用です。',
+      ['単元', '完了履修', '受験回数', '合格回数', '実践判定', 'ヒント', '学習秒数'],
+      Array.from(groups.values(), rows => {
+        const tests = rows.filter(r => r.kind === 'quiz')
+        const study = rows.filter(r => 'completed' in r)
+        return [rows[0].participant_id, unit(rows[0].node_id), study.length ? study.filter(r => r.completed === 'true').length : '',
+          count(tests), pass(tests), count(rows.filter(r => r.kind === 'practice')), count(rows.filter(r => r.kind === 'hint')),
+          duration(rows.filter(r => 'seconds' in r))]
+      }))
+  }
+  if (t.diagnoses) add('diagnoses', '初回診断', '同意後の最初の回答です。言語の順は、文字色の指定・追加時の処理・一覧の構造を表します。',
+    ['経験', 'HTML/CSSの理解', '3言語の役割'], t.diagnoses.map(r =>
+      [r.participant_id, label(r.programming_experience), label(r.rule_confidence), label(r.knowledge_concept)]))
+
+  if (t.displays) {
+    const candidates = groupRows(t.candidates, row => key(row, 'display_id'))
+    add('recommendations', '推薦と候補', '「履修と到達」の表示IDと照らし合わせて、実際に開始した候補を確認できます。',
+      ['表示順', '順位', '単元', '開始可否', '理由コード', '表示ID', 'ルート版', '教材版', 'エラー版'],
+      [...t.displays].sort(by('display_sequence')).flatMap(r =>
+        (candidates.get(key(r, 'display_id')) ?? [{}]).sort(by('position')).map(c => [
+          r.participant_id, r.display_sequence, c.position, unit(c.node_id), c.node_id ? c.startable === 'true' ? '可' : '前提待ち' : '',
+          c.reason_codes && JSON.parse(c.reason_codes).join('、'), r.display_id, r.route_version, r.catalog_version, r.data_version,
+        ])))
+    const stages = groupRows(t.visit_stages ?? [], r => key(r, 'visit_id'))
+    add('visits', '履修と到達', '到達記録のない旧版を含みます。空欄から未実施とは判断できません。',
+      ['履修順', '単元', '入口', '状態', '到達段階', '履修ID', '表示ID', '教材版', '問題集合版'],
+      visits.map(v => [v.participant_id, v.visit_sequence, unit(v.node_id), label(v.entry), v.completed === 'true' ? '完了' : '未完了',
+        stages.get(key(v, 'visit_id'))?.map(r => label(r.stage)).join('、'), v.visit_id, v.display_id, v.material_version, v.question_set_version]))
+  }
+  if (t.events) {
+    add('quiz', '確認テスト', '受験ごとの結果です。回数は参加者・単元ごとの通算です。',
+      ['単元', '何回目', '得点', '満点', '合格点', '合否', '記録順', '履修ID'],
+      quizzes.map(r => [r.participant_id, unit(r.node_id), r.occurrence, r.score, r.max_score, r.pass_score,
+        r.passed === 'true' ? '合格' : '不合格', r.event_sequence, r.visit_id]))
+    add('practice', '実践判定・修正', '1行が1回の判定です。同じ履修で同じエラーを検出し、その後に条件を満たしたときだけ「検出後に修正」と示します。',
+      ['単元', '何回目', 'エラー別の判定', '記録順', '履修ID'], practiceLabels(attempts))
+  }
+  if (t.errors) add('errors', 'エラー支援', '説明や復習が表示された記録です。判定の経過は「実践判定・修正」で確認できます。',
+    ['エラーコード', '発生区分', '説明表示', '復習表示', '履修ID', 'エラーID'], t.errors.map(r => [r.participant_id,
+      r.error_code, label(r.origin), flag(r.explanation_shown), flag(r.review_shown), r.visit_id, r.error_id]))
+  if (t.activity) add('activity', '学習時間', 'セッション別の計測値です。単元別の合計は「単元別の結果」で確認できます。未記録は0秒に含めません。',
+    ['単元', '秒数', '履修ID', 'セッションID', '計測版'], activity.map(r => [r.participant_id, unit(r.node_id),
+      r.seconds, r.visit_id, r.session_id, r.measurement_version]))
+  if (t.events) {
+    const next = new Map()
+    visits.forEach((v, i) => {
+      if (v.visit_sequence && v.participant_id === visits[i + 1]?.participant_id) next.set(key(v, 'visit_id'), visits[i + 1])
+    })
+    add('preference', '関連単元の希望', '通常出力の履修順がある場合に、直後の履修を併記します。希望と履修の一致は推薦の効果を示しません。',
+      ['単元', '操作', '希望した単元', '次の履修', '入口', '記録順', '履修ID', '次の履修ID'],
+      events.filter(e => e.kind === 'preference').map(r => {
+        const v = next.get(key(r, 'visit_id'))
+        return [r.participant_id, unit(r.node_id), label(r.action), unit(r.target), unit(v?.node_id), label(v?.entry), r.event_sequence, r.visit_id, v?.visit_id]
+      }))
+    add('hint', 'ヒント', 'ヒントを開いた記録です。読了の有無は分かりません。', ['単元', '何回目', '記録順', '履修ID'],
+      hints.map(r => [r.participant_id, unit(r.node_id), r.occurrence, r.event_sequence, r.visit_id]))
+    add('timer', '休憩タイマー', '通知後に休憩したかどうかは記録していません。', ['操作', '操作順', '記録順'],
+      events.filter(e => e.kind === 'timer').map(r => [r.participant_id, label(r.action), r.occurrence, r.event_sequence]))
+  }
+  if (t.surveys) {
+    const errors = new Map(t.errors.map(e => [key(e, 'error_id'), e.visit_id]))
+    add('surveys', 'アンケート発行', '発行時に固定した参照先です。', ['提出状況', '版', '評価票ID', '推薦表示ID', '推薦単元', '推薦履修ID', 'エラーID', '発生履修ID'],
+      t.surveys.map(r => [r.participant_id, surveyState(r), r.survey_version, r.survey_id, r.display_id, unit(r.node_id),
+        r.visit_id, r.error_id, errors.get(key(r, 'error_id'))]))
+    const questionKey = r => JSON.stringify([r.survey_version, r.question_id])
+    const questions = new Map(t.questions.map(q => [questionKey(q), q]))
+    const visitsById = new Map(visits.map(v => [key(v, 'visit_id'), v]))
+    add('answers', 'アンケート回答', '数値回答を票の版・設問ごとに集計します。未提出・未体験・無回答・対象外は別々に扱います。',
+      ['設問', '状態', '点数', '回答', '版', '設問ID', '評価票ID', '参照履修ID', '区分', '設問順'], t.answers.map(r => {
+        const question = questions.get(questionKey(r))
+        const answer = r.score && JSON.parse(question.scale).find(o => o.value === +r.score)?.label
+        return [r.participant_id, question.question_text, answerStates[r.state], r.score, answer,
+          r.survey_version, r.question_id, r.survey_id, r.reference_visit_id, question.section, question.position]
+      }))
+    const revised = t.surveys.filter(s => s.survey_version === 'follow-up/3')
+    if (revised.length) {
+      const bySurvey = groupRows(t.answers.filter(isRevisedItem), r => r.survey_id)
+      add('revised', '改訂4項目', '改訂版を受け取った参加者を1人1行で表示します。各項目は1〜5点で、対象外・提出前は点数に含めません。下の設問別集計で文面と選択肢を確認できます。',
+        [...revisedItems.values(), '推薦単元', '振り返り単元', '版', '評価票ID'],
+        revised.map(s => {
+          const responses = new Map((bySurvey.get(s.survey_id) ?? []).map(r => [r.question_id, r]))
+          const scores = Array.from(revisedItems.keys(), id => {
+            const r = responses.get(id)
+            if (!r) return '記録なし'
+            return r.state === 'answered' ? r.score : answerStates[r.state]
+          })
+          const ref = responses.get('reflection_future_practice')?.reference_visit_id
+          const visit = ref && visitsById.get(key({ participant_id: s.participant_id, visit_id: ref }, 'visit_id'))
+          return [s.participant_id, ...scores, unit(s.node_id), unit(visit?.node_id), s.survey_version, s.survey_id]
+        }))
+    }
+  }
+  if (t.comments) {
+    const versions = t.surveys && new Map(t.surveys.map(s => [s.survey_id, s.survey_version]))
+    add('comments', '自由記述', '提出済みアンケートの任意回答です。原文や保存したCSVは外部に共有しないでください。',
+      ['記入状況', '回答原文', '評価票ID', ...(versions ? ['版'] : [])],
+      t.comments.map(r => [r.participant_id, r.feedback ? '記入あり' : '記入なし', r.feedback, r.survey_id,
+        ...(versions ? [versions.get(r.survey_id)] : [])]))
+  }
+  if (t.reflections) add('reflections', '単元の振り返り', '別途同意を得た単元メモです。アンケートの自由記述とは別に扱います。',
+    ['単元', '概念ID', 'メモ', '定義版'], t.reflections.map(r => [r.participant_id, unit(r.node_id), JSON.parse(r.concept_ids).join('、'), r.note, r.version]))
+  return result
+}
+
+export function toCsv({ fields, rows }) {
+  function cell(value) {
+    const text = String(value ?? '')
+    const safe = /^(?:[\t\r\n]|\s*[=+@\-＝＋＠－])/u.test(text) ? "'" + text : text
+    return '"' + safe.replaceAll('"', '""') + '"'
+  }
+  return '\uFEFF' + [fields, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
+}
+
+export function questionReport(questions) {
+  return {
+    id: 'distribution',
+    fields: ['アンケート版', '設問ID', '設問', '区分', '対象人数', '数値回答人数', '未体験', '無回答', '未提出', '対象外',
+      '中央値', '最小値', '最大値', '選択肢の値', '選択肢', '選択人数'],
+    rows: questions.flatMap(q => q.distribution.map(option => [
+      q.survey_version, q.question_id, q.question_text, q.section, q.applicable, q.counts.answered, q.counts.unseen,
+      q.counts.unanswered, q.counts.unsubmitted, q.counts.not_applicable, q.median, q.range?.[0], q.range?.[1],
+      option.value, option.label, option.count,
+    ])),
+  }
+}

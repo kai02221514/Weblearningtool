@@ -30,6 +30,8 @@ interface Props {
   onComplete: () => void
   onStartLearning: (nodeId: string) => void
   canStartLearning: (nodeId: string) => boolean
+  onPracticeCheck?: (checks: readonly ExperimentPracticeErrorCheck[]) => void
+  onHint?: () => void
   onErrorCheck: (id: ExperimentPracticeErrorId, status: ExperimentPracticeErrorCheck['status']) => void
   onErrorDisplay?: (event: PracticeErrorDisplay) => void
 }
@@ -37,13 +39,14 @@ interface Props {
 export function ExperimentPractice({
   challenge, draftCode, navigationPending = false, surveyError, onDraftChange,
   onDashboard, onComplete, onStartLearning, canStartLearning,
-  onErrorCheck, onErrorDisplay,
+  onErrorCheck, onErrorDisplay, onHint, onPracticeCheck,
 }: Props) {
   const [code, setCode] = useState(draftCode ?? challenge.initialCode)
   const [preview, setPreview] = useState<PreviewRun | null>(null)
   const [evaluation, setEvaluation] = useState<PracticeEvaluationResult | null>(null)
   const [sourceDiagnostics, setSourceDiagnostics] = useState<readonly PracticeSourceDiagnostic[]>([])
   const [runtimeIssue, setRuntimeIssue] = useState<RuntimeIssue | null>(null)
+  const previewHeading = useRef<HTMLHeadingElement>(null)
   const previewFrame = useRef<HTMLIFrameElement>(null)
   const runtimeChannel = useRef<string | undefined>(undefined)
   const [checks, setChecks] = useState<readonly ExperimentPracticeErrorCheck[]>([])
@@ -100,6 +103,7 @@ export function ExperimentPractice({
   function check() {
     setSourceDiagnostics(checkPracticeSource(code))
     const checkResults = checkExperimentPracticeErrors(challenge.nodeId, code)
+    onPracticeCheck?.(checkResults)
     const initial = checkExperimentPracticeErrors(challenge.nodeId, challenge.initialCode)
     const events: PracticeErrorDisplay[] = []
     for (const check of checkResults) {
@@ -128,11 +132,21 @@ export function ExperimentPractice({
     runtimeChannel.current = channel
     // Restarting unchanged code can hide errors that occur only after an interaction.
     // Keep the issue until edit() invalidates this code and its preview.
+    if (window.matchMedia?.('(width < 52rem)').matches) {
+      previewHeading.current?.focus({ preventScroll: true })
+      previewHeading.current?.scrollIntoView?.({ block: 'start' })
+    }
     setPreview(previous => ({ code, revision: (previous?.revision ?? 0) + 1, channel }))
     setConfirmed([])
   }
 
   const showPreview = preview !== null && preview.code === code
+  // The task detector matches only a single .task rule with these two declarations.
+  // Keep both checks for completion and logging, but attach the source position to the task hint.
+  const separatorIssue = detected.some(error => error.errorId === 'E_EXP_CSS_DECLARATION_SEPARATOR')
+    ? sourceDiagnostics.find(issue => issue.cssKind === 'missing-semicolon')
+    : undefined
+  const basicIssues = sourceDiagnostics.filter(issue => issue !== separatorIssue)
   const hasCode = Boolean(code.trim())
   const stripWhitespace = (value: string) => value.replace(/\s/g, '')
   const edited = hasCode && stripWhitespace(code) !== stripWhitespace(challenge.initialCode)
@@ -167,6 +181,15 @@ export function ExperimentPractice({
     if (!(editor instanceof HTMLTextAreaElement)) return
     editor.focus()
     editor.setSelectionRange(offset, offset)
+  }
+
+  function locationButton(issue: PracticeSourceDiagnostic) {
+    return (
+      <Button type="button" variant="outline" size="sm"
+        onClick={() => focusEditor(issue.offset)} disabled={navigationPending}>
+        {issue.line}行 {issue.column}列へ
+      </Button>
+    )
   }
 
   function reviewLink(nodeId: string) {
@@ -209,7 +232,7 @@ export function ExperimentPractice({
             <ol className="list-decimal space-y-1 pl-5">
               {challenge.requirements.map(requirement => <li key={requirement}>{requirement}</li>)}
             </ol>
-            <details>
+            <details onToggle={event => { if (event.currentTarget.open) onHint?.() }}>
               <summary className="cursor-pointer">ヒントと回答の目安</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
                 {[...challenge.hints, ...challenge.acceptedSolutionConditions].map(hint => <li key={hint}>{hint}</li>)}
@@ -240,7 +263,7 @@ export function ExperimentPractice({
                     ? 'プレビューでJavaScriptの実行エラーを検出しました。'
                     : aboveSourceLimit
                       ? '基本チェックの文字数上限を超えています。'
-                      : `基本チェック ${sourceDiagnostics.length}件 ・ 課題固有 ${detected.length}件`}
+                      : `コードの指摘 ${basicIssues.length + detected.length}件`}
                 </p>
                 <Button type="button" size="sm" variant="outline" onClick={() => checkHeading.current?.focus()}>
                   チェック結果へ
@@ -259,7 +282,7 @@ export function ExperimentPractice({
       )}
       preview={(
         <Card className="practice-panel">
-          <CardHeader><h2>プレビュー</h2></CardHeader>
+          <CardHeader><h2 ref={previewHeading} tabIndex={-1}>プレビュー</h2></CardHeader>
           <CardContent>
             {showPreview ? (
               <iframe
@@ -287,7 +310,7 @@ export function ExperimentPractice({
           <CardContent className="space-y-3">
             {surveyError && <p role="alert" className="text-sm text-red-800">{surveyError}</p>}
             {!evaluation && <p className="text-muted-foreground">「条件を確認」で、HTML・CSS・JavaScriptと課題固有の条件を見ます。</p>}
-            {evaluation && (
+            {evaluation && (!separatorIssue || basicIssues.length > 0) && (
               <section className="practice-structure-check" aria-label="基本コードチェック">
                 <h3>基本コードチェック</h3>
                 {aboveSourceLimit ? (
@@ -296,7 +319,7 @@ export function ExperimentPractice({
                   <p>対象の構造・構文エラーと要素参照の問題は見つかりませんでした。</p>
                 ) : (
                   sourceLanguages.map(language => {
-                    const issues = sourceDiagnostics.filter(issue => issue.language === language)
+                    const issues = basicIssues.filter(issue => issue.language === language)
                     if (issues.length === 0) return null
                     const related = visibleReviewLinks(issues.map(issue => issue.relatedNodeId))
                     return (
@@ -306,10 +329,7 @@ export function ExperimentPractice({
                           {issues.map((issue, index) => (
                             <li key={`${issue.offset}-${index}`}>
                               <p>{issue.message}</p>
-                              <Button type="button" variant="outline" size="sm"
-                                onClick={() => focusEditor(issue.offset)} disabled={navigationPending}>
-                                {issue.line}行 {issue.column}列へ
-                              </Button>
+                              {locationButton(issue)}
                             </li>
                           ))}
                         </ul>
@@ -341,7 +361,12 @@ export function ExperimentPractice({
                 <section key={error.errorId} className="space-y-2 rounded border border-orange-200 bg-orange-50 p-3">
                   <h3 className="font-medium">{error.label}</h3>
                   <p>{error.message}</p>
-                  {direct && <div className="practice-actions">{direct}</div>}
+                  {(direct || separatorIssue) && (
+                    <div className="practice-actions">
+                      {separatorIssue && locationButton(separatorIssue)}
+                      {direct}
+                    </div>
+                  )}
                   {auxiliaries.length > 0 && (
                     <div className="practice-actions">
                       <span className="text-sm">関連する復習先</span>

@@ -1,0 +1,149 @@
+import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createClient } from '@supabase/supabase-js'
+import { expect, it } from 'vitest'
+import { combine } from './dataset.mjs'
+import { connection, fetchResearch, ViewerError } from './supabase.mjs'
+
+// Opt in only on a disposable stack with activate_follow_up_v3.sql applied.
+const workdir = process.env.WLT_VIEWER_TEST_WORKDIR
+const families = ['analysis', 'metrics', 'reflections']
+
+function command(program, args, input) {
+  const result = spawnSync(program, args, { input, encoding: 'utf8', timeout: 15000 })
+  // Neither CLI output nor the SQL supplied on stdin should reach test logs.
+  if (result.status !== 0) throw new Error(`Local fixture setup failed (${program})`)
+  return result.stdout.trim()
+}
+
+function isolatedStack() {
+  const toml = readFileSync(join(workdir, 'supabase/config.toml'), 'utf8')
+  const project = /^project_id\s*=\s*["'](wltprod-[a-zA-Z0-9_-]+)["']\s*(?:#.*)?$/m.exec(toml)?.[1]
+  if (!project) throw new Error('A disposable wltprod- project is required')
+  let local
+  try {
+    local = JSON.parse(command('supabase', ['status', '-o', 'json', '--workdir', workdir]))
+    for (const address of [local.API_URL, local.DB_URL, local.REST_URL]) {
+      if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(address).hostname)) throw new Error()
+    }
+  } catch {
+    throw new Error('Expected a running loopback Supabase stack')
+  }
+  const config = connection({ RESEARCH_SUPABASE_URL: local.API_URL, RESEARCH_SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY })
+  const ports = command('docker', ['port', 'supabase_kong_' + project, '8000/tcp'])
+  if (!config || !local.SERVICE_ROLE_KEY || !ports.split('\n').some(line => line.endsWith(':' + new URL(config.origin).port))) {
+    throw new Error('The API does not match the disposable stack')
+  }
+  const sql = input => command('docker', ['exec', '-i', 'supabase_db_' + project, 'psql',
+    '-XAtq', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], input)
+  if (sql(`select exists (select from experiment_private.survey_versions where active and version='follow-up/3')
+    and not exists (select from experiment_private.research_operators)
+    and not exists (select from experiment_private.participants);`) !== 't') {
+    throw new Error('Activate follow-up/3 in an empty disposable research database first')
+  }
+  return { config, sql, adminKey: local.SERVICE_ROLE_KEY }
+}
+
+function makeClient(origin, key) {
+  return createClient(origin, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: (url, init) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(10000) }) },
+  })
+}
+
+async function completeCourse(client) {
+  async function rpc(name, args = {}) {
+    const { data, error, status } = await client.rpc(name, args)
+    if (error) throw new Error(`${name} failed (HTTP ${status})`)
+    return data
+  }
+  const event = (p_kind, p_id, p_data) => rpc('log_experiment_survey_event', { p_kind, p_id, p_data })
+  const { metrics_scope } = await rpc('get_experiment_progress')
+  await rpc('answer_initial_assessment', { p_scope: metrics_scope, p_programming_experience: 'no',
+    p_rule_confidence: 'none', p_knowledge_concept: 'roles_unknown' })
+  for (const node_id of ['html-800', 'html-810', 'html-840', 'html-880', 'css-811', 'js-810', 'js-820', 'js-830']) {
+    const visit = randomUUID()
+    if (node_id === 'css-811') {
+      const display_id = randomUUID()
+      await event('display', display_id, {
+        route_version: 'route-spec/1.2', catalog_version: 'experiment-todo/v2', data_version: 'experiment-errors/v1',
+        candidates: [{ node_id, position: 1, startable: true, reasons: ['NEXT_UNLOCKED'] }],
+      })
+      await event('start', visit, { node_id, entry: 'recommendation', display_id })
+    } else {
+      await event('start', visit, { node_id, entry: 'list' })
+    }
+    await event('stage', visit, { stage: 'quiz' })
+    if (node_id !== 'html-800') await event('stage', visit, { stage: 'practice' })
+    if (node_id === 'css-811') {
+      await event('error', randomUUID(), { visit_id: visit, origin: 'natural',
+        error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', explanation_shown: true, review_shown: true })
+    }
+    await event('stage', visit, { stage: 'reflection' })
+    if (node_id === 'css-811') {
+      await rpc('complete_unit_with_metacognition', { p_node_id: node_id, p_version: 'metacognition/experiment-v1',
+        p_concept_ids: ['declaration-separator'], p_note: '単元の合成メモ' })
+    }
+    await event('complete', visit, {})
+  }
+  const form = await rpc('finish_experiment_learning')
+  expect(form.version).toBe('follow-up/3')
+  const ratings = Object.fromEntries(form.questions.filter(q => q.available).map(q => [q.id, 4]))
+  expect(Object.keys(ratings).length).toBe(17)
+  await rpc('submit_experiment_survey', { p_id: form.id, p_answers: { ...ratings, _feedback: '改訂票の合成回答' } })
+  return form.id
+}
+
+it.skipIf(!workdir)('isolated Supabase returns all three exports only to the researcher', async () => {
+  const { config, sql, adminKey } = isolatedStack()
+  // Administrative access is used only to create and remove synthetic accounts.
+  const admin = makeClient(config.origin, adminKey).auth.admin
+  const created = []
+  async function account() {
+    const id = randomUUID()
+    const login = { email: `viewer-${id}@example.invalid`, password: `Synthetic-${randomUUID()}!` }
+    const { error, data } = await admin.createUser({ id, ...login, email_confirm: true, user_metadata: { display_name: 'Synthetic' } })
+    if (error || data.user?.id !== id) throw new Error('Synthetic account creation failed')
+    created.push(id)
+    return { id, login }
+  }
+  let cleanup
+  try {
+    const operator = await account()
+    const learner = await account()
+    sql(`begin;
+      insert into experiment_private.research_operators(user_id) values ('${operator.id}');
+      insert into experiment_private.participants(user_id,consent_version,consented_at,reflection_consent_version,reflection_consented_at)
+        values ('${learner.id}','follow-up-consent/4',now(),'metacognition-consent/1',now());
+      commit;`)
+    const client = makeClient(config.origin, config.key)
+    const { error } = await client.auth.signInWithPassword(learner.login)
+    if (error) throw new Error('Synthetic learner login failed')
+    const ticket = await completeCourse(client)
+    await client.auth.signOut({ scope: 'local' })
+    for (const family of families) {
+      const status = await fetchResearch(config, { ...learner.login, families: [family] })
+        .then(() => 200, err => err instanceof ViewerError ? err.status : 0)
+      expect(status, family).toBe(403)
+    }
+    const bundles = await fetchResearch(config, { ...operator.login, families })
+    expect(bundles.map(b => b.family)).toEqual(families)
+    const { tables } = combine(bundles)
+    expect(tables.participants.length).toBe(1)
+    expect(tables.visits.filter(v => v.completed === 'true').length).toBe(8)
+    expect(tables.answers.filter(r => r.survey_id === ticket && r.survey_version === 'follow-up/3'
+      && r.state === 'answered' && r.score === '4').length).toBe(17)
+    expect(tables.comments.some(r => r.survey_id === ticket && r.feedback === '改訂票の合成回答')).toBe(true)
+    expect(tables.reflections.some(r => r.node_id === 'css-811' && r.note === '単元の合成メモ')).toBe(true)
+    expect(tables.diagnoses.length).toBe(1)
+    const output = JSON.stringify(bundles)
+    for (const user of [operator, learner]) {
+      expect([user.id, user.login.email, user.login.password].some(value => output.includes(value))).toBe(false)
+    }
+  } finally {
+    cleanup = await Promise.allSettled(created.map(id => admin.deleteUser(id)))
+  }
+  expect(cleanup.every(result => result.status === 'fulfilled' && !result.value.error)).toBe(true)
+}, 90000)

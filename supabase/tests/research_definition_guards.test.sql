@@ -80,7 +80,7 @@ select set_config('test.guards_new_ticket', public.finish_experiment_learning():
 select is(current_setting('test.guards_new_ticket')::jsonb->>'version','follow-up/scale-fixture',
   'new eligible ticket uses the separately registered active version');
 select throws_ok($$select public.submit_experiment_survey(
-  (current_setting('test.guards_new_ticket')::jsonb->>'id')::uuid,'{"restricted":2}')$$,
+  (current_setting('test.guards_new_ticket')::jsonb->>'id')::uuid,'{"regular":2,"restricted":2}')$$,
   '22023', null, 'a numeric score outside the restricted question scale is rejected');
 select is(public.submit_experiment_survey((current_setting('test.guards_new_ticket')::jsonb->>'id')::uuid,
   '{"regular":2,"restricted":3}')->'answers', '{"regular":2,"restricted":3}'::jsonb,

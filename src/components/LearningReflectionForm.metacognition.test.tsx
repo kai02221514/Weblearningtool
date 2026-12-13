@@ -15,7 +15,7 @@ const saved: MetacognitionRecord = {
   updatedAt: '2026-12-12T00:00:00.000Z',
 }
 
-function renderForm(record?: MetacognitionRecord) {
+function renderForm(record?: MetacognitionRecord, previousRecommendations: string[] = []) {
   const user = userEvent.setup()
   const onComplete = vi.fn()
   render(<LearningReflectionForm
@@ -24,6 +24,7 @@ function renderForm(record?: MetacognitionRecord) {
     persistentProgress
     showPersonalReflection={false}
     metacognition={{ nodeId: 'html-021', saved: record }}
+    previousRecommendations={previousRecommendations}
     recommendationOptions={[{ nodeId: 'html-040', label: 'リスト' }]}
     onComplete={onComplete}
     onDashboard={vi.fn()}
@@ -44,7 +45,9 @@ it('keeps restored concepts in the saved record but recommends only a newly chec
   expect(note.maxLength).toBe(500)
 
   await user.click(screen.getByRole('checkbox', { name: '字下げで要素の親子関係を読み取りやすくする' }))
+  expect(screen.queryByText(/前回の希望|最大2件/)).toBeNull()
   await user.click(screen.getByRole('checkbox', { name: 'リスト' }))
+  expect(screen.getByText('選んだ単元を優先します。')).toBeTruthy()
   await user.clear(note)
   await user.type(note, '  字下げを使う。  ')
   await user.click(submit())
@@ -111,4 +114,18 @@ it('displays saved concepts, a note, and a way to revisit the unit on the record
   expect(screen.getByText(saved.note)).not.toBeNull()
   await user.click(screen.getByRole('button', { name: /この単元を復習する.*入れ子/ }))
   expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('html-021')
+})
+
+it('previews replacement, retention and removal of the active preference before completion', async () => {
+  const { user, onComplete } = renderForm(undefined, ['CSSの基本'])
+  expect(screen.getByText('前回の希望「CSSの基本」')).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'リスト' }))
+  expect(screen.getByText(/今回選んだ単元に変更/)).toBeTruthy()
+  await user.click(screen.getByRole('radio', { name: '前回の希望を残す' }))
+  expect(screen.getByText('前回の希望をそのまま使います。')).toBeTruthy()
+  await user.click(screen.getByRole('radio', { name: '前回の希望を取り消す' }))
+  expect(screen.getByText('希望による優先を解除します。')).toBeTruthy()
+  expect(onComplete).not.toHaveBeenCalled()
+  await user.click(submit())
+  expect(onComplete.mock.calls[0][1]).toEqual([])
 })

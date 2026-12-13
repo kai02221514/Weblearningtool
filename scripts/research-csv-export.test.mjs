@@ -135,3 +135,17 @@ describe('research CSV version compatibility', () => {
     expect(await readFile(join(destination, 'reflections.csv'), 'utf8')).toContain('"\'\t＝テスト"')
   })
 })
+
+it('exports only pseudonymous extended columns and protects multiline feedback against spreadsheet formulas', async () => {
+  const target = join(directory, 'metrics')
+  await writeExport(target, {
+    manifest: [{ schema_version: 'metrics/1' }],
+    diagnoses: [], activity: [],
+    events: [{ participant_id: 'learner', user_id: 'private-id', checks: { css: 'detected' } }],
+    comments: [{ participant_id: 'learner', survey_id: 'ticket', feedback: '＝1+1\n"感想"' }],
+  }, csvExports['export-metrics'])
+  const events = await readFile(join(target, 'events.csv'), 'utf8')
+  expect(events).not.toContain('private-id')
+  expect(events).toContain('""css"":""detected""')
+  expect(await readFile(join(target, 'comments.csv'), 'utf8')).toContain(`"'＝1+1\n""感想"""`)
+})

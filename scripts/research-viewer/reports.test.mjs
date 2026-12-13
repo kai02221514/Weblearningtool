@@ -1,0 +1,116 @@
+import { summarize } from './summary.mjs'
+import { describe, expect, it } from 'vitest'
+import { loadSelection, combine } from './dataset.mjs'
+import { scope, reports, toCsv, questionReport, isRevisedItem } from './reports.mjs'
+import { sampleFiles } from './sample.mjs'
+
+function file(name, text, dir = 'extra') {
+  const blob = new Blob([text])
+  return { name, size: blob.size, webkitRelativePath: dir + '/' + name, arrayBuffer: () => blob.arrayBuffer() }
+}
+
+async function sample() {
+  const { bundles } = await loadSelection(sampleFiles(), true)
+  return combine(bundles)
+}
+
+const report = (rows, id) => reports(rows).find(item => item.id === id)
+
+describe('研究データの選択と照合', () => {
+  it('対象外ファイルを開かず通常・追加出力を別フォルダーから照合する', async () => {
+    const { bundles, ignored } = await loadSelection([...sampleFiles(), { name: '.DS_Store' }, { name: 'test 1.csv' }], true)
+    expect(ignored).toBe(2)
+    expect(combine(bundles).tables.participants).toHaveLength(3)
+    expect(report(combine(bundles).tables, 'preference').rows[0][4]).toContain('js-810')
+  })
+  it('追加CSVだけでも開け、空の自由記述・診断の未記録を区別する', async () => {
+    const { bundles } = await loadSelection([file('comments.csv', 'participant_id,survey_id,feedback\r\np,s,\r\n')], false)
+    const { tables } = combine(bundles)
+    const filtered = scope(tables, {}, '')
+    expect(filtered.ids).toEqual(['p'])
+    expect(report(filtered.rows, 'comments').rows).toEqual([['p', '記入なし', '', 's']])
+    expect(report(filtered.rows, 'diagnoses')).toBeUndefined()
+    expect(report(filtered.rows, 'overview').fields).not.toContain('完了した履修')
+  })
+  it('独立した振り返りをアンケートに含めない', async () => {
+    const { bundles } = await loadSelection([file('reflections.csv', 'participant_id,node_id,version,concept_ids,note\na,x,v,[],abc')], false)
+    const list = reports(combine(bundles).tables)
+    expect(list.map(item => item.id)).toEqual(['overview', 'reflections'])
+  })
+  it('欠落、重複出力、合計サイズ超過を拒否する', async () => {
+    await expect(loadSelection(sampleFiles().filter(f => f.name !== 'events.csv'), true)).rejects.toThrow('events.csv')
+    const twice = sampleFiles().filter(f => f.webkitRelativePath.startsWith('export-metrics/'))
+    await expect(loadSelection([...sampleFiles(), ...twice.map(f => ({ ...f, webkitRelativePath: 'copy/' + f.name }))], true))
+      .rejects.toThrow('同じ種類')
+    await expect(loadSelection([{ name: 'events.csv', size: 17000000 }], false)).rejects.toThrow('16 MiB')
+    await expect(loadSelection([file('visits.csv', '')], false)).rejects.toThrow('manifest.csv')
+  })
+  it.each(['events', 'comments', 'diagnoses', 'activity'])('%s を別参加者や別の履修に結び付けない', async table => {
+    const { bundles, tables } = await sample()
+    const row = tables[table].find(r => table !== 'events' || r.visit_id === 'V1')
+    row.participant_id = table === 'diagnoses' ? 'absent' : 'DEMO-02'
+    expect(() => combine(bundles)).toThrow(table + '.csv')
+  })
+  it.each([['1,3,2,true', '得点'], ['1,3,2,false', '欠落']])('不整合のある確認テストを拒否する %s', async (values, cause) => {
+    const seq = cause === '欠落' ? 2 : 1
+    const header = 'participant_id,event_sequence,visit_id,node_id,kind,occurrence,score,max_score,pass_score,passed,checks,action,target'
+    await expect(loadSelection([file('events.csv', header + '\np,' + seq + ',v,n,quiz,1,' + values + ',,,')], false)).rejects.toThrow(cause)
+  })
+})
+
+describe('表示とCSV保存', () => {
+  it('人・版・種類の選択を保存にも適用し、ほかの記録や自由記述を含めない', async () => {
+    const { tables } = await sample()
+    const { rows, ids } = scope(tables, { survey_version: 'follow-up/3' }, 'DEMO-01')
+    expect(ids).toEqual(['DEMO-01'])
+    const quiz = report(rows, 'quiz')
+    expect(quiz.rows.map(r => r[6])).toEqual(['不合格', '合格'])
+    const csv = toCsv(quiz)
+    expect(csv).toContain('DEMO-01')
+    expect(csv).not.toContain('DEMO-02')
+    expect(csv).not.toContain('ヒント')
+    expect(report(rows, 'overview').rows[0].slice(1, 6)).toEqual([3, 2, 1, 2, 541.5])
+    expect(report(rows, 'answers').rows).toHaveLength(5)
+    expect(report(rows, 'units').rows[0].slice(2)).toEqual([1, 2, 1, 2, 1, 231.5])
+  })
+  it('同じ履修で検出した後だけ修正と判定する', async () => {
+    const { tables } = await sample()
+    const result = () => report(tables, 'practice').rows[1][3]
+    expect(result()).toContain('検出後に修正')
+    tables.events.find(e => e.kind === 'practice').visit_id = 'different'
+    expect(result()).toContain('条件を満たす')
+  })
+  it('CSVで数式化を防止し、改行、カンマ、引用符、0点を保持する', () => {
+    const csv = toCsv({ fields: ['原文', '得点'], rows: [[' =a,"b"\n次', 0], ['＋1', '']] })
+    expect(csv).toBe('\uFEFF"原文","得点"\r\n"\' =a,""b""\n次","0"\r\n"\'＋1",""\r\n')
+  })
+})
+
+it('選択肢別に未提出と中央値を区別し、参加者の選択を集計にも適用する', async () => {
+  const { tables } = await sample()
+  const aggregate = selected => questionReport(summarize(scope(tables, {}, selected).rows, {}).questions)
+  const sameQuestion = aggregate('').rows.filter(r => r[1] === 'material_difficulty_css' && r[13] === 3)
+  expect(sameQuestion.map(r => [r[0], ...r.slice(4, 11)])).toEqual([
+    ['follow-up/2', 1, 0, 0, 0, 1, 0, null],
+    ['follow-up/3', 1, 1, 0, 0, 0, 0, 3],
+  ])
+  expect(aggregate('DEMO-02').rows[2].slice(4)).toEqual([1, 0, 0, 0, 1, 0, null, undefined, undefined, 3, 'ちょうどよかった', 0])
+})
+
+it('改訂4項目の個人別CSVと設問別CSVに旧版・自由記述や他の項目を含めない', async () => {
+  const { tables } = await sample()
+  const revised = report(tables, 'revised')
+  expect(revised.rows).toEqual([['DEMO-01', '4', '3', '2', '5', 'css-811 色と余白', 'html-880 フォーム', 'follow-up/3', 'S1']])
+  expect(toCsv(revised)).toContain('"理由への納得","学習時点の適合","今後の練習・復習","学習継続意欲"')
+  expect(report(tables, 'comments').rows[0].at(-1)).toBe('follow-up/3')
+  expect(report(scope(tables, {}, 'DEMO-02').rows, 'revised')).toBeUndefined()
+  const items = summarize(tables, {}).questions.filter(isRevisedItem)
+  expect(items.map(q => q.question_id)).toEqual([
+    'reason_acceptance', 'timing_fit', 'reflection_future_practice', 'learning_continuation_intent',
+  ])
+  expect(questionReport(items).rows).toHaveLength(20)
+  expect(toCsv(questionReport(items))).not.toMatch(/follow-up\/2|ヒント|material_difficulty/)
+  Object.assign(tables.answers[0], { state: 'not_applicable', score: '' })
+  Object.assign(tables.answers[1], { state: 'unsubmitted', score: '' })
+  expect(report(tables, 'revised').rows[0].slice(1, 3)).toEqual(['対象外', '提出前'])
+})

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { EXPERIMENT_INTRO_ID, isExperimentNodeId } from '../domain/experimentCurriculum'
 import {
   ArrowRight,
@@ -128,11 +128,32 @@ export function LearningModule({
   const experimentLesson = isExperimentNodeId(currentNodeId)
   const [activeTab, setActiveTab] = useState<LearningFormat>(experimentLesson ? 'text' : 'slides')
   const [slideIndex, setSlideIndex] = useState(0)
+  const slideControls = useRef<HTMLDivElement>(null)
+
+  const focusSlides = () => {
+    slideControls.current?.closest<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true })
+  }
+
+  const turnPage = (event: MouseEvent<HTMLButtonElement>, direction: -1 | 1) => {
+    // Leave keyboard-activated buttons focused so Enter still performs their native action.
+    if (event.detail > 0) focusSlides()
+    setSlideIndex(slideIndex + direction)
+  }
+
+  useLayoutEffect(() => {
+    const controls = slideControls.current
+    if (controls && controls.getBoundingClientRect().top < 0) {
+      controls.scrollIntoView({ block: 'start' })
+    }
+  }, [slideIndex])
 
   useEffect(() => {
     if (!material || activeTab !== 'slides') return
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+
       const action = getLearningShortcutAction({
         key: event.key,
         slideIndex,
@@ -230,7 +251,7 @@ export function LearningModule({
               }}
             >
               <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="slides" className="flex items-center gap-2">
+                <TabsTrigger value="slides" className="flex items-center gap-2" onClick={focusSlides}>
                   <Play className="h-4 w-4" />
                   スライド形式
                 </TabsTrigger>
@@ -248,16 +269,16 @@ export function LearningModule({
                 </p>
               )}
 
-              <TabsContent value="slides" className="mt-6">
+              <TabsContent value="slides" className="material-slides mt-6" aria-keyshortcuts="ArrowLeft ArrowRight Enter">
                 <Card>
                   <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div ref={slideControls} className="material-slide-controls flex flex-wrap items-center justify-between gap-3">
                       <span className="text-sm text-muted-foreground">教材のページ</span>
                       <div className="flex items-center gap-2">
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setSlideIndex(current => Math.max(0, current - 1))}
+                          onClick={event => turnPage(event, -1)}
                           disabled={slideIndex === 0}
                         >
                           前へ
@@ -268,9 +289,7 @@ export function LearningModule({
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setSlideIndex(current => (
-                            Math.min(material.sections.length - 1, current + 1)
-                          ))}
+                          onClick={event => turnPage(event, 1)}
                           disabled={slideIndex === material.sections.length - 1}
                         >
                           次へ
@@ -278,7 +297,7 @@ export function LearningModule({
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      キーボード操作: ← → で移動 / Enter で次へ
+                      ← → で移動 / Enter で次へ（最後のページでは確認テストへ）
                     </p>
                   </CardHeader>
                   <CardContent className="space-y-6">

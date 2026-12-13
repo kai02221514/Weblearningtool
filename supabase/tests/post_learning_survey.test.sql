@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(25);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('b5000000-0000-4000-8000-000000000001', 'survey-a@example.invalid', '{"display_name":"Survey A"}'),
@@ -41,14 +41,22 @@ select is(public.finish_experiment_learning()->>'recommendation_node_id', 'html-
 select is(public.get_experiment_survey()->>'error_code', 'E_HTML_INVALID_NESTING',
   'the read payload includes the frozen natural error category');
 select is(public.finish_experiment_learning(), public.get_experiment_survey(), 'retry returns the same issued survey');
-select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{"review_guidance":4}')$$,
+select set_config('test.v1_complete', '{"next_clarity":4,"reason_understanding":3,"recommendation_acceptance":5,
+  "order_fit":2,"error_explanation":1}', true);
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  current_setting('test.v1_complete')::jsonb || '{"review_guidance":4}')$$,
   '22023', null, 'an ineligible score is rejected');
-select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{"next_clarity":6}')$$,
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  current_setting('test.v1_complete')::jsonb || '{"next_clarity":6}')$$,
   '22023', null, 'the version scale is enforced');
-select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{"next_clarity":4,"error_explanation":"unseen"}')->'answers',
-  '{"next_clarity":4,"reason_understanding":"unanswered","recommendation_acceptance":"unanswered",
-    "order_fit":"unanswered","error_explanation":"unseen","review_guidance":"not_applicable"}'::jsonb,
-  'scores and missingness states are saved distinctly');
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  current_setting('test.v1_complete')::jsonb - 'error_explanation')$$,
+  '22023', null, 'v1 refuses a missing eligible score');
+select is(public.get_experiment_survey()->'answers', 'null'::jsonb, 'invalid attempts leave the survey unsubmitted');
+select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  current_setting('test.v1_complete')::jsonb)->'answers',
+  current_setting('test.v1_complete')::jsonb || '{"review_guidance":"not_applicable"}',
+  'only eligible scores are required and the server marks ineligible items');
 select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid, '{"next_clarity":2}') #>> '{answers,next_clarity}',
   '4', 'a later submit cannot change the original answer');
 select throws_ok($$select public.log_experiment_survey_event('start','b5000000-0000-4000-8002-000000000003','{"node_id":"html-020","entry":"list"}')$$,
@@ -90,6 +98,16 @@ select is(public.get_experiment_survey()->>'recommendation_node_id', 'html-020',
 select is(public.get_experiment_survey()->'error_code', 'null'::jsonb, 'a participant without a natural error has no error context');
 select throws_ok($$select * from experiment_private.survey_errors$$, '42501', null, 'direct log access is denied');
 
+reset role;
+-- Simulate a historical submission made when missingness codes were permitted.
+update experiment_private.post_learning_surveys set submitted_at = now(),
+  answers = '{"next_clarity":4,"reason_understanding":"unseen","recommendation_acceptance":"unanswered",
+    "order_fit":"not_applicable","error_explanation":"not_applicable","review_guidance":"not_applicable"}'
+  where user_id = 'b5000000-0000-4000-8000-000000000002';
+set local role authenticated;
+select set_config('test.legacy_survey', public.get_experiment_survey()::text, true);
+select is(public.submit_experiment_survey((current_setting('test.legacy_survey')::jsonb->>'id')::uuid, '{}'),
+  current_setting('test.legacy_survey')::jsonb, 'retry preserves an earlier submission including both missingness codes');
 reset role;
 update experiment_private.participants set withdrawn_at = now()
   where user_id = 'b5000000-0000-4000-8000-000000000001';

@@ -6,7 +6,7 @@ let origin
 let server
 
 beforeEach(async () => {
-  const started = await startResearchViewer()
+  const started = await startResearchViewer(null)
   origin = started.url
   server = started.server
 })
@@ -31,14 +31,14 @@ describe('local-only research viewer delivery', () => {
     expect(server.address().address).toBe('127.0.0.1')
     const result = await read('/')
     expect(result.statusCode).toBe(200)
-    expect(result.headers['content-security-policy']).toContain("connect-src 'none'")
+    expect(result.headers['content-security-policy']).toContain("connect-src 'self'")
     expect(result.headers['content-security-policy']).toContain("frame-ancestors 'none'")
     expect(result.headers['cache-control']).toBe('no-store')
     expect(result.headers['referrer-policy']).toBe('no-referrer')
     expect((await read('/research-csv-schema.mjs')).statusCode).toBe(200)
   })
 
-  it('serves only static assets with an expected host and refuses uploads', async () => {
+  it('restricts static assets to the expected host and refuses uploads', async () => {
     expect((await read('/participants.csv')).statusCode).toBe(404)
     expect((await read('/', { method: 'POST' })).statusCode).toBe(405)
     expect((await read('/', { headers: { Host: 'unexpected.example' } })).statusCode).toBe(400)

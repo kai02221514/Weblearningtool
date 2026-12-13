@@ -424,3 +424,62 @@ it('offers only startable related units when common CSS and JavaScript issues ap
   fireEvent.click(within(results).getByRole('button', { name: cssUnit.title + 'を復習' }))
   expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('css-811')
 })
+
+it('combines the CSS separator hints but retains the location, other errors and research event', () => {
+  const challenge = getExperimentPracticeChallenge('css-811')!
+  const onErrorDisplay = vi.fn()
+  const onStartLearning = vi.fn()
+  const onPracticeCheck = vi.fn()
+  const onHint = vi.fn()
+  render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+    onPracticeCheck={onPracticeCheck} onHint={onHint}
+    onDraftChange={vi.fn()} onStartLearning={onStartLearning} onErrorCheck={vi.fn()}
+    onErrorDisplay={onErrorDisplay} canStartLearning={() => true} />)
+  clickButton(checkLabel)
+  expect(screen.getByText('コードの指摘 1件')).toBeTruthy()
+  expect(screen.queryByText(/直前の値の後に/)).toBeNull()
+  expect(screen.getByText(/2つの宣言の間にセミコロン/)).toBeTruthy()
+  clickButton('CSSで一覧の色と余白を変えるを復習')
+  expect(onStartLearning).toHaveBeenCalledExactlyOnceWith('css-811')
+  expect(onErrorDisplay).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR', explanation_shown: true, review_shown: true,
+  }))
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+  fireEvent.click(screen.getByRole('button', { name: /行 .*列へ/ }))
+  expect(document.activeElement).toBe(editor)
+  expect(editor.value.slice(0, editor.selectionStart)).toMatch(/navy$/)
+  fireEvent.change(editor, { target: { value: challenge.initialCode + '<section><strong>例</section>' } })
+  clickButton(checkLabel)
+  expect(screen.getAllByRole('button', { name: /行 .*列へ/ })).toHaveLength(2)
+  expect(onErrorDisplay).toHaveBeenCalledOnce()
+  expect(onPracticeCheck).toHaveBeenCalledTimes(2)
+  const hint = screen.getByText('ヒントと回答の目安').closest('details')!
+  hint.open = true
+  fireEvent(hint, new Event('toggle'))
+  expect(onHint).toHaveBeenCalledOnce()
+})
+
+it('moves to the preview on a narrow screen and restores the same editor selection', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    const challenge = getExperimentPracticeChallenge('html-810')!
+    render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+      onDraftChange={vi.fn()} onStartLearning={vi.fn()} onErrorCheck={vi.fn()} canStartLearning={() => true} />)
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+    const code = experimentSolutions['html-810'](challenge.initialCode)
+    fireEvent.change(editor, { target: { value: code } })
+    editor.setSelectionRange(15, 18)
+    clickButton(previewLabel)
+    const heading = screen.getByRole('heading', { name: 'プレビュー' })
+    expect(document.activeElement).toBe(heading)
+    const frame = screen.getByTitle('実践課題のプレビュー')
+    clickButton('コードを編集')
+    expect(document.activeElement).toBe(editor)
+    expect([editor.value, editor.selectionStart, editor.selectionEnd]).toEqual([code, 15, 18])
+    clickButton('プレビューへ')
+    expect(document.activeElement).toBe(heading)
+    expect(screen.getByTitle('実践課題のプレビュー')).toBe(frame)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
