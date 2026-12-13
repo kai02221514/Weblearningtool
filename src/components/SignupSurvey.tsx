@@ -49,12 +49,10 @@ export function SignupSurvey({
     e.preventDefault()
     setError('')
     
-    const isFormComplete = questionConfig.every((question) => {
-      return Boolean(formData[question.id])
-    })
-
-    if (!isFormComplete) {
+    const unanswered = questionConfig.find(question => !formData[question.id])
+    if (unanswered) {
       setError('すべての必須項目に回答してください')
+      document.getElementById(unanswered.id)?.focus()
       return
     }
 
@@ -125,6 +123,7 @@ export function SignupSurvey({
                     </div>
                   )}
                   <Select
+                    disabled={isLoading}
                     value={String(formData[question.id] ?? '')}
                     onValueChange={(value) => setFormData(prev => ({ ...prev, [question.id]: value }))}
                   >

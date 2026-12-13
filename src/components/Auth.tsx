@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
@@ -95,6 +95,13 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
     : '')
   const [submissionStatus, setSubmissionStatus] = useState<'pending' | 'automatic-signin' | null>(null)
   const isLoading = submissionStatus !== null
+  const switchingForms = useRef(false)
+  useLayoutEffect(() => {
+    if (!switchingForms.current) return
+    switchingForms.current = false
+    document.getElementById(isSignup ? 'display-name' : 'email')?.focus()
+  }, [isSignup])
+
   useLayoutEffect(() => {
     if (error) document.getElementById('auth-error')?.focus()
   }, [error])
@@ -232,6 +239,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
                     <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="display-name"
+                      disabled={isLoading}
                       autoComplete="nickname"
                       aria-describedby="display-name-help"
                       type="text"
@@ -255,6 +263,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
                   <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="email"
+                    disabled={isLoading}
                     autoComplete={isSignup ? 'email' : 'username'}
                     type="email"
                     placeholder="example@email.com"
@@ -272,6 +281,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
                   <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
+                    disabled={isLoading}
                     autoComplete={isSignup ? 'new-password' : 'current-password'}
                     type="password"
                     placeholder={isSignup ? '6文字以上' : 'パスワード'}
@@ -304,6 +314,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
                 type="button"
                 disabled={isLoading}
                 onClick={() => {
+                  switchingForms.current = true
                   setIsSignup(!isSignup)
                   setParticipation('none')
                   setPassword('')
