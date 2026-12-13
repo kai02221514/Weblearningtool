@@ -1,3 +1,4 @@
+import { trackLearningActivity } from './utils/learningActivity'
 import { getReflectionOptions } from './features/route/reflectionOptions'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Auth } from './components/Auth'
@@ -41,7 +42,7 @@ import {
 } from './utils/experimentProgress'
 import {
   finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
-  type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyAnswers, type SurveyLearningStage,
+  type LearningMetric, type TimerAction, type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyAnswers, type SurveyLearningStage,
 } from './utils/experimentSurvey'
 import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
 import {
@@ -137,6 +138,8 @@ export default function App({
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
+  const [metricsScope, setMetricsScope] = useState<string>()
+  const activitySession = useRef({ id: '', lastInteraction: 0 })
   const [surveyDraftAnswers, setSurveyDraftAnswers] = useState<SurveyAnswers>({})
   const [surveyError, setSurveyError] = useState('')
   const [surveyOperation, setSurveyOperation] = useState<SurveyOperation | null>(null)
@@ -182,6 +185,8 @@ export default function App({
 
   const clearResearchAccess = useCallback(() => {
     setResearchActive(false)
+    setMetricsScope(undefined)
+    activitySession.current = { id: '', lastInteraction: 0 }
     setEvaluationSurvey(null)
     setSurveyDraftAnswers({})
     surveyEvents.current = null
@@ -234,10 +239,12 @@ export default function App({
       ])
       if (activeSession.current !== accessToken) return
 
-      const ownDiagnosis = personal.status === 'complete'
+      const scope = experimentCurriculum && experimentSurveyEnabled ? studyProgress?.metricsScope : undefined
+      const requireInitial = scope && studyProgress?.needsInitialAssessment
+      const ownDiagnosis = !requireInitial && personal.status === 'complete'
         && isDiagnosisForCurriculum(personal.diagnosis.answers, experimentCurriculum)
         ? personal.diagnosis.answers : null
-      const studyDiagnosis = studyProgress?.diagnosis
+      const studyDiagnosis = !requireInitial && studyProgress?.diagnosis
         && isDiagnosisForCurriculum(studyProgress.diagnosis, experimentCurriculum)
         ? studyProgress.diagnosis : null
       // A build without the survey UI never loads the ticket itself.
@@ -284,6 +291,7 @@ export default function App({
       }
       const researchOpen = studyProgress !== null && !surveyIssued
       setResearchActive(researchOpen)
+      setMetricsScope(researchOpen ? scope : undefined)
       setSurveyError(studyUnavailable
         ? '研究用の記録を確認できませんでした。学習は続けられます。再ログインすると研究への参加状況を再確認できます。'
         : '')
@@ -322,7 +330,7 @@ export default function App({
     const personal = await saveDiagnosis(answers, accessToken)
     if (researchActive && !evaluationSurvey) {
       try {
-        await saveExperimentDiagnosis(answers, accessToken)
+        await saveExperimentDiagnosis(answers, accessToken, metricsScope)
       } catch (error) {
         if (error instanceof ExperimentAccessError && error.status === 401) throw error
         if (activeSession.current === accessToken) {
@@ -379,6 +387,27 @@ export default function App({
     void queue.enqueue({ kind: 'stage', id: visit.id, data: { stage: phase } })
       .catch(error => reportSurveyLogError(error, session))
   }, [evaluateExperience, phase, progress.currentNodeId, reportSurveyLogError])
+
+  const recordMetric = useCallback((data: LearningMetric, visitId = surveyVisit.current?.id) => {
+    const session = activeSession.current
+    const queue = surveyEvents.current
+    if (!metricsScope || !evaluateExperience || !session || !queue || (data.type !== 'timer' && !visitId)) return
+    void queue.enqueue({
+      kind: 'metric', scope: metricsScope, id: crypto.randomUUID(),
+      visitId: data.type === 'timer' ? null : visitId ?? null, data,
+    }).catch(error => reportSurveyLogError(error, session))
+  }, [metricsScope, evaluateExperience, reportSurveyLogError])
+
+  const recordTimer = useCallback((action: TimerAction) => {
+    recordMetric({ type: 'timer', values: { action } })
+  }, [recordMetric])
+
+  useLayoutEffect(() => {
+    if (!metricsScope || !evaluateExperience || !['learning', 'quiz', 'practice'].includes(phase)) return
+    const visit = surveyVisit.current
+    if (visit?.nodeId !== progress.currentNodeId) return
+    return trackLearningActivity(activitySession.current, data => recordMetric(data, visit.id))
+  }, [metricsScope, evaluateExperience, phase, progress.currentNodeId, recordMetric])
 
   const recordRecommendationDisplay = useCallback((display: RecommendationDisplay) => {
     const queue = surveyEvents.current
@@ -472,6 +501,9 @@ export default function App({
   )
 
   const handleQuizAttemptFinalized = (attempt: QuizAttemptResult) => {
+    recordMetric({ type: 'quiz', values: {
+      score: attempt.score, max_score: attempt.maxScore, pass_score: attempt.passScore, passed: attempt.passed,
+    } })
     if (!attempt.passed) rememberLearningStage(progress.currentNodeId, 'quiz')
     setQuizAttemptHistory(prev => prev.some(item => item.attemptId === attempt.attemptId)
       ? prev
@@ -543,6 +575,11 @@ export default function App({
         try {
           if (evaluateExperience) {
             if (visit?.nodeId === nodeId && queue) {
+              if (metricsScope && getReflectionOptions(nodeId,
+                routeState.progress.completedNodeIds, routeState.progress.assumedNodeIds).length) {
+                recordMetric({ type: 'preference', values: selection === undefined
+                  ? { action: 'keep' } : selection.length ? { action: 'select', target: selection[0] } : { action: 'clear' } })
+              }
               surveyVisit.current = null
               await queue.enqueue({ kind: 'complete', id: visit.id, data: {} })
             }
@@ -728,6 +765,7 @@ export default function App({
         <SignupSurvey
           experimentCurriculum={experimentCurriculum}
           needsNewDiagnosis={needsNewDiagnosis}
+          newConsentPeriod={Boolean(metricsScope && !savedDiagnosisAnswers)}
           onComplete={handleSurveyComplete}
           userName={userData?.displayName || 'ユーザー'}
           accessToken={userData?.accessToken || ''}
@@ -821,6 +859,10 @@ export default function App({
         <ExperimentPractice
           key={progress.currentNodeId}
           challenge={experimentChallenge}
+          onPracticeCheck={checks => recordMetric({ type: 'practice',
+            values: Object.fromEntries(checks.map(check => [check.errorId, check.status])),
+          })}
+          onHint={() => recordMetric({ type: 'hint', values: {} })}
           draftCode={practiceDrafts.current[progress.currentNodeId]}
           navigationPending={surveyOperation?.kind === 'start' && surveyOperation.entry === 'support'}
           surveyError={surveyError}
@@ -937,5 +979,5 @@ export default function App({
   }
 
   if (submissionMode || !userData) return page
-  return <BreakTimerProvider key={userData.userId}>{page}</BreakTimerProvider>
+  return <BreakTimerProvider key={userData.userId} onUsage={metricsScope && evaluateExperience ? recordTimer : undefined}>{page}</BreakTimerProvider>
 }

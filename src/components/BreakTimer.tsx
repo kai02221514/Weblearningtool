@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { TimerAction } from '../utils/experimentSurvey'
 import { Coffee, Pause, Play, Timer } from 'lucide-react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -11,14 +12,17 @@ type TimerState =
   | { phase: 'notice' }
 
 const BreakTimerContext = createContext<{
+  onUsage?: (action: TimerAction) => void
   timer: TimerState
   setTimer: (value: TimerState) => void
   minutes: string
   setMinutes: (value: string) => void
 } | null>(null)
 
-// Keep this personal reminder in the signed-in UI, independent of learning records.
-export function BreakTimerProvider({ children }: { children: ReactNode }) {
+export function BreakTimerProvider({ children, onUsage }: {
+  children: ReactNode
+  onUsage?: (action: TimerAction) => void
+}) {
   const [timer, setTimer] = useState<TimerState>({ phase: 'idle' })
   const [minutes, setMinutes] = useState('25')
 
@@ -36,7 +40,10 @@ export function BreakTimerProvider({ children }: { children: ReactNode }) {
       if (document.hidden) return
       const remaining = timer.deadline - Date.now()
       if (remaining > 0) timeout = window.setTimeout(checkDeadline, remaining)
-      else setTimer({ phase: 'notice' })
+      else {
+        onUsage?.('notice')
+        setTimer({ phase: 'notice' })
+      }
     }
     checkDeadline()
     document.addEventListener('visibilitychange', checkDeadline)
@@ -44,10 +51,10 @@ export function BreakTimerProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', checkDeadline)
       window.clearTimeout(timeout)
     }
-  }, [timer])
+  }, [timer, onUsage])
 
   return (
-    <BreakTimerContext.Provider value={{ timer, setTimer, minutes, setMinutes }}>
+    <BreakTimerContext.Provider value={{ timer, setTimer, minutes, setMinutes, onUsage }}>
       {children}
       <div role="status" aria-live="polite" aria-atomic="true">
         {timer.phase === 'notice' && (
@@ -84,7 +91,7 @@ function Countdown({ deadline }: { deadline: number }) {
 export function BreakTimer() {
   const context = useContext(BreakTimerContext)
   if (!context) return null
-  const { timer, setTimer, minutes, setMinutes } = context
+  const { timer, setTimer, minutes, setMinutes, onUsage } = context
   const duration = Number(minutes)
   const valid = Number.isInteger(duration) && duration >= 1 && duration <= 180
   const active = timer.phase === 'running' || timer.phase === 'paused'
@@ -117,9 +124,11 @@ export function BreakTimer() {
             variant="outline"
             onClick={() => {
               if (timer.phase === 'paused') {
+                onUsage?.('resume')
                 setTimer({ phase: 'running', deadline: Date.now() + timer.remaining })
               } else {
                 const remaining = timer.deadline - Date.now()
+                onUsage?.(remaining > 0 ? 'pause' : 'notice')
                 setTimer(remaining > 0 ? { phase: 'paused', remaining } : { phase: 'notice' })
               }
             }}
@@ -128,14 +137,17 @@ export function BreakTimer() {
               ? <><Play aria-hidden="true" />再開</>
               : <><Pause aria-hidden="true" />一時停止</>}
           </Button>
-          <Button type="button" variant="ghost" onClick={() => setTimer({ phase: 'idle' })}>取り消す</Button>
+          <Button type="button" variant="ghost" onClick={() => { onUsage?.('cancel'); setTimer({ phase: 'idle' }) }}>取り消す</Button>
         </div>
       ) : (
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={event => {
             event.preventDefault()
-            if (valid) setTimer({ phase: 'running', deadline: Date.now() + duration * 60_000 })
+            if (valid) {
+              onUsage?.('start')
+              setTimer({ phase: 'running', deadline: Date.now() + duration * 60_000 })
+            }
           }}
         >
           <label className="flex items-center gap-2 text-sm">

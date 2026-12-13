@@ -28,13 +28,14 @@ interface SignupSurveyProps {
   initialAnswers?: DiagnosisAnswers
   experimentCurriculum?: boolean
   needsNewDiagnosis?: boolean
+  newConsentPeriod?: boolean
   onCancel?: () => void
   onReturnToLogin?: () => void
 }
 
 export function SignupSurvey({
   userName, accessToken, onComplete, initialAnswers, onCancel, onReturnToLogin, saveAnswers,
-  experimentCurriculum = false, needsNewDiagnosis = false,
+  experimentCurriculum = false, needsNewDiagnosis = false, newConsentPeriod = false,
 }: SignupSurveyProps) {
   const questionConfig = experimentCurriculum ? experimentDiagnosisQuestions : standardDiagnosisQuestions
   const [formData, setFormData] = useState<SurveyData>(() =>
@@ -91,7 +92,9 @@ export function SignupSurvey({
             </div>
             <CardTitle className="text-2xl">{onCancel ? '診断に再回答する' : '初回診断（必須）'}</CardTitle>
             <CardDescription className="text-base mt-2">
-              {needsNewDiagnosis
+              {newConsentPeriod
+                ? '今回の研究参加後の初回診断です。学習の開始位置を決める3問にお答えください。'
+                : needsNewDiagnosis
                 ? '教材に合わせて診断の内容を更新しました。もう一度3問にお答えください。完了した単元の記録は引き継がれます。'
                 : `${userName}さんの回答を保存し、学習の開始位置と次に学ぶ単元を決めます。`}
             </CardDescription>
@@ -102,7 +105,8 @@ export function SignupSurvey({
               <Alert>
                 <CheckCircle className="h-4 w-4" />
                 <AlertDescription>
-                  保存するのは、開始判定に必要な以下の3項目だけです。
+                  {newConsentPeriod ? 'この3問の回答を研究用の初回記録として保存します。後から診断に再回答しても、初回記録は変わりません。'
+                    : 'この診断で保存するのは、開始判定に必要な以下の3項目だけです。'}
                 </AlertDescription>
               </Alert>
 

@@ -51,7 +51,18 @@ export interface PracticeErrorDisplay {
   review_shown: boolean
 }
 
+export type TimerAction = 'start' | 'pause' | 'resume' | 'cancel' | 'notice'
+export type LearningMetric =
+  | { type: 'quiz'; values: { score: number; passed: boolean; max_score: number; pass_score: number } }
+  | { type: 'practice'; values: Record<string, 'detected' | 'corrected' | 'indeterminate'> }
+  | { type: 'preference'; values: { action: 'keep' | 'clear' } | { action: 'select'; target: string } }
+  | { type: 'timer'; values: { action: TimerAction } }
+  | { type: 'hint'; values: Record<string, never> }
+  | { type: 'lease'; values: { session_id: string } }
+  | { type: 'active'; values: { session_id: string; ms: number } }
+
 type SurveyEvent =
+  | { kind: 'metric'; id: string; scope: string; visitId: string | null; data: LearningMetric }
   | { kind: 'display'; id: string; data: RecommendationDisplay }
   | { kind: 'start'; id: string; data: {
     node_id: string
@@ -65,6 +76,12 @@ type SurveyEvent =
   | { kind: 'error'; id: string; data: Omit<PracticeErrorDisplay, 'id'> & { visit_id: string } }
 
 export async function logSurveyEvent(token: string, event: SurveyEvent): Promise<void> {
+  if (event.kind === 'metric') {
+    await requestExperimentProgress(token, 'record_learning_metric', '追加の学習記録を保存できませんでした。再試行してください。', {
+      p_scope: event.scope, p_id: event.id, p_visit: event.visitId, p_kind: event.data.type, p_data: event.data.values,
+    })
+    return
+  }
   await requestExperimentProgress(token, 'log_experiment_survey_event', '学習体験を保存できませんでした。再試行してください。', {
     p_kind: event.kind,
     p_id: event.id,

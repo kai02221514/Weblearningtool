@@ -562,3 +562,38 @@ it('accepts a diagnostic skip without marking the skipped unit complete', async 
   expect(screen.getByTestId('learning-node-html-800').textContent).toContain('診断でスキップ')
   expect(screen.getByText('100%')).toBeTruthy()
 })
+
+it('does not copy a personal diagnosis into the new consent period', async () => {
+  vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: {
+    answers: { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'roles_correct' },
+    diagnosisVersion: 'diagnosis-k/v2', completedAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
+  } })
+  const request = stubExperimentResponses(Response.json(null), Response.json({
+    diagnosis: null, completed_node_ids: [], metrics_scope: 'new-scope', needs_initial_assessment: true,
+  }))
+  await signIn(EXPERIMENT_CURRICULUM)
+  await screen.findByRole('heading', { name: '初回診断（必須）' })
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
+it('sends timer usage and only the graded quiz summary for an opted-in visit', async () => {
+  const request = stubExperimentResponses(Response.json(null), Response.json({
+    diagnosis: { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'roles_unknown' },
+    completed_node_ids: [], survey_stage_tracking: true, metrics_scope: 'new-scope',
+  }))
+  request.mockImplementation(async () => new Response(null, { status: 204 }))
+  const user = await signIn(EXPERIMENT_CURRICULUM)
+  await user.click(await screen.findByRole('button', { name: 'タイマーを開始' }))
+  const card = await screen.findByTestId('route-recommendation-html-800')
+  await user.click(within(card).getByRole('button', { name: 'この単元を始める' }))
+  await user.click(await screen.findByRole('tab', { name: 'テキスト形式' }))
+  await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
+  await passIntroQuiz(user)
+  const metrics = request.mock.calls.filter(([url]) => String(url).endsWith('/record_learning_metric'))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+  expect(metrics.find(item => item.p_kind === 'timer')).toMatchObject({ p_scope: 'new-scope', p_visit: null, p_data: { action: 'start' } })
+  const attempt = metrics.find(item => item.p_kind === 'quiz')
+  expect(attempt.p_visit).toBeTruthy()
+  expect(attempt.p_data).toEqual({ score: 3, max_score: 3, pass_score: 2, passed: true })
+  expect(metrics.some(item => item.p_kind === 'lease' && item.p_visit === attempt.p_visit)).toBe(true)
+})

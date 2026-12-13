@@ -429,7 +429,10 @@ it('combines the CSS separator hints but retains the location, other errors and 
   const challenge = getExperimentPracticeChallenge('css-811')!
   const onErrorDisplay = vi.fn()
   const onStartLearning = vi.fn()
+  const onPracticeCheck = vi.fn()
+  const onHint = vi.fn()
   render(<ExperimentPractice challenge={challenge} onComplete={vi.fn()} onDashboard={vi.fn()}
+    onPracticeCheck={onPracticeCheck} onHint={onHint}
     onDraftChange={vi.fn()} onStartLearning={onStartLearning} onErrorCheck={vi.fn()}
     onErrorDisplay={onErrorDisplay} canStartLearning={() => true} />)
   clickButton(checkLabel)
@@ -449,6 +452,11 @@ it('combines the CSS separator hints but retains the location, other errors and 
   clickButton(checkLabel)
   expect(screen.getAllByRole('button', { name: /行 .*列へ/ })).toHaveLength(2)
   expect(onErrorDisplay).toHaveBeenCalledOnce()
+  expect(onPracticeCheck).toHaveBeenCalledTimes(2)
+  const hint = screen.getByText('ヒントと回答の目安').closest('details')!
+  hint.open = true
+  fireEvent(hint, new Event('toggle'))
+  expect(onHint).toHaveBeenCalledOnce()
 })
 
 it('moves to the preview on a narrow screen and restores the same editor selection', () => {

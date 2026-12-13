@@ -30,6 +30,8 @@ interface Props {
   onComplete: () => void
   onStartLearning: (nodeId: string) => void
   canStartLearning: (nodeId: string) => boolean
+  onPracticeCheck?: (checks: readonly ExperimentPracticeErrorCheck[]) => void
+  onHint?: () => void
   onErrorCheck: (id: ExperimentPracticeErrorId, status: ExperimentPracticeErrorCheck['status']) => void
   onErrorDisplay?: (event: PracticeErrorDisplay) => void
 }
@@ -37,7 +39,7 @@ interface Props {
 export function ExperimentPractice({
   challenge, draftCode, navigationPending = false, surveyError, onDraftChange,
   onDashboard, onComplete, onStartLearning, canStartLearning,
-  onErrorCheck, onErrorDisplay,
+  onErrorCheck, onErrorDisplay, onHint, onPracticeCheck,
 }: Props) {
   const [code, setCode] = useState(draftCode ?? challenge.initialCode)
   const [preview, setPreview] = useState<PreviewRun | null>(null)
@@ -101,6 +103,7 @@ export function ExperimentPractice({
   function check() {
     setSourceDiagnostics(checkPracticeSource(code))
     const checkResults = checkExperimentPracticeErrors(challenge.nodeId, code)
+    onPracticeCheck?.(checkResults)
     const initial = checkExperimentPracticeErrors(challenge.nodeId, challenge.initialCode)
     const events: PracticeErrorDisplay[] = []
     for (const check of checkResults) {
@@ -229,7 +232,7 @@ export function ExperimentPractice({
             <ol className="list-decimal space-y-1 pl-5">
               {challenge.requirements.map(requirement => <li key={requirement}>{requirement}</li>)}
             </ol>
-            <details>
+            <details onToggle={event => { if (event.currentTarget.open) onHint?.() }}>
               <summary className="cursor-pointer">ヒントと回答の目安</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
                 {[...challenge.hints, ...challenge.acceptedSolutionConditions].map(hint => <li key={hint}>{hint}</li>)}
