@@ -12,7 +12,7 @@ export function isRevisedItem(question) {
   return ['follow-up/3', 'follow-up/4', 'follow-up/5'].includes(question.survey_version) && revisedItems.has(question.question_id)
 }
 
-const units = new Map(Object.entries({
+export const units = new Map(Object.entries({
   'html-800': '3言語の役割', 'html-810': '見出しと段落', 'html-840': '一覧',
   'html-880': 'フォーム', 'css-811': '色と余白', 'js-810': '入力の表示',
   'js-820': 'イベント処理', 'js-830': '一覧への追加',
@@ -27,7 +27,7 @@ const names = {
   quiz: '確認テスト', practice: '実践', reflection: '振り返り',
   natural: '自発', seeded: '教材由来', unknown: '由来不明',
 }
-const label = key => Object.hasOwn(names, key) ? names[key] : key
+export const label = key => Object.hasOwn(names, key) ? names[key] : key
 const unit = id => units.has(id) ? id + ' ' + units.get(id) : id
 const flag = value => value === 'true' ? 'あり' : 'なし'
 const by = field => (a, b) => a.participant_id.localeCompare(b.participant_id) || Number(a[field]) - Number(b[field])
@@ -143,10 +143,15 @@ export function reports(t) {
         return [title, list, id => group(id).length ? 'あり' : '']
       }),
   ].filter(([, loaded]) => loaded)
-  add('overview', '参加者一覧', '参加者IDを選ぶと個別の結果に絞り込めます。「—」は該当する記録がない項目です。',
+  add('overview', '参加者一覧', '参加者IDを選ぶと個別の結果に絞り込めます。通常出力があれば学習ルート比較図を開きます。「—」は該当する記録がない項目です。',
     columns.map(([title]) => title), t.participants.map(({ participant_id: id }) => [id, ...columns.map(([, , get]) => get(id))]))
 
   const { people, displays, history } = comparison(t)
+  if (t.visits) add('route-map', '学習ルート比較',
+    '参加者IDを選ぶと、推薦された候補と実際に開いた単元を図で比較できます。',
+    ['推薦の表示回数', '履修回数', '再訪数', '推薦経由', '一覧経由', '支援経由'],
+    people.map(p => [p.参加者ID, p.候補なし表示 + p.単一候補表示 + p.複数候補表示,
+      p.履修回数, p.再訪数, p.推薦経由, p.一覧経由, p.支援経由]))
   function addRecords(id, title, note, records) {
     if (!records.length) return
     const fields = Object.keys(records[0])

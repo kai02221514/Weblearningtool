@@ -74,7 +74,7 @@
       <div class="catalog">
         <article class="panel">
           <strong>通常出力</strong><h3>推薦・履修とアンケート</h3>
-          <ul><li>推薦理由と実際の履修順</li><li>到達段階とエラー支援</li><li>提出状況、設問別の回答と分布</li></ul>
+          <ul><li>参加者ごとの学習ルート比較図</li><li>到達段階とエラー支援</li><li>提出状況、設問別の回答と分布</li></ul>
           <p>フォルダー一式を選択</p><code>export</code>
         </article>
         <article class="panel">
@@ -131,6 +131,7 @@ npm run research:operations -- export-reflections /path/to/study/reflections</pr
             <p>0 行動の記載なし　1 意向のみ　2 対象あり　3 対象と方法あり</p>
             <p>下のメモを参照し、CSVに評価値と判断根拠を記入します。未採点は空欄のままにしてください。採点用CSVには本文を含めません。</p>
           </section>
+          <div id="route-map"></div>
           <div id="table"></div>
           <div class="line" id="pages"><span id="range"></span><div class="controls"><button id="prev">前へ</button><button id="next">次へ</button></div></div>
           <section id="questions" hidden><div class="line"><h3>設問別の集計</h3><button id="save-summary">集計をCSVで保存</button></div><div id="question-results"></div></section>
