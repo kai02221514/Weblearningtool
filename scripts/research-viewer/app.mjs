@@ -2,6 +2,7 @@ import { destination, snapshot } from './transport.mjs'
 import { combine, loadSelection } from './dataset.mjs'
 import { answerStates, summarize, visitVersions } from './summary.mjs'
 import { reports, scope, scoringSheet, toCsv, questionReport, isRevisedItem } from './reports.mjs'
+import { renderRouteMap } from './route-map.mjs'
 import { sampleFiles } from './sample.mjs'
 
 const element = id => document.getElementById(id)
@@ -15,6 +16,7 @@ let data
 let source = ''
 let revision = 0
 let current
+let removeMap
 let page = 0
 const pageSize = 50
 
@@ -87,8 +89,7 @@ function showPage() {
         link.onclick = () => {
           participant.value = value
           if (current.id === 'comparison' && [...kind.options].some(o => o.value === 'route-history')) kind.value = 'route-history'
-          if (current.id === 'overview' && [...kind.options].some(o => o.value === 'units')) kind.value = 'units'
-          redraw()
+          selectParticipant()
           participant.focus()
         }
         cell.append(link)
@@ -161,7 +162,12 @@ function redraw() {
     element('save-scoring').onclick = () => download(sheet)
   }
   element('title').replaceChildren(document.createTextNode(current.title), node('small', current.rows.length + '件'))
+  clearMap()
   element('note').textContent = current.note
+  if (current.id === 'route-map' && participant.value) {
+    element('note').textContent = '左右の番号はそれぞれの記録順です。推薦から開いたことを確認できる候補と履修だけを線で結びます。'
+    removeMap = renderRouteMap(element('route-map'), rows, participant.value)
+  }
   element('download').disabled = !current.rows.length
   element('download').title = '選択した条件の全' + current.rows.length + '件を保存'
   element('questions').hidden = !['answers', 'revised'].includes(current.id)
@@ -191,7 +197,14 @@ function clearScoring() {
   element('save-scoring').onclick = null
 }
 
+function clearMap() {
+  removeMap?.()
+  removeMap = undefined
+  element('route-map').replaceChildren()
+}
+
 function clear() {
+  clearMap()
   clearScoring()
   revision++
   data = current = undefined
@@ -245,7 +258,15 @@ for (const select of Object.values(filters)) select.onchange = () => {
   participant.value = ''
   redraw()
 }
-participant.onchange = kind.onchange = redraw
+function selectParticipant() {
+  if (participant.value && kind.value === 'overview') {
+    if (data.tables.visits) kind.value = 'route-map'
+    else if ([...kind.options].some(o => o.value === 'units')) kind.value = 'units'
+  }
+  redraw()
+}
+participant.onchange = selectParticipant
+kind.onchange = redraw
 element('prev').onclick = () => { page--; showPage() }
 element('next').onclick = () => { page++; showPage() }
 element('download').onclick = () => download(current)
