@@ -48,6 +48,7 @@ export async function loadExperimentProgress(accessToken: LearnerAccess): Promis
   surveyStageTracking: boolean
   metricsScope?: string
   needsInitialAssessment?: boolean
+  introQuizFailed?: boolean
 }> {
   const message = '保存済みの診断と学習進捗を読み込めませんでした。'
   const response = await requestExperimentProgress(accessToken, 'get_experiment_progress', message)
@@ -59,6 +60,7 @@ export async function loadExperimentProgress(accessToken: LearnerAccess): Promis
     throw new Error(message)
   }
   const surveyFeatures = {
+    ...('intro_quiz_failed' in data ? { introQuizFailed: data.intro_quiz_failed === true } : {}),
     ...('metrics_scope' in data && typeof data.metrics_scope === 'string' ? {
       metricsScope: data.metrics_scope,
       needsInitialAssessment: 'needs_initial_assessment' in data && data.needs_initial_assessment === true,

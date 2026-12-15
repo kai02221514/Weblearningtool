@@ -27,6 +27,7 @@ interface SignupSurveyProps {
   onComplete: (answers: DiagnosisAnswers) => void
   saveAnswers?: (answers: DiagnosisAnswers, accessToken: LearnerAccess) => Promise<DiagnosisAnswers>
   initialAnswers?: DiagnosisAnswers
+  preview?: boolean
   experimentCurriculum?: boolean
   needsNewDiagnosis?: boolean
   newConsentPeriod?: boolean
@@ -36,7 +37,7 @@ interface SignupSurveyProps {
 
 export function SignupSurvey({
   userName, accessToken, onComplete, initialAnswers, onCancel, onReturnToLogin, saveAnswers,
-  experimentCurriculum = false, needsNewDiagnosis = false, newConsentPeriod = false,
+  preview = false, experimentCurriculum = false, needsNewDiagnosis = false, newConsentPeriod = false,
 }: SignupSurveyProps) {
   const questionConfig = experimentCurriculum ? experimentDiagnosisQuestions : standardDiagnosisQuestions
   const [formData, setFormData] = useState<SurveyData>(() =>
@@ -91,7 +92,7 @@ export function SignupSurvey({
             </div>
             <CardTitle className="text-2xl">{onCancel ? '診断に再回答する' : '初回診断（必須）'}</CardTitle>
             <CardDescription className="text-base mt-2">
-              {newConsentPeriod
+              {preview ? '3問に答えると、学習の開始位置と次のおすすめを確認できます。' : newConsentPeriod
                 ? '今回の研究参加後の初回診断です。学習の開始位置を決める3問にお答えください。'
                 : needsNewDiagnosis
                 ? '教材に合わせて診断の内容を更新しました。もう一度3問にお答えください。完了した単元の記録は引き継がれます。'
@@ -104,7 +105,7 @@ export function SignupSurvey({
               <Alert>
                 <CheckCircle className="h-4 w-4" />
                 <AlertDescription>
-                  {newConsentPeriod ? 'この3問の回答を研究用の初回記録として保存します。後から診断に再回答しても、初回記録は変わりません。'
+                  {preview ? '試読中の回答は画面を閉じると消えます。' : newConsentPeriod ? 'この3問の回答を研究用の初回記録として保存します。後から診断に再回答しても、初回記録は変わりません。'
                     : 'この診断で保存するのは、開始判定に必要な以下の3項目だけです。'}
                 </AlertDescription>
               </Alert>
@@ -151,7 +152,7 @@ export function SignupSurvey({
               )}
               
               <Button type="submit" className="w-full" size="lg" disabled={isLoading}>
-                {isLoading ? '診断を保存しています...' : '診断を保存して推薦を見る'}
+                {preview ? '診断結果とおすすめを見る' : isLoading ? '診断を保存しています...' : '診断を保存して推薦を見る'}
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
               {onCancel && (

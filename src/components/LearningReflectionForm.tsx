@@ -1,6 +1,6 @@
 import { MAX_REFLECTION_SELECTIONS } from '../features/route/reflectionOptions'
 import './reflection-preference.css'
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ComponentProps } from 'react'
 import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
@@ -75,6 +75,7 @@ interface LearningReflectionFormProps {
   showPersonalReflection?: boolean
   currentNodeName: string
   learningObjective: string
+  prompt?: ReactNode
   savedReflection?: ReflectionAnswers
   metacognition?: { nodeId: LearningNodeId; saved?: MetacognitionRecord }
   surveyNext?: boolean
@@ -91,6 +92,7 @@ export function LearningReflectionForm({
   showPersonalReflection = true,
   currentNodeName,
   learningObjective,
+  prompt,
   savedReflection,
   metacognition,
   surveyNext = false,
@@ -190,6 +192,7 @@ export function LearningReflectionForm({
           </Button>
         )}
         <LearningFlowProgress currentStep="reflection" nodeId={metacognition?.nodeId} disabled={isComplete || isSaving} />
+        {!isComplete && prompt}
         <Card className="reflection-card">
           <CardHeader>
             <h1 ref={heading} tabIndex={-1} className="text-lg font-medium">

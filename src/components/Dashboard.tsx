@@ -20,6 +20,7 @@ import {
   Lightbulb,
   Lock,
 } from 'lucide-react'
+import { TEN_INTRO_ID, TEN_NODE_IDS, isTenNodeId } from '../domain/tenCurriculum'
 import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
@@ -60,6 +61,7 @@ interface DashboardProps {
   notice: 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
   submissionMode?: boolean
   persistentProgress?: boolean
+  preview?: boolean
   nodes?: readonly LearningNode[]
   resumePanel?: ReactNode
 }
@@ -86,9 +88,12 @@ export function Dashboard({
   notice,
   submissionMode = false,
   persistentProgress = false,
+  preview = false,
   nodes: learningNodesArray = defaultNodes,
   resumePanel,
 }: DashboardProps) {
+  const displayTitle = (node: LearningNode) => isTenNodeId(node.id)
+    ? '第' + (TEN_NODE_IDS.indexOf(node.id) + 1) + '章　' + node.title : node.title
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed': return 'bg-green-100 text-green-800 border-green-200'
@@ -211,7 +216,7 @@ export function Dashboard({
                 <Button onClick={onViewSurvey} variant="outline">学習後アンケート</Button>
               )}
               <Button onClick={onReturnToLogin} disabled={surveyBusy} variant="ghost">
-                {onReturnWithoutSaving ? '保存を再試行してログイン画面へ戻る' : 'ログイン画面へ戻る'}
+                {preview ? '試読をやり直す' : onReturnWithoutSaving ? '保存を再試行してログイン画面へ戻る' : 'ログイン画面へ戻る'}
               </Button>
             </div>
           </div>
@@ -263,7 +268,7 @@ export function Dashboard({
             aria-live="polite"
             data-testid="dashboard-notice"
           >
-            {notice === 'diagnosis-saved' && '診断を保存し、回答から推薦ルートを作成しました。'}
+            {notice === 'diagnosis-saved' && (preview ? '回答から学習ルートを作成しました。' : '診断を保存し、回答から推薦ルートを作成しました。')}
             {notice === 'diagnosis-restored' && (persistentProgress
               ? '保存済みの診断と完了状況を読み込み、続きの単元を表示しています。'
               : '保存済み診断を読み込み、その回答から推薦ルートを再生成しました。学習進捗はこのセッションから始まります。')}
@@ -341,7 +346,7 @@ export function Dashboard({
                         >
                           <div className="recommendation-card-heading">
                             <span className="recommendation-rank">{submissionMode ? index + 1 : recommendation.order}番目</span>
-                            <h4>{node.title}</h4>
+                            <h4>{displayTitle(node)}</h4>
                           </div>
                           <div className="recommendation-card-layout">
                             <div className="recommendation-reasons">
@@ -434,7 +439,7 @@ export function Dashboard({
                         )}
                       </div>
                       <div>
-                        <h3 className="font-medium">{node.title}</h3>
+                        <h3 className="font-medium">{displayTitle(node)}</h3>
                         <p className="text-sm text-muted-foreground">{node.summary}</p>
                         {!prereqCheck.met && (
                           <p className="text-xs text-muted-foreground">前提単元: {prereqCheck.unmetNodes.join('、')}</p>
@@ -445,7 +450,7 @@ export function Dashboard({
                              status === 'current' ? '学習中' :
                              status === 'locked' ? 'ロック中' : '利用可能'}
                           </Badge>
-                          {node.id === EXPERIMENT_INTRO_ID && status === 'available' && effectiveAssumedNodeIds.includes(node.id) && (
+                          {(node.id === EXPERIMENT_INTRO_ID || node.id === TEN_INTRO_ID) && status === 'available' && effectiveAssumedNodeIds.includes(node.id) && (
                             <span className="text-xs text-muted-foreground">診断でスキップしました。ここからいつでも学べます。</span>
                           )}
                           <Badge variant="outline" className="text-xs">
