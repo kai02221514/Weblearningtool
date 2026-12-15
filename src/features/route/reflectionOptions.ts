@@ -9,6 +9,11 @@ const reflectionTargets: Readonly<Partial<Record<string, readonly LearningNodeId
   'js-810': ['js-820'],
   'js-820': ['js-830'],
   'css-010': ['css-011'],
+  'html-980': ['js-910'],
+  'css-911': ['css-912'],
+  'js-910': ['js-920'],
+  'js-920': ['js-930'],
+  'js-930': ['js-940'],
 }
 
 export function getReflectionOptions(

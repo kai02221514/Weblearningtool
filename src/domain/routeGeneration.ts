@@ -9,6 +9,7 @@ import {
 import learningNodesData from "../data/learningNodes";
 // MVP対象のノード一覧と、そのIDだけを許可する型を利用する。
 import { getMvpLearningNodes, type LearningNodeId } from "./mvpScope";
+import { TEN_CURRICULUM, TEN_NODE_IDS } from "./tenCurriculum";
 
 // このファイルが従うルート生成仕様の版。as constで一般的なstringではなく、この文字列に型を固定する。
 export const ROUTE_SPEC_VERSION = "route-spec/1.2" as const;
@@ -41,8 +42,8 @@ export type DiagnosisWarning = "DIAGNOSIS_INCOMPLETE" | "DIAGNOSIS_MISSING";
 
 // 診断判定の結果。開始位置だけでなく、判断根拠と警告も後から確認できる形で返す。
 export interface StartNodeDecision {
-  // MVPで開始位置として選べるのは、HTMLの最初または2番目のノードだけ。
-  startNodeId: "html-000" | "html-010" | "html-800" | "html-810";
+  // 各教材の最初または2番目のノードから開始する。
+  startNodeId: "html-000" | "html-010" | "html-800" | "html-810" | "html-900" | "html-910";
   // 診断により理解済みと仮定するノード。実際の完了履歴とは分けて扱う。
   assumedNodeIds: LearningNodeId[];
   // どの判定ルールが適用されたかを記録する。
@@ -87,6 +88,8 @@ export interface QuizResult {
   score: number;
   attempt: number;
   takenAt: string;
+  // 10章版で不合格時の復習節を選ぶための、版を照合済みの設問ID。
+  incorrectQuestionIds?: readonly string[];
   auxiliaryReview?: {
     questionSetVersion: string;
     incorrectPrerequisites: readonly { nodeId: string; questionId: string }[];
@@ -261,10 +264,11 @@ function collectValidAnswers(
 // 各教材の診断表に従い、第1単元または第2単元から開始する。
 export function decideStartNode(
   diagnosis: DiagnosisAnswers | null,
-  experiment = false,
+  curriculum: boolean | typeof TEN_CURRICULUM = false,
 ): StartNodeDecision {
-  const first = experiment ? "html-800" : "html-000";
-  const second = experiment ? "html-810" : "html-010";
+  const experiment = Boolean(curriculum);
+  const first = curriculum === TEN_CURRICULUM ? TEN_NODE_IDS[0] : experiment ? "html-800" : "html-000";
+  const second = curriculum === TEN_CURRICULUM ? TEN_NODE_IDS[1] : experiment ? "html-810" : "html-010";
   // DG-RULE-4: 診断そのものがない場合は、安全側として第1単元から開始して警告を返す。
   if (diagnosis === null) {
     return {

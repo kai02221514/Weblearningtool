@@ -1,3 +1,5 @@
+import { isTenNodeId, TEN_NODE_IDS } from '../domain/tenCurriculum'
+import { TenQuizReview } from './TenReviewDialog'
 import { CheckCircle, XCircle } from 'lucide-react'
 import type { QuizAttemptResult } from '../features/quiz/attempts'
 import type { QuizDefinition } from '../features/quiz/types'
@@ -41,6 +43,7 @@ export function QuizAnswers({ quiz, attempt }: { quiz: QuizDefinition; attempt: 
                   <p className="text-sm text-muted-foreground">
                     <MaterialText>{question.explanation}</MaterialText>
                   </p>
+                  {isTenNodeId(quiz.nodeId) && <TenQuizReview number={TEN_NODE_IDS.indexOf(quiz.nodeId) + 1} index={index} />}
                 </div>
               </div>
             </CardContent>

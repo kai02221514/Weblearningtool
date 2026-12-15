@@ -100,7 +100,7 @@ function MaterialBlock({ block }: { block: Exclude<LearningMaterialBlock, { kind
   )
 }
 
-function MaterialSection({ section, anchor, sources }: {
+export function MaterialSection({ section, anchor, sources }: {
   section: LearningMaterialSection
   anchor?: string
   sources: ReturnType<typeof exampleSources>

@@ -1,4 +1,5 @@
 import { experimentLearningNodes, isExperimentNodeId, type ExperimentNodeId } from './experimentCurriculum'
+import { isTenNodeId, tenLearningNodes, type TenNodeId } from './tenCurriculum'
 import learningNodesData from '../data/learningNodes'
 
 export const MVP_NODE_IDS = [
@@ -17,7 +18,7 @@ export const MVP_NODE_IDS = [
 ] as const
 
 export type MvpNodeId = (typeof MVP_NODE_IDS)[number]
-export type LearningNodeId = MvpNodeId | ExperimentNodeId
+export type LearningNodeId = MvpNodeId | ExperimentNodeId | TenNodeId
 
 const allLearningNodes = [
   ...learningNodesData.html_nodes,
@@ -67,9 +68,9 @@ export function getMvpLearningNodes(): readonly LearningNode[] {
 }
 
 export function isLearningNodeId(nodeId: string): nodeId is LearningNodeId {
-  return isMvpNodeId(nodeId) || isExperimentNodeId(nodeId)
+  return isMvpNodeId(nodeId) || isExperimentNodeId(nodeId) || isTenNodeId(nodeId)
 }
 
 export function getLearningNodes(): readonly LearningNode[] {
-  return [...mvpLearningNodes, ...experimentLearningNodes]
+  return [...mvpLearningNodes, ...experimentLearningNodes, ...tenLearningNodes]
 }

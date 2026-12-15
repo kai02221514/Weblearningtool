@@ -16,7 +16,13 @@ export const units = new Map(Object.entries({
   'html-800': '3言語の役割', 'html-810': '見出しと段落', 'html-840': '一覧',
   'html-880': 'フォーム', 'css-811': '色と余白', 'js-810': '入力の表示',
   'js-820': 'イベント処理', 'js-830': '一覧への追加',
+  'html-900': '第1章 三言語の役割', 'html-910': '第2章 文章の構成',
+  'html-940': '第3章 一覧と分類', 'html-980': '第4章 フォーム',
+  'css-911': '第5章 見た目と幅', 'css-912': '第6章 レイアウト',
+  'js-910': '第7章 表示の変更', 'js-920': '第8章 イベントと関数',
+  'js-930': '第9章 入力処理', 'js-940': '第10章 配列と一覧',
 }))
+const guidedUnits = new Set(['html-900', 'css-912', 'js-940'])
 const names = {
   yes: 'あり', no: 'なし', confident: '概ね理解している', partial: '一部は理解している',
   low: 'あまり自信がない', none: 'ほとんど分からない', roles_correct: 'CSS → JavaScript → HTML（正解）',
@@ -93,6 +99,9 @@ function referenceRows(t, questions, questionKey, errors, visits, quizzes, activ
     else if (recommendation && node) context = visit ? '推薦から開始' : '候補表示のみ'
     else if (error) context = label(error.origin) + 'のエラー'
     else if (visit) context = label(visit.entry)
+    if (visit && target?.startsWith('practice_') && visit.material_version === 'experiment-lessons/ten-v1') {
+      context += guidedUnits.has(node) ? '（選択式）' : '（コード編集）'
+    }
     let comparison = ''
     if (node && survey.node_id && !recommendation) {
       if (node !== survey.node_id) comparison = '別単元'
@@ -176,7 +185,9 @@ export function reports(t) {
         const tests = rows.filter(r => r.kind === 'quiz')
         const study = rows.filter(r => 'completed' in r)
         return [rows[0].participant_id, unit(rows[0].node_id), study.length ? study.filter(r => r.completed === 'true').length : '',
-          count(tests), pass(tests), count(rows.filter(r => r.kind === 'practice')), count(rows.filter(r => r.kind === 'hint')),
+          count(tests), pass(tests),
+          guidedUnits.has(rows[0].node_id) ? '選択式・判定収集なし' : count(rows.filter(r => r.kind === 'practice')),
+          guidedUnits.has(rows[0].node_id) ? '' : count(rows.filter(r => r.kind === 'hint')),
           duration(rows.filter(r => 'seconds' in r))]
       }))
   }

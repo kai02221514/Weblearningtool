@@ -1,18 +1,22 @@
-// The invite fragment is consumed once. Never put it in storage or a query string.
-export function acceptInvitation(config, win = window) {
+// Remove the fragment before any asynchronous edition check. Only the invite
+// token is needed while waiting, never the refresh token or the complete URL.
+export function takeInvitation(win = window) {
   if (!win.location.hash) return
   const params = new URLSearchParams(win.location.hash.slice(1))
   if (!params.has('access_token') && !params.has('error')) return
   win.history.replaceState(null, '', win.location.pathname)
+  return { token: params.get('type') === 'invite' ? params.get('access_token') : null }
+}
+
+export function acceptInvitation(config, win = window, invitation = takeInvitation(win)) {
+  if (!invitation) return
   const element = id => win.document.getElementById(id)
   const invalid = '招待リンクが無効か、期限が切れています。新しい招待を依頼してください。'
-  let token = params.get('access_token')
-  if (params.get('type') !== 'invite' || !token) {
+  let token = invitation.token
+  if (!token) {
     element('status').textContent = invalid
     return
   }
-  params.delete('refresh_token')
-  params.delete('access_token')
   const dialog = element('invitation')
   const form = element('activate')
   const message = element('invite-message')

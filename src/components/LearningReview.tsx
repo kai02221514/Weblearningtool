@@ -1,3 +1,5 @@
+import { isTenNodeId, TEN_NODE_IDS } from '../domain/tenCurriculum'
+import { TenLesson, TenPracticeSummary } from '../features/expanded/TenLesson'
 import type { ReactNode } from 'react'
 import { getQuizAttemptState, type QuizAttemptResult } from '../features/quiz/attempts'
 import { resolveQuizByNodeId } from '../features/quiz/quizUiModel'
@@ -22,6 +24,10 @@ export function LearningReview({
 }) {
   return (
     <LearningReviewContext.Provider value={locked ? null : (step, close, returnLabel) => {
+      const chapter = isTenNodeId(nodeId) ? TEN_NODE_IDS.indexOf(nodeId) + 1 : 0
+      if (chapter && step === 'learning') return <TenLesson number={chapter}
+        reviewReturnLabel={returnLabel} onComplete={close} onDashboard={close} />
+      if (chapter && step === 'practice') return <TenPracticeSummary number={chapter} code={code} />
       if (step === 'learning') {
         return <LearningModule currentNodeId={nodeId} currentNodeName={nodeName}
           reviewReturnLabel={returnLabel} onComplete={close} onDashboard={close} />

@@ -1,7 +1,9 @@
+import { isTenNodeId } from '../../domain/tenCurriculum'
 import { isExperimentNodeId } from '../../domain/experimentCurriculum'
 import { isLearningNodeId, type LearningNodeId, type MvpNodeId } from '../../domain/mvpScope'
 
 export const EXPERIMENT_METACOGNITION_VERSION = 'metacognition/experiment-v1'
+export const TEN_METACOGNITION_VERSION = 'metacognition/experiment-ten-v1'
 export const METACOGNITION_VERSION = 'metacognition/1'
 export const METACOGNITION_NONE = 'none'
 export const MAX_METACOGNITION_NOTE_LENGTH = 500
@@ -89,7 +91,7 @@ const legacyConcepts = {
   ],
 } satisfies Record<MvpNodeId, readonly MetacognitionConcept[]>
 
-export const METACOGNITION_CONCEPTS = {
+const fixedConcepts = {
   ...legacyConcepts,
   'html-800': [
     { id: 'html-structure', label: 'HTMLで入力欄やボタン、一覧などの構造を表す' },
@@ -123,6 +125,50 @@ export const METACOGNITION_CONCEPTS = {
     { id: 'validate-text', label: '空文字や空白だけの入力を除く' },
     { id: 'append-text', label: '要素を作り、textContentで文字を入れて一覧に加える' },
   ],
+}
+
+export const METACOGNITION_CONCEPTS = {
+  ...fixedConcepts,
+  'html-900': fixedConcepts['html-800'],
+  'html-910': [
+    { id: 'heading-paragraph', label: '見出しと段落のタグを使い分ける' },
+    fixedConcepts['html-810'][2],
+    legacyConcepts['html-021'][1],
+  ],
+  'html-940': [
+    ...legacyConcepts['html-040'],
+    { id: 'class-name', label: '同じ種類の項目に共通のクラス名を付ける' },
+  ],
+  'html-980': fixedConcepts['html-880'],
+  'css-911': [
+    { id: 'selector', label: 'セレクタで見た目を変える要素を選ぶ' },
+    legacyConcepts['css-011'][1], legacyConcepts['css-011'][2],
+    { id: 'box-model', label: '内容の幅と余白や枠線を含めた幅を区別する' },
+  ],
+  'css-912': [
+    { id: 'selector-match', label: 'HTMLのクラス名とCSSのセレクタを照合する' },
+    { id: 'flex-gap', label: 'Flexboxで並べる親要素にボタン同士の間隔を指定する' },
+    { id: 'flex-axes', label: '並べる向きに応じて主軸と交差軸を見分ける' },
+    { id: 'focus', label: 'キーボードで操作する位置を輪郭で示す' },
+  ],
+  'js-910': [
+    ...fixedConcepts['js-810'],
+    { id: 'value-type', label: '入力欄で読んだ数字を文字列から数値に変える' },
+    { id: 'branch', label: '入力内容に応じて表示を切り替える' },
+    { id: 'repeat', label: '条件から処理を繰り返す回数を読み取る' },
+  ],
+  'js-920': [
+    ...fixedConcepts['js-820'],
+    { id: 'return-value', label: '関数に引数を渡し、戻り値を画面に表示する' },
+    { id: 'object-property', label: 'オブジェクトで名前と完了状態をまとめ、状態だけを更新する' },
+  ],
+  'js-930': fixedConcepts['js-830'],
+  'js-940': [
+    { id: 'array-index', label: '配列から順番を指定して用事を取り出す' },
+    { id: 'push-pop', label: '配列の末尾に用事を追加し、最後の一件を取り消す' },
+    { id: 'for-of', label: '配列から用事を一件ずつ順番に取り出す' },
+    { id: 'redraw', label: '同じ用事が重複しないように一覧を作り直す' },
+  ],
 } satisfies Record<LearningNodeId, readonly MetacognitionConcept[]>
 
 export function getConceptReviewTargets(
@@ -139,6 +185,7 @@ export function getConceptReviewTargets(
 
     const reviewNodeId = concept.reviewNodeId
     const nodeId = reviewNodeId && isExperimentNodeId(reviewNodeId) === isExperimentNodeId(sourceNodeId)
+      && isTenNodeId(reviewNodeId) === isTenNodeId(sourceNodeId)
       ? reviewNodeId
       : sourceNodeId
     const targetConceptIds = targets.get(nodeId)

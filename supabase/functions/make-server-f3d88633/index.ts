@@ -234,12 +234,19 @@ app.post("/signup", async (c) => {
     const metadata: Record<string, unknown> = { display_name: displayName }
     if (consent !== undefined) {
       if (!consent || typeof consent !== "object" || Array.isArray(consent)
-        || Object.keys(consent).length !== 2
         || !("version" in consent) || (consent.version !== "follow-up-consent/4" && consent.version !== "follow-up-consent/5" && consent.version !== "follow-up-consent/6")
-        || !("reflections" in consent) || typeof consent.reflections !== "boolean") {
+        || !("reflections" in consent) || typeof consent.reflections !== "boolean"
+        || ("catalog" in consent
+          ? Object.keys(consent).length !== 3 || consent.version !== "follow-up-consent/6" || consent.catalog !== "experiment-ten/v1"
+          : Object.keys(consent).length !== 2)) {
         return c.json({ error: "研究参加の選択を確認できません。画面を再読み込みして選び直してください。" }, 400)
       }
-      metadata.signup_research_consent = { version: consent.version, reflections: consent.reflections }
+      // Never infer the catalog server-side. The active DB trigger rejects a stale tab's older consent.
+      metadata.signup_research_consent = {
+        version: consent.version,
+        reflections: consent.reflections,
+        ...("catalog" in consent && { catalog: consent.catalog }),
+      }
     }
 
     const publicClient = createPublicClient(config)

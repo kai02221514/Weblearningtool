@@ -1,3 +1,4 @@
+import { isTenNodeId, TEN_NODE_IDS } from '../domain/tenCurriculum'
 import { EXPERIMENT_PRACTICE_ERRORS } from '../features/practice/experimentErrorChecks'
 import { useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { getLearningNodes } from '../domain/mvpScope'
@@ -51,12 +52,15 @@ function SurveyQuestionField({ question, sequence, scale, answer, saving, saved,
   const contextId = useId()
   const field = useRef<HTMLFieldSetElement>(null)
   const unit = question.reference_node_id ? nodeTitles.get(question.reference_node_id) : undefined
+  const ref = question.reference_node_id
+  const format = ref && isTenNodeId(ref) && question.id.startsWith('practice_difficulty_')
+    ? ([1, 6, 10].includes(TEN_NODE_IDS.indexOf(ref) + 1) ? '選択式' : 'コード編集') : undefined
   const groupScale = question.scale ?? scale
 
   return (
     <fieldset ref={field} className="post-survey-question" disabled={saving || saved} aria-describedby={unit || sequence ? contextId : undefined}>
       <legend>{question.text}</legend>
-      {unit && <p id={contextId} className="post-survey-reference"><strong>振り返る単元</strong> {unit}</p>}
+      {unit && <p id={contextId} className="post-survey-reference"><strong>振り返る単元</strong> {unit}{format && `（${format}）`}</p>}
       {sequence && (
         <ol id={contextId} aria-label="各単元を初めて開いた順番" className="post-survey-sequence">
           {sequence.map((name, index) => <li key={index}>{name}</li>)}

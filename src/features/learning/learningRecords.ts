@@ -1,5 +1,6 @@
 import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
 import { getMvpErrorMapping, type MvpErrorMapping } from '../../data/errorMappings'
+import { isTenNodeId, toTenNodeId } from '../../domain/tenCurriculum'
 import type { LearningNodeId } from '../../domain/mvpScope'
 
 export const GOAL_ATTAINMENT = {
@@ -58,25 +59,26 @@ const roleConfusionMapping = {
   nodeRefs: [{ nodeId: 'css-000', priority: 1, reason: 'HTMLとCSSの役割の違い' }],
 } satisfies Pick<MvpErrorMapping, 'id' | 'label' | 'srk' | 'nodeRefs'>
 
-export function getPracticeErrorMapping(id: PracticeErrorId) {
+export function getPracticeErrorMapping(id: PracticeErrorId, sourceNodeId?: string) {
   const experimental = EXPERIMENT_PRACTICE_ERRORS.find(error => error.errorId === id)
   if (experimental) {
+    const ten = sourceNodeId && isTenNodeId(sourceNodeId)
     return {
       id,
       label: experimental.message,
       srk: experimental.srk,
       nodeRefs: [
-        { nodeId: experimental.directNodeId, priority: 1 },
-        ...experimental.auxiliaryNodeIds.map(nodeId => ({ nodeId, priority: 2 })),
+        { nodeId: ten ? toTenNodeId(experimental.directNodeId) : experimental.directNodeId, priority: 1 },
+        ...experimental.auxiliaryNodeIds.map(nodeId => ({ nodeId: ten ? toTenNodeId(nodeId) : nodeId, priority: 2 })),
       ],
     }
   }
   return id === roleConfusionMapping.id ? roleConfusionMapping : getMvpErrorMapping(id)
 }
 
-export function getPracticeErrorMappings(errorIds: readonly PracticeErrorId[]) {
+export function getPracticeErrorMappings(errorIds: readonly PracticeErrorId[], sourceNodeId?: string) {
   const order = { knowledge: 0, rule: 1, skill: 2 }
-  return [...new Set(errorIds)].flatMap(id => getPracticeErrorMapping(id) ?? [])
+  return [...new Set(errorIds)].flatMap(id => getPracticeErrorMapping(id, sourceNodeId) ?? [])
     .sort((a, b) => order[a.srk] - order[b.srk])
 }
 

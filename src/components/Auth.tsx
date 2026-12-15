@@ -45,6 +45,9 @@ function SignupConsent({ choice, onChange, disabled }: {
         <p id="study-purpose">
           学習の順序やつまずいたときの支援が役立つかを調べます。参加しなくても学習できます。
         </p>
+        {import.meta.env.VITE_LEARNING_CURRICULUM === 'experiment-ten' && (
+          <p>全10章です。診断の結果によっては第2章から始められます。実践課題にはコード編集と選択式があります。学習後のアンケートでは、分野ごとに最後に取り組んだ実践課題を示し、難しさを伺います。</p>
+        )}
         {consentVersion() === 'follow-up-consent/6' && (
           <p>学習後のアンケートは選択式で最大19問です。最初のおすすめと、各単元を初めて開いた順番を記録から表示して伺います。提出は任意です。提出する場合は表示された選択式の全問にお答えください。</p>
         )}
@@ -53,7 +56,13 @@ function SignupConsent({ choice, onChange, disabled }: {
           <p>研究者は参加者ごとに割り当てたIDを使って、次の記録を分析します。</p>
           <ul className="space-y-2 pl-4" style={{ listStyleType: 'disc' }}>
             <li>初回診断の回答、推薦された単元、学習の進み具合、関連単元の希望と選択</li>
-            <li>確認テストの得点・合否・受験回数、実践課題の判定回数とエラーの検出・修正の履歴</li>
+            <li>確認テストの得点・合否・受験回数</li>
+            {import.meta.env.VITE_LEARNING_CURRICULUM === 'experiment-ten' ? (
+              <>
+                <li>コード編集の実践課題で判定した回数と、エラーの検出・修正の履歴</li>
+                <li>第1・6・10章の選択式の実践課題を開いたこと。選んだ答えや正誤は記録しません。</li>
+              </>
+            ) : <li>実践課題の判定回数とエラーの検出・修正の履歴</li>}
             <li>単元ごとの学習時間、ヒントや休憩タイマーの利用状況</li>
             <li>学習後アンケートを提出した場合は、その回答と任意の自由記述</li>
           </ul>

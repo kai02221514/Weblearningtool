@@ -76,7 +76,7 @@ export function LearningReflections({
         <div className="learning-records-list">
           {visibleRecords.map(({ node, reflection, practice, selfAssessment }) => {
             const titleId = `learning-records-${node.id}-title`
-            const mappings = practice ? getPracticeErrorMappings(practice.errorIds) : []
+            const mappings = practice ? getPracticeErrorMappings(practice.errorIds, practice.nodeId) : []
             return (
               <article key={node.id} className="learning-records-unit" aria-labelledby={titleId}>
                 <header className="learning-records-unit-header">

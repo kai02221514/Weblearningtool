@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildDiagnosisSavePayload, getDiagnosis, saveDiagnosis } from './auth'
+import { buildDiagnosisSavePayload, getDiagnosis, saveDiagnosis, signup } from './auth'
 import { loadExperimentProgress, saveExperimentDiagnosis } from './experimentProgress'
 
 vi.mock('../config/supabase', () => ({
@@ -9,7 +9,38 @@ vi.mock('../config/supabase', () => ({
   validateSupabaseConfig: vi.fn(),
 }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+describe('research signup identifies the consent screen', () => {
+  const profile = { displayName: '合成ユーザー', email: 'example@example.invalid', password: 'synthetic' }
+
+  it.each(['experiment-v1', 'experiment-ten'])('keeps personal signups free of consent in %s', async edition => {
+    vi.stubEnv('VITE_LEARNING_CURRICULUM', edition)
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({ success: true }))
+    vi.stubGlobal('fetch', fetch)
+    await signup(profile)
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(profile)
+  })
+
+  it.each([
+    ['experiment-v1', true], ['experiment-v1', false], ['experiment-ten', true], ['experiment-ten', false],
+  ] as const)('preserves the reflection choice in %s (%s)', async (edition, reflections) => {
+    vi.stubEnv('VITE_LEARNING_CURRICULUM', edition)
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({ success: true }))
+    vi.stubGlobal('fetch', fetch)
+    const researchConsent = { version: 'follow-up-consent/6', reflections } as const
+    await signup({ ...profile, researchConsent })
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+      ...profile,
+      researchConsent: edition === 'experiment-ten'
+        ? { version: 'follow-up-consent/6', reflections, catalog: 'experiment-ten/v1' }
+        : { version: 'follow-up-consent/6', reflections },
+    })
+  })
+})
 
 describe('diagnosis API payload', () => {
   it('contains only the three K-group answers', () => {

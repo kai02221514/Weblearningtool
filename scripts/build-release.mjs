@@ -46,23 +46,36 @@ export function signupFlag(args) {
   throw new Error('受付を開始するときだけ --open-signup を指定してください。')
 }
 
+export async function prepareRelease(env, options) {
+  const config = releaseConfig(env)
+  const ten = options[0] === '--ten'
+  const args = ten ? options.slice(1) : options
+  if (ten && args.length && routeSurveyFlag(args) !== '1') throw new Error('10章版の受付には開始位置と順序の評価票が必要です。')
+  const signup = signupFlag(args)
+  if (ten) {
+    const { requireTenCatalog } = await import('./research-viewer/hosted.mjs')
+    await requireTenCatalog({ origin: env.VITE_SUPABASE_URL, key: env.VITE_SUPABASE_PUBLISHABLE_KEY })
+  }
+  return { config, ten, signup, routeSurvey: ten ? '1' : routeSurveyFlag(args), mode: ten ? 'ten' : 'experiment' }
+}
+
 async function release() {
-  const config = releaseConfig(process.env)
+  const { config, ten, signup, routeSurvey, mode } = await prepareRelease(process.env, process.argv.slice(2))
   // Never inherit an ignored local project's DB, function, or registration flags.
   Object.assign(process.env, {
-    VITE_ENABLE_ROUTE_SURVEY: routeSurveyFlag(process.argv.slice(2)),
-    VITE_ENABLE_EXPERIMENT_SIGNUP: signupFlag(process.argv.slice(2)), VITE_ENABLE_LOCAL_LEARNING_PROGRESS: '0',
+    VITE_ENABLE_ROUTE_SURVEY: routeSurvey,
+    VITE_ENABLE_EXPERIMENT_SIGNUP: signup, VITE_ENABLE_LOCAL_LEARNING_PROGRESS: '0',
     VITE_SUPABASE_FUNCTION_NAME: 'make-server-f3d88633',
   })
-  const output = resolve('dist/participant/.vercel/output')
+  const output = resolve(ten ? 'dist/ten/.vercel/output' : 'dist/participant/.vercel/output')
   const outDir = resolve(output, 'static')
   const viewer = resolve('scripts/research-viewer')
   await mkdir(output, { recursive: true })
   if ((await readdir(output)).length) throw new Error('既存の配布物と混在させず、新しい作業ディレクトリで実行してください。')
-  await build({ mode: 'experiment', build: { outDir } })
+  await build({ mode, build: { outDir } })
   await build({
     root: viewer, configFile: false, publicDir: false, envDir: false,
-    base: '/research/', mode: 'experiment',
+    base: '/research/', mode,
     resolve: { alias: { './transport.mjs': resolve(viewer, 'hosted.mjs') } },
     build: { outDir: resolve(outDir, 'research'), target: 'esnext' },
   })

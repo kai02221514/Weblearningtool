@@ -1,3 +1,4 @@
+import { TEN_CATALOG_VERSION, TEN_CURRICULUM } from '../domain/tenCurriculum'
 import { learnerFetch, type LearnerAccess } from './learnerSession'
 import {
   SUPABASE_FUNCTION_URL,
@@ -111,13 +112,17 @@ async function requestEdgeFunction<T>(
 }
 
 export async function signup(data: SignupData) {
+  // Both editions use consent /6. Only the ten-chapter explanation identifies its catalog.
+  const payload = import.meta.env.VITE_LEARNING_CURRICULUM === TEN_CURRICULUM && data.researchConsent
+    ? { ...data, researchConsent: { ...data.researchConsent, catalog: TEN_CATALOG_VERSION } }
+    : data
   return requestEdgeFunction<SignupResponse>('/signup', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       apikey: SUPABASE_PUBLISHABLE_KEY,
     },
-    body: JSON.stringify(data),
+    body: JSON.stringify(payload),
   }, 'サインアップに失敗しました')
 }
 

@@ -1,0 +1,221 @@
+-- Run only after the optional local ten-chapter provisioning.
+begin;
+create extension if not exists pgtap with schema extensions;
+select no_plan();
+
+set local role anon;
+select is(public.experiment_catalog_version(), 'experiment-ten/v1', 'anonymous edition check');
+select throws_ok('select public.get_experiment_progress()', '42501', null, 'no anonymous progress');
+reset role;
+
+create function pg_temp.enroll(n int, choice jsonb) returns void language sql as $$
+  insert into auth.users(id,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
+  values (('da100000-0000-4000-8000-00000000000'||n)::uuid,'ten-'||n||'@example.invalid',
+    'synthetic','{"provider":"email"}',jsonb_build_object('display_name','Synthetic','signup_research_consent',choice));
+$$;
+select throws_ok($$select pg_temp.enroll(1,'{"version":"follow-up-consent/5","reflections":true}')$$,
+  '22023',null,'reject legacy /5');
+select throws_ok($$select pg_temp.enroll(1,'{"version":"follow-up-consent/6","reflections":false}')$$,
+  '22023',null,'reject /6 from an open eight-unit tab');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-todo/v2"}')$$,
+  '22023',null,'reject a different catalog');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":"false","catalog":"experiment-ten/v1"}')$$,
+  '22023',null,'require a boolean reflection choice');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","extra":true}')$$,
+  '22023',null,'reject additional fields');
+select pg_temp.enroll(1,'{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1"}');
+select pg_temp.enroll(2,'{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1"}');
+select pg_temp.enroll(3,'{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1"}');
+insert into auth.users(id,email,raw_user_meta_data) values
+  ('da100000-0000-4000-8000-000000000004','private@example.invalid','{"display_name":"Private"}'),
+  ('da100000-0000-4000-8000-000000000005','operator@example.invalid','{"display_name":"Researcher"}');
+insert into experiment_private.research_operators values ('da100000-0000-4000-8000-000000000005');
+insert into auth.sessions(id,user_id,created_at) values
+  ('da100000-0000-4000-9000-000000000005','da100000-0000-4000-8000-000000000005',now());
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000004","role":"authenticated"}';
+select is(public.experiment_catalog_version(), 'experiment-ten/v1', 'edition visible to personal users');
+select throws_ok('select public.get_experiment_progress()','42501',null,'no implicit research consent');
+select lives_ok($$select public.complete_unit_with_metacognition('js-940','metacognition/experiment-ten-v1',
+  array['none'],'')$$,'personal progress without consent');
+
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000001","role":"authenticated"}';
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'no','none','roles_unknown');
+select throws_ok($$select public.complete_experiment_unit('html-800')$$,'23514',null,'reject old research completion');
+select throws_ok($$insert into public.user_learning_completions(node_id) values ('css-811')$$,'23514',null,
+  'reject old personal completion');
+select throws_ok($$select public.complete_unit_with_metacognition('js-940','metacognition/experiment-v1',
+  array['none'],'')$$,'22023',null,'reject old reflection version');
+select throws_ok($$select public.complete_unit_with_metacognition('js-930','metacognition/experiment-ten-v1',
+  array['redraw'],'')$$,'22023',null,'no chapter 10 reflection in chapter 9');
+select throws_ok($$select public.save_practice_review('css-912','{}')$$,'23514',null,'no judge for guided practice');
+select throws_ok($$select public.save_practice_review('js-920',array['E_EXP_JS_HTML_OUTPUT'])$$,'23514',null,
+  'no cross-unit practice review');
+select throws_ok($$select public.log_experiment_survey_event('display', gen_random_uuid(),
+  '{"route_version":"route-spec/1.2","catalog_version":"experiment-todo/v2","data_version":"experiment-errors/v1",
+    "candidates":[{"node_id":"html-900","position":1,"startable":true,"reasons":[]}]}')$$,
+  '23514',null,'reject a stale display');
+select throws_ok($$select public.log_experiment_survey_event('start',gen_random_uuid(),
+  '{"node_id":"js-930","entry":"list","material_version":"experiment-lessons/v13",
+    "question_set_version":"quiz-js-930/v1.0"}')$$,'23514',null,'reject wrong material');
+select throws_ok($$select public.log_experiment_survey_event('start',gen_random_uuid(),
+  '{"node_id":"css-912","entry":"list","material_version":"experiment-lessons/ten-v1",
+    "question_set_version":"quiz-css-911/v1.0"}')$$,'23514',null,'reject neighboring quiz');
+
+create function pg_temp.visit(unit text, entry text default 'list') returns uuid language plpgsql as $$
+declare
+  display_id uuid;
+  visit_id uuid := gen_random_uuid();
+begin
+  if entry='recommendation' then
+    display_id := gen_random_uuid();
+    perform public.log_experiment_survey_event('display',display_id,jsonb_build_object(
+      'catalog_version','experiment-ten/v1','route_version','route-spec/1.2','data_version','experiment-ten-errors/v1',
+      'candidates',jsonb_build_array(jsonb_build_object('node_id',unit,'position',1,'startable',true,
+        'reasons',array['DIAGNOSIS_START']))));
+  end if;
+  perform public.log_experiment_survey_event('start',visit_id,jsonb_build_object(
+    'node_id',unit,'entry',entry,'display_id',display_id,'material_version','experiment-lessons/ten-v1',
+    'question_set_version','quiz-'||unit||'/v1.0'));
+  return visit_id;
+end;
+$$;
+create function pg_temp.metric(visit uuid, kind text, payload jsonb) returns void language sql as $$
+  select public.record_learning_metric((public.get_experiment_progress()->>'metrics_scope')::uuid,
+    gen_random_uuid(),visit,kind,payload);
+$$;
+create function pg_temp.run_course(skip boolean) returns void language plpgsql as $$
+declare
+  item record;
+  visit uuid;
+  code text;
+begin
+  -- Expectations independent of the provisioned catalog.
+  for item in select * from (values
+    ('html-900','html-structure',null::text[],null::text),
+    ('html-910','heading-paragraph','{}'::text[],null),
+    ('html-940','class-name','{}'::text[],null),
+    ('html-980','field-name',array['E_EXP_FORM_INPUT_NAME'],'js-910'),
+    ('css-911','box-model',array['E_EXP_CSS_DECLARATION_SEPARATOR'],'css-912'),
+    ('css-912','flex-axes',null,null),
+    ('js-910','branch',array['E_EXP_JS_DOM_SELECTOR'],'js-920'),
+    ('js-920','object-property',array['E_EXP_JS_EVENT_BINDING','E_EXP_JS_PREVENT_DEFAULT'],'js-930'),
+    ('js-930','append-text',array['E_EXP_JS_FORMDATA_KEY','E_EXP_JS_HTML_OUTPUT'],'js-940'),
+    ('js-940','redraw',null,null)
+  ) c(unit,concept,errors,target) loop
+    if skip and item.unit='html-900' then continue; end if;
+    if item.unit='css-912' then perform pg_temp.visit('css-911','support'); end if;
+    visit := pg_temp.visit(item.unit,case when item.unit=case when skip then 'html-910' else 'html-900' end
+      then 'recommendation' else 'list' end);
+    perform public.log_experiment_survey_event('stage',visit,'{"stage":"quiz"}');
+    perform pg_temp.metric(visit,'quiz','{"score":2,"passed":true,"max_score":3,"pass_score":2}');
+    perform public.log_experiment_survey_event('stage',visit,'{"stage":"practice"}');
+    if item.errors is not null then
+      perform pg_temp.metric(visit,'hint','{}');
+      perform pg_temp.metric(visit,'practice',coalesce((
+        select jsonb_object_agg(e,'detected') from unnest(item.errors) e),'{}'::jsonb));
+      perform public.save_practice_review(item.unit,item.errors);
+      foreach code in array item.errors loop
+        perform public.log_experiment_survey_event('error',gen_random_uuid(),jsonb_build_object(
+          'visit_id',visit,'origin','seeded','error_code',code,'explanation_shown',true,'review_shown',true));
+      end loop;
+    end if;
+    perform public.log_experiment_survey_event('stage',visit,'{"stage":"reflection"}');
+    if item.target is not null then
+      perform pg_temp.metric(visit,'preference',jsonb_build_object('action','select','target',item.target));
+    end if;
+    perform public.complete_unit_with_metacognition(item.unit,'metacognition/experiment-ten-v1',array[item.concept],'');
+    perform public.log_experiment_survey_event('complete',visit,'{}');
+  end loop;
+end;
+$$;
+create function pg_temp.ratings() returns jsonb language sql as $$
+  select jsonb_object_agg(q->>'id',4) from jsonb_array_elements(public.get_experiment_survey()->'questions') q
+    where (q->>'available')::boolean
+$$;
+
+select pg_temp.run_course(false);
+select is(jsonb_array_length(public.get_experiment_progress()->'completed_node_ids'),10,'ten distinct completions');
+select is(public.finish_experiment_learning()->>'version','follow-up/5','consent /6 issues form /5');
+select is(public.get_experiment_survey()->>'initial_node_id','html-900','first chapter start');
+select is(public.get_experiment_survey()->'sequence_node_ids',
+  '["html-900","html-910","html-940","html-980","css-911","css-912","js-910","js-920","js-930","js-940"]'::jsonb,
+  'one first visit per chapter including both split pairs');
+select is((select count(*)::int from jsonb_object_keys(pg_temp.ratings())),19,'all 19 questions eligible');
+select is((select jsonb_object_agg(q->>'id',q->>'reference_node_id')
+  from jsonb_array_elements(public.get_experiment_survey()->'questions') q
+  where q->>'id' like 'practice_difficulty_%'),
+  '{"practice_difficulty_html":"html-980","practice_difficulty_css":"css-912","practice_difficulty_js":"js-940"}'::jsonb,
+  'last practice per language includes guided practice');
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  pg_temp.ratings()-'learning_sequence_fit')$$,'22023',null,'incomplete answers blocked');
+select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,pg_temp.ratings())->'answers',
+  pg_temp.ratings(),'all 19 ratings accepted');
+select is(public.finish_experiment_learning(),public.get_experiment_survey(),'cannot issue a second form');
+select throws_ok('select public.export_experiment_analysis()','42501',null,'learner cannot export analysis');
+select throws_ok('select public.export_learning_metrics()','42501',null,'learner cannot export metrics');
+select throws_ok('select public.export_experiment_reflections()','42501',null,'learner cannot export reflections');
+
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000002","role":"authenticated"}';
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','partial','roles_correct');
+select pg_temp.run_course(true);
+select is(public.finish_experiment_learning()->>'initial_node_id','html-910','skip intro with valid diagnosis');
+select is(jsonb_array_length(public.get_experiment_survey()->'sequence_node_ids'),9,'no synthetic intro visit');
+select is(jsonb_array_length(public.get_experiment_progress()->'completed_node_ids'),9,'no synthetic intro credit');
+
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000005","role":"authenticated","session_id":"da100000-0000-4000-9000-000000000005"}';
+select set_config('test.snapshot',public.export_experiment_analysis()::text,true);
+select is(current_setting('test.snapshot')::jsonb #>> '{manifest,0,schema_version}','analysis/4','versioned export');
+select is(jsonb_array_length(current_setting('test.snapshot')::jsonb->'route_references'),21,
+  'two first recommendations and 19 first visits');
+select is(jsonb_array_length(current_setting('test.snapshot')::jsonb->'visits'),21,'include both support revisits');
+select is(jsonb_array_length(public.export_experiment_reflections()->'reflections'),10,
+  'only reflections with the additional consent');
+select public.withdraw_experiment_participant((public.export_experiment_reflections() #>> '{reflections,0,participant_id}')::uuid);
+select is(jsonb_array_length(public.export_experiment_reflections()->'reflections'),0,'withdrawal excludes reflections');
+select is(jsonb_array_length(public.export_experiment_analysis()->'visits'),10,'only the nine-unit learner and revisit');
+select is(jsonb_array_length(public.export_learning_metrics()->'events'),28,'9 quiz + 7 checks + 7 hints + 5 preferences');
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000001","role":"authenticated"}';
+select throws_ok('select public.get_experiment_progress()','42501',null,'withdrawn access denied');
+
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000003","role":"authenticated"}';
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','confident','roles_correct');
+select public.complete_experiment_unit(id) from unnest(array[
+  'html-910','html-940','html-980','css-911','css-912','js-910','js-920','js-930'
+]) as units(id);
+select throws_ok('select public.finish_experiment_learning()','PT409',null,'eight is incomplete even with exemption');
+select public.complete_experiment_unit('js-940');
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','confident','roles_unknown');
+select throws_ok('select public.finish_experiment_learning()','PT409',null,'latest diagnosis revokes exemption');
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','confident','roles_correct');
+select throws_ok(format('select pg_temp.metric(pg_temp.visit(%L),%L,%L)',u,'practice','{}'),
+  '22023',null,'no guided practice metric on '||u) from unnest(array['html-900','css-912','js-940']) u;
+select throws_ok($$select pg_temp.metric(pg_temp.visit('css-912'),'hint','{}')$$,'22023',null,'no guided hint');
+select throws_ok($$select pg_temp.metric(pg_temp.visit('js-930'),'preference','{"action":"select","target":"js-910"}')$$,
+  '22023',null,'wrong preference rejected');
+select throws_ok($$select pg_temp.metric(pg_temp.visit('js-930'),'practice','{"E_EXP_JS_FORMDATA_KEY":"detected"}')$$,
+  '22023',null,'missing second check rejected');
+select throws_ok($$select pg_temp.metric(pg_temp.visit('js-940'),'quiz',
+  '{"score":1,"passed":true,"max_score":3,"pass_score":2}')$$,'22023',null,'one point is not passing');
+select throws_ok($$select pg_temp.metric(pg_temp.visit('js-940'),'quiz',
+  '{"score":3,"passed":true,"max_score":3,"pass_score":2,"answer":"x"}')$$,'22023',null,'raw answers rejected');
+select is(public.get_experiment_progress()->'intro_quiz_failed','false'::jsonb,'no graded attempt');
+select pg_temp.metric(pg_temp.visit('html-900'),'quiz','{"score":1,"passed":false,"max_score":3,"pass_score":2}');
+select is(public.get_experiment_progress()->'intro_quiz_failed','true'::jsonb,'failed optional intro survives restore');
+select throws_ok('select public.finish_experiment_learning()','PT409',null,'failed optional intro blocks exemption');
+select pg_temp.metric(pg_temp.visit('html-900'),'quiz','{"score":2,"passed":true,"max_score":3,"pass_score":2}');
+select is(public.get_experiment_progress()->'intro_quiz_failed','false'::jsonb,'latest result takes priority');
+select public.complete_experiment_unit('html-900');
+select pg_temp.metric(pg_temp.visit('html-900'),'quiz','{"score":0,"passed":false,"max_score":3,"pass_score":2}');
+select is(public.finish_experiment_learning()->>'version','follow-up/5','failure on revisit cannot undo real completion');
+
+select * from finish();
+rollback;

@@ -3,6 +3,7 @@ import errorMappingsData from "../data/errorMappings";
 import { isLearningNodeId, type LearningNodeId } from "./mvpScope";
 import { getConceptReviewTargets } from "../features/learning/metacognition";
 import { EXPERIMENT_CATALOG_VERSION, EXPERIMENT_ERROR_DATA_VERSION } from "./experimentCurriculum";
+import { TEN_CATALOG_VERSION, TEN_ERROR_DATA_VERSION } from "./tenCurriculum";
 import {
   ROUTE_SPEC_VERSION,
   type RecommendationReason,
@@ -34,6 +35,11 @@ import {
 // 今回の生成結果が使ったエラー対応データの版を、そのまま出力へ記録する。
 export const ROUTE_DATA_VERSION = errorMappingsData.version;
 
+function errorDataVersion(catalogVersion: string) {
+  if (catalogVersion === TEN_CATALOG_VERSION) return TEN_ERROR_DATA_VERSION;
+  return catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_ERROR_DATA_VERSION : ROUTE_DATA_VERSION;
+}
+
 // 処理途中で続行できない問題が起きたとき、部分的なルートを残さず統一形式のエラーを返す。
 function createErrorResult(
   input: RouteGenerationInput,
@@ -42,7 +48,7 @@ function createErrorResult(
   return {
     specVersion: ROUTE_SPEC_VERSION,
     catalogVersion: input.catalog.catalogVersion,
-    dataVersion: input.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_ERROR_DATA_VERSION : ROUTE_DATA_VERSION,
+    dataVersion: errorDataVersion(input.catalog.catalogVersion),
     status: "error",
     nextNodeId: null,
     effectiveAssumedNodeIds: [],
@@ -452,7 +458,7 @@ export function routeGenerator(
   return {
     specVersion: ROUTE_SPEC_VERSION,
     catalogVersion: input.catalog.catalogVersion,
-    dataVersion: input.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_ERROR_DATA_VERSION : ROUTE_DATA_VERSION,
+    dataVersion: errorDataVersion(input.catalog.catalogVersion),
     status,
     // 完了時は次ノードなし。それ以外はルート先頭を次の学習候補とする。
     nextNodeId: status === "completed" ? null : (route[0]?.nodeId ?? null),

@@ -1,4 +1,5 @@
-import { EXPERIMENT_CURRICULUM, experimentRouteCatalog, isExperimentNodeId } from '../../domain/experimentCurriculum'
+import { EXPERIMENT_CATALOG_VERSION, EXPERIMENT_CURRICULUM, experimentRouteCatalog } from '../../domain/experimentCurriculum'
+import { TEN_CATALOG_VERSION, TEN_CURRICULUM, TEN_INTRO_ID, isTenNodeId, tenRouteCatalog } from '../../domain/tenCurriculum'
 import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
 import { isLearningNodeId, type LearningNodeId } from '../../domain/mvpScope'
 import { getConceptReviewTargets, METACOGNITION_NONE } from '../learning/metacognition'
@@ -37,6 +38,7 @@ interface ConceptReflection {
 export interface RouteRuntimeState {
   catalog: RouteCatalog
   diagnosis: StartNodeDecision | null
+  introQuizFailed?: boolean
   progress: RouteProgressState
   quizResults: QuizResult[]
   errorHistory: ErrorHistoryEntry[]
@@ -68,7 +70,10 @@ function withGeneratedRoute(state: Omit<RouteRuntimeState, 'result'>): RouteRunt
   const { catalog, diagnosis, progress, quizResults, errorHistory, latestReflection, conceptReflections } = state
   const input: RouteGenerationInput = {
     catalog,
-    diagnosis,
+    // A restored failure invalidates the skip without fabricating a quiz event.
+    diagnosis: state.introQuizFailed && diagnosis
+      ? { ...diagnosis, startNodeId: TEN_INTRO_ID, assumedNodeIds: [] }
+      : diagnosis,
     progress,
     quizResults,
     errorHistory,
@@ -84,9 +89,10 @@ function withGeneratedRoute(state: Omit<RouteRuntimeState, 'result'>): RouteRunt
 }
 
 export function createInitialRouteRuntimeState(
-  curriculum?: typeof EXPERIMENT_CURRICULUM,
+  curriculum?: typeof EXPERIMENT_CURRICULUM | typeof TEN_CURRICULUM,
 ): RouteRuntimeState {
-  const catalog = curriculum === EXPERIMENT_CURRICULUM ? experimentRouteCatalog : getMvpRouteCatalog()
+  const catalog = curriculum === TEN_CURRICULUM ? tenRouteCatalog
+    : curriculum === EXPERIMENT_CURRICULUM ? experimentRouteCatalog : getMvpRouteCatalog()
   const progress: RouteProgressState = {
     completedNodeIds: [],
     assumedNodeIds: [],
@@ -119,14 +125,17 @@ export function pickRouteDiagnosisAnswers(
 export function applyDiagnosis(
   state: RouteRuntimeState,
   answers: DiagnosisAnswers,
+  introQuizFailed = false,
 ): RouteRuntimeState {
-  const diagnosis = decideStartNode(answers, state.catalog === experimentRouteCatalog)
+  const ten = state.catalog.catalogVersion === TEN_CATALOG_VERSION
+  const diagnosis = decideStartNode(answers, ten ? TEN_CURRICULUM : state.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION)
+  const failed = ten && introQuizFailed && !state.quizResults.some(result => result.nodeId === TEN_INTRO_ID && result.passed)
   const progress = {
     ...state.progress,
-    assumedNodeIds: [...diagnosis.assumedNodeIds],
+    assumedNodeIds: failed ? [] : [...diagnosis.assumedNodeIds],
   }
 
-  return withGeneratedRoute({ ...state, diagnosis, progress })
+  return withGeneratedRoute({ ...state, diagnosis, progress, ...(ten && { introQuizFailed: failed }) })
 }
 
 export function startRouteNode(
@@ -135,7 +144,7 @@ export function startRouteNode(
 ): RouteRuntimeState {
   if (!state.catalog.nodes.some(node => node.nodeId === nodeId)) return state
   const progress = { ...state.progress, inProgressNodeId: nodeId }
-  return state.catalog === experimentRouteCatalog
+  return state.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION || state.catalog.catalogVersion === TEN_CATALOG_VERSION
     ? withGeneratedRoute({ ...state, progress })
     : { ...state, progress }
 }
@@ -183,12 +192,12 @@ export function toRouteQuizResult(attempt: QuizAttemptResult): QuizResult {
   }
 
   const incorrectIds = new Set(attempt.incorrectQuestionIds)
-  const incorrectPrerequisites = quiz.questions
-    .filter(question => incorrectIds.has(question.questionId))
-    .flatMap(question => question.relatedPrerequisiteNodeIds.map(nodeId => ({
-      nodeId,
-      questionId: question.questionId,
-    })))
+  const incorrect = quiz.questions.filter(question => incorrectIds.has(question.questionId))
+  if (isTenNodeId(attempt.nodeId)) result.incorrectQuestionIds = incorrect.map(question => question.questionId)
+  const incorrectPrerequisites = incorrect.flatMap(question => question.relatedPrerequisiteNodeIds.map(nodeId => ({
+    nodeId,
+    questionId: question.questionId,
+  })))
 
   if (incorrectPrerequisites.length > 0) {
     result.auxiliaryReview = { questionSetVersion: quiz.questionSetVersion, incorrectPrerequisites }
@@ -200,7 +209,10 @@ export function recordQuizAttempt(
   state: RouteRuntimeState,
   attempt: QuizAttemptResult,
 ): RouteRuntimeState {
-  if (state.processedQuizAttemptIds.includes(attempt.attemptId)) return state
+  if (!state.catalog.nodes.some(node => node.nodeId === attempt.nodeId)
+    || state.processedQuizAttemptIds.includes(attempt.attemptId)) return state
+  const restoreSkip = state.introQuizFailed && attempt.nodeId === TEN_INTRO_ID && attempt.passed
+    && attempt.questionSetVersion === resolveQuizByNodeId(TEN_INTRO_ID)?.questionSetVersion
 
   const quizResult = toRouteQuizResult(attempt)
   const quizResults = [
@@ -214,6 +226,10 @@ export function recordQuizAttempt(
     ...state,
     quizResults,
     processedQuizAttemptIds: [...state.processedQuizAttemptIds, attempt.attemptId],
+    ...(restoreSkip && {
+      introQuizFailed: false,
+      progress: { ...state.progress, assumedNodeIds: [...(state.diagnosis?.assumedNodeIds ?? [])] },
+    }),
   })
 }
 
@@ -232,7 +248,7 @@ export function recordPracticeErrorCheck(
   checkedAt: string,
 ): RouteRuntimeState {
   const isLegacyError = errorId === SUBMISSION_NESTING_ERROR_ID || errorId === CSS_MISSING_SEMICOLON_ERROR_ID
-  const accepted = state.catalog === experimentRouteCatalog
+  const accepted = state.catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION || state.catalog.catalogVersion === TEN_CATALOG_VERSION
     ? EXPERIMENT_PRACTICE_ERRORS.some(error => error.errorId === errorId)
     : isLegacyError
   if (!accepted) return state
@@ -269,7 +285,7 @@ export function recordRouteReflection(
   selection: readonly string[] | undefined,
   submittedAt: string,
 ): RouteRuntimeState {
-  if (selection === undefined || !isLearningNodeId(nodeId) || (state.catalog === experimentRouteCatalog) !== isExperimentNodeId(nodeId)) return state
+  if (selection === undefined || !isLearningNodeId(nodeId) || !state.catalog.nodes.some(node => node.nodeId === nodeId)) return state
   const timestamp = Date.parse(submittedAt)
   if (!Number.isFinite(timestamp)) return state
   if (state.latestReflection && timestamp < Date.parse(state.latestReflection.submittedAt)) return state
