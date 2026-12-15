@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { csvExports, writeExport } from '../research-csv-export.mjs'
 import { parseResearchDataset, loadSelection } from './dataset.mjs'
+import { reports, questionReport } from './reports.mjs'
+import { summarize } from './summary.mjs'
 
 const exportedAt = '2026-12-12T19:26:45.123456+00:00'
 const questionText = 'HTMLの教材で、どこに「難しい」と感じましたか。\r\n見出し "と" 段落'
@@ -307,4 +309,102 @@ it('新版は開始候補と経路を本人の発行票に限って照合し、�
   data.route_references = []
   const missing = await exportedFiles(data)
   expect(() => parseResearchDataset(missing)).toThrow('対象と参照')
+})
+
+function experienceDataset(mixed = false) {
+  const data = analysis(mixed ? 'analysis/4' : 'analysis/3')
+  const survey_version = 'follow-up/6'
+  const ticket = { participant_id: 'participant-a', survey_id: 'survey-a', survey_version }
+  const questions = [
+    ['app_usability', 'learning_started'], ['initial_recommendation_fit', 'initial_recommendation'],
+    ['next_clarity', 'recommendation'], ['reason_understanding', 'reason'],
+    ['recommendation_acceptance', 'recommendation'], ['reason_acceptance', 'reason'],
+    ['timing_fit', 'completed_recommendation'], ['learning_sequence_fit', 'first_visits'],
+    ...['material', 'practice'].flatMap(kind => ['html', 'css', 'js'].map(language =>
+      [kind + '_difficulty_' + language, kind + '_' + language])),
+    ['error_explanation', 'explanation'], ['review_guidance', 'review'],
+    ['reflection_understanding', 'reflection'], ['reflection_future_practice', 'reflection'],
+    ['continuation_intent', 'learning_started'], ['learning_continuation_intent', 'learning_started'],
+  ]
+  data.surveys = [{ ...ticket, submitted: true }]
+  data.questions = questions.map(([question_id, target], i) => ({
+    survey_version, question_id, target, position: i + 1, question_text: question_id, scale,
+  }))
+  data.answers = questions.map(([question_id]) => ({ ...ticket, question_id, state: 'answered', score: 5 }))
+  const { participant_id } = ticket
+  for (const [i, node_id] of ['html-910', 'css-911', 'js-910'].entries()) {
+    const visit_id = 'v' + i
+    data.visits.push({ participant_id, visit_id, node_id, entry: 'list', completed: true, visit_sequence: i + 2 })
+    data.visit_stages.push({ participant_id, visit_id, stage: 'practice' })
+  }
+  data.visit_stages.push({ participant_id, visit_id: 'v0', stage: 'reflection' })
+  // The explanation and review were encountered on different visits.
+  data.errors.push({ ...data.errors[0], error_id: 'review', visit_id: 'v1', origin: 'seeded',
+    explanation_shown: false, review_shown: true })
+  if (mixed) {
+    const old = { participant_id: 'participant-b', survey_id: 'survey-b', survey_version: 'follow-up/5' }
+    data.route_references = []
+    data.surveys.push({ ...old, submitted: false })
+    for (const question of data.questions.filter(q => ['initial_recommendation', 'first_visits', 'explanation'].includes(q.target))) {
+      data.questions.push({ ...question, survey_version: old.survey_version })
+      data.answers.push({ ...old, question_id: question.question_id, state: 'not_applicable' })
+    }
+  }
+  return data
+}
+
+it.each([false, true])('アプリ全体の20問を個別参照なしで読み、支援の回答を由来や旧票と混ぜない（旧票あり %s）', async mixed => {
+  const { tables } = parseResearchDataset(await exportedFiles(experienceDataset(mixed)))
+  const list = reports(tables)
+  const find = id => list.find(r => r.id === id)
+  const refs = find('references').rows.filter(r => r[0] === 'participant-a')
+  expect(refs).toHaveLength(20)
+  for (const row of refs) {
+    expect(row[6]).toBe('アプリ全体')
+    expect([row[5], ...row.slice(7, 18)].every(value => value == null || value === '')).toBe(true)
+  }
+  const people = find('comparison')
+  expect(people.rows[0][people.fields.indexOf('アプリの使いやすさ・点数')]).toBe('5')
+  expect(people.rows[0][people.fields.indexOf('発行時の初回開始順')]).toBe('アプリ全体')
+  expect(people.rows[0][people.fields.indexOf('参照エラーID')]).toBe('個別参照なし')
+  expect(find('revised').rows[0].slice(1, 5)).toEqual(['5', '5', '5', '5'])
+  const items = summarize(tables, {}).questions.filter(q => q.question_id === 'error_explanation')
+  const app = items.filter(q => q.survey_version === 'follow-up/6')
+  expect(app).toMatchObject([{ applicable: 1, counts: { answered: 1 }, median: 5 }])
+  expect(app[0].originLabel).toBeUndefined()
+  expect(questionReport(items).rows.filter(row => row[0] === 'follow-up/6')).toHaveLength(scale.length)
+  if (mixed) expect(items.find(q => q.originLabel === '参照なし').counts.not_applicable).toBe(1)
+})
+
+it('アプリ全体の票に推薦・エラー・履修・経路の個別参照や旧版の無回答を混入させない', async () => {
+  for (const mutate of [
+    data => { data.surveys[0].error_id = 'error-a' },
+    data => Object.assign(data.surveys[0], { display_id: 'display-a', node_id: 'html-800' }),
+    data => { data.answers[8].reference_visit_id = 'visit-a' },
+    data => data.route_references.push({ ...data.answers[1], position: 1, display_id: 'display-a', node_id: 'html-800' }),
+    data => Object.assign(data.answers[0], { state: 'unanswered', score: null }),
+    data => { data.questions.splice(19, 1); data.answers.splice(19, 1) },
+  ]) {
+    const data = experienceDataset(true)
+    mutate(data)
+    const files = await exportedFiles(data)
+    expect(() => parseResearchDataset(files)).toThrow(/アプリ全体|経路参照/)
+  }
+})
+
+it('利用期間中の表示・選択・到達の有無で対象外と未提出を分ける', async () => {
+  const data = experienceDataset()
+  data.surveys[0].submitted = false
+  data.candidates[0].reason_codes = []
+  data.visits[0].completed = false
+  data.errors[1].origin = 'unknown'
+  data.visit_stages = data.visit_stages.filter(row => row.visit_id !== 'v1')
+  for (const row of data.answers) Object.assign(row, { state: 'unsubmitted', score: null })
+  const missing = await exportedFiles(data)
+  expect(() => parseResearchDataset(missing)).toThrow('設問の対象と学習記録')
+  const absent = ['reason_understanding', 'reason_acceptance', 'timing_fit', 'review_guidance', 'practice_difficulty_css']
+  for (const row of data.answers) if (absent.includes(row.question_id)) row.state = 'not_applicable'
+  const { tables } = parseResearchDataset(await exportedFiles(data))
+  expect(tables.answers.filter(a => a.state === 'unsubmitted')).toHaveLength(15)
+  expect(tables.answers.find(a => a.question_id === 'material_difficulty_css').state).toBe('unsubmitted')
 })
