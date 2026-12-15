@@ -21,7 +21,7 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
     {
       sectionId: 'js-810-goal', title: '6.1　入力した用事を欄の下にも表示する',
       blocks: [
-        paragraph('「本を返す」と打った後、登録する前にその内容を確認できるようにしましょう。第6章で使った入力欄とボタンの下に、確認用の段落を置きます。'),
+        paragraph('用事を登録する前に、入力した内容を確認できるようにしましょう。第4章で作った入力欄とボタンの下に、確認用の段落を置きます。'),
         paragraph('HTMLで三つの部品を用意し、**JavaScript** でボタンを押したときの動きを決めます。入力欄の文字を読み取り、段落に写すという手順です。'),
         paragraph('一度表示した用事を欄で書き換えると、段落の文字もすぐに変わるでしょうか。'),
       ],
@@ -44,7 +44,7 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
       blocks: [
         paragraph('ブラウザーはHTMLを読み、文書や要素をプログラムで扱える形にします。この仕組みを **DOM** と呼びます。'),
         paragraph('情報や機能をまとめたものが **オブジェクト** です。文書を表す `document` には要素を探す機能 `querySelector` があり、ドット `.` でつないで使います。'),
-        paragraph('`querySelector` の丸括弧の中には、CSSでも使ったセレクタを書きます。引用符で囲んだ文字列の先頭が `#` なら `id`、`.` ならクラス名で探します。'),
+        paragraph('`querySelector` の丸括弧の中には、どの要素を探すかを表す **セレクタ** を引用符で囲んで書きます。入力欄の `id` が `task-text` なら、名前の前に `#` を付けて `"#task-text"` と書きます。'),
         {
           kind: 'exampleRef', exampleNumber: '16', inputLine: '<input id=',
           focus: { language: 'javascript', from: 'const field =', to: 'const preview =' },
@@ -56,7 +56,7 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
           kind: 'table', headers: ['探す場所', 'セレクタ', '見つけた要素の呼び名'],
           rows: [['入力欄', '`#task-text`', '`field`'], ['ボタン', '`#show`', '`button`'], ['段落', '`#preview`', '`preview`']],
         },
-        detail('引用符とドットの読み方', '文字列は `\'#task-text\'` と `"#task-text"` のどちらでも書けます。`document.querySelector(\'.task\')` では、引用符の外のドットは機能を選ぶ記号で、中のドットはクラス名で探す印です。'),
+        detail('引用符とドットの読み方', '文字列は `\'#task-text\'` と `"#task-text"` のどちらでも書けます。同じ種類の要素に `class="task"` という共通の目印を付けた場合は、`document.querySelector(\'.task\')` と書けます。引用符の外のドットは機能を選ぶ記号で、中のドットはクラス名で探す印です。'),
       ],
     },
     {

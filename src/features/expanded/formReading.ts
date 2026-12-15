@@ -11,7 +11,7 @@ export function formReading(base: LearningMaterialDefinition): LearningMaterialD
     {
       sectionId: 'html-880-purpose', title: '4.1　一覧に加えたい用事を入力する',
       blocks: [
-        paragraph('これまでは、新しい用事ができるたびにHTMLに `li` を書き足していました。使う人が画面から「本を返す」と入力できれば、毎回HTMLを開かずに済みます。'),
+        paragraph('段落に「本を返す」と書けば、ページを開くとその用事が読めます。ところが、用事を思い出すたびにHTMLを書き直すのは大変です。ページを開いたまま、新しい用事を入力できるようにしましょう。'),
         paragraph('まずは入力欄と「追加」ボタンを作ります。この二つをひと組にして、入力した内容をまとめて渡せるようにするのが **フォーム** です。`<form>` から `</form>` までに何が入っているか、画面と見比べてください。'),
         { kind: 'code', language: 'html', previewLabel: '用事を入力するフォーム',
           content: '<form>\n  <label for="task-text">やること</label>\n  <input type="text" id="task-text" name="task">\n  <button type="submit">追加</button>\n</form>' },

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { MaterialCode, MaterialText } from '../../components/MaterialText'
 import { CssDiagram } from './CssDiagram'
 import { check, pages, preview, source, type Lesson } from './model'
@@ -22,19 +22,25 @@ function Output({ title, code }: { title: string; code: ReturnType<typeof source
 }
 
 export type Draft = { input: string; choice?: number; graded?: boolean; checked?: boolean; seen?: boolean }
-export function Lab({ lesson, draft, save, review }: {
+export function Lab({ lesson, draft, save, review, canReview, onReread }: {
   lesson: Lesson
   draft: Draft
   save: (patch: Partial<Draft>) => void
   review: (id: string) => void
+  canReview?: (id: string) => boolean
+  onReread?: () => void
 }) {
+  const tokenId = useId()
+  const sampleResult = useRef<HTMLDivElement>(null)
   const [question, choices, key, why] = lesson.quiz
   const feedback = draft.checked ? check(lesson, draft.input) : null
   const sample = source(lesson)
   const practice = source(lesson, lesson.template)
   const goBack = <div className="lab-actions">
-    <button type="button" onClick={() => document.getElementById('course-heading')?.focus()}>この節の説明を読み直す</button>
-    <button type="button" onClick={() => review(lesson.review)}>復習する {pages.find(p => p.id === lesson.review)?.title}</button>
+    <button type="button" onClick={onReread ?? (() => document.getElementById('course-heading')?.focus())}>この節の説明を読み直す</button>
+    {(!canReview || canReview(lesson.review)) && <button type="button" onClick={() => review(lesson.review)}>
+      復習する {pages.find(p => p.id === lesson.review)?.title}
+    </button>}
   </div>
 
   return <div className="lab">
@@ -45,11 +51,11 @@ export function Lab({ lesson, draft, save, review }: {
           <h3>実行する前に考えてみよう</h3>
           <p><MaterialText>{lesson.predict}</MaterialText></p>
           {draft.seen ? <>
-            <div id="sample-result" tabIndex={-1}><Output title="見本の実行結果" code={sample} /></div>
+            <div ref={sampleResult} tabIndex={-1}><Output title="見本の実行結果" code={sample} /></div>
             <details className="material-details"><summary>答えと理由を読む</summary><p>{lesson.reason}</p></details>
           </> : <button className="solid" onClick={() => {
             save({ seen: true })
-            requestAnimationFrame(() => document.getElementById('sample-result')?.focus())
+            requestAnimationFrame(() => sampleResult.current?.focus())
           }}>見本を実行する</button>}
         </div>
       </div>
@@ -60,7 +66,7 @@ export function Lab({ lesson, draft, save, review }: {
       <h2>理解を確かめる</h2>
       <fieldset><legend><MaterialText>{question}</MaterialText></legend>
         {choices.map((value, i) => <label key={value} className="lab-choice">
-          <input type="radio" name="answer" checked={draft.choice === i}
+          <input type="radio" name={tokenId} checked={draft.choice === i}
             onChange={() => save({ choice: i, graded: false })} /> <code>{value}</code>
         </label>)}
       </fieldset>
@@ -69,7 +75,7 @@ export function Lab({ lesson, draft, save, review }: {
       <div role="status">{draft.graded && <p>{draft.choice === key ? '正解です。' : 'もう一度考えましょう。'}<MaterialText>{why}</MaterialText></p>}</div>
       {draft.graded && draft.choice !== key && goBack}
     </section>
-    <section id="lab-practice" tabIndex={-1}>
+    <section tabIndex={-1}>
       <h2>一か所変えて試す</h2>
       <p><MaterialText>{lesson.task}</MaterialText></p>
       <details className="material-details"><summary>ヒントを読む</summary><p>{lesson.edit.hint}</p></details>
@@ -80,8 +86,8 @@ export function Lab({ lesson, draft, save, review }: {
           : <Code code={practice} />}</div>
         <div>
           <form onSubmit={event => { event.preventDefault(); save({ checked: true }) }}>
-            <label htmlFor="token">□ に入れるコード</label>
-            <select id="token" value={draft.input}
+            <label htmlFor={tokenId}>□ に入れるコード</label>
+            <select id={tokenId} value={draft.input}
               onChange={event => save({ input: event.target.value, checked: false })}>
               <option value="">選んでください</option>
               {lesson.edit.choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}

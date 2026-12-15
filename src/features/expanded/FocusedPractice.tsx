@@ -99,12 +99,28 @@ function Example({ practice, code, title }: { practice: Practice; code: string; 
   </div>
 }
 
-export function FocusedPractice({ number, draft, save, review, onComplete }: {
+export function FocusedPracticeSummary({ number, code }: { number: number; code?: string }) {
+  const practice = practices[number]
+  if (!practice) return null
+  const selected = practice.choices.find(([choice]) => choice === code)
+  return <>
+    <h3>{practice.title}</h3>
+    <p><MaterialText>{practice.goal}</MaterialText></p>
+    {selected && <>
+      <h3>選んだコード</h3>
+      <pre tabIndex={0} aria-label="選んだコード"><code>{selected[0]}</code></pre>
+      <p><MaterialText>{selected[1]}</MaterialText></p>
+    </>}
+  </>
+}
+
+export function FocusedPractice({ number, draft, save, review, onComplete, canReview }: {
   number: number
   draft: Draft
   save: (patch: Partial<Draft>) => void
   review: (id: string) => void
   onComplete: () => void
+  canReview?: (id: string) => boolean
 }) {
   const firstChoice = useRef<HTMLInputElement>(null)
   const practice = practices[number]
@@ -156,7 +172,7 @@ export function FocusedPractice({ number, draft, save, review, onComplete }: {
     <section>
       <h2>復習する</h2>
       <div className="lab-actions">
-        {practice.review.map(id =>
+        {practice.review.filter(id => !canReview || canReview(id)).map(id =>
           <button type="button" key={id} onClick={() => review(id)}>{pages.find(page => page.id === id)?.title}</button>)}
       </div>
     </section>

@@ -77,11 +77,12 @@ document.querySelector("#result").textContent =
   },
 ]
 
-export function Transfer({ project, value, save, review }: {
+export function Transfer({ project, value, save, review, canReview }: {
   project: typeof projects[number]
   value?: string
   save: (code: string) => void
   review: (id: string) => void
+  canReview?: (id: string) => boolean
 }) {
   const code = value ?? project.start
   const [run, setRun] = useState<{ channel: string; issues: ReturnType<typeof checkPracticeSource> }>()
@@ -123,7 +124,7 @@ export function Transfer({ project, value, save, review }: {
         srcDoc={js ? createPracticeRuntimePreviewDocument(code, run.channel) : createPracticePreviewDocument(code)} />}
     <p>自動チェックは一部の書き方に限ります。次の結果と自分で比べてください。</p>
     <p>{project.observe}</p>
-    <div className="lab-actions">{project.review.map(id => <button key={id} onClick={() => review(id)}>
+    <div className="lab-actions">{project.review.filter(id => !canReview || canReview(id)).map(id => <button type="button" key={id} onClick={() => review(id)}>
       復習 · {pages.find(p => p.id === id)?.title}</button>)}</div>
     <details className="material-details"><summary>記入例と理由</summary>
       <MaterialCode language={js ? 'JavaScript' : project.chapter === 4 ? 'HTML' : 'CSS'}>{project.example}</MaterialCode>

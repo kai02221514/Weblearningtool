@@ -1,0 +1,56 @@
+.expanded-course .ten-reading,
+.expanded-course .ten-guided-header {
+  width: min(94%, 65rem);
+  margin: 1.2rem auto 3rem;
+  min-width: 0;
+}
+.expanded-course .ten-reading.ten-review,
+.expanded-course .course.ten-reflection {
+  width: 100%;
+  margin: 0;
+}
+.expanded-course .ten-reading header {
+  margin: 1.25rem 0;
+}
+.expanded-course .ten-reading h1 {
+  font-size: clamp(1.15rem, 3vw, 1.5rem);
+  margin-bottom: .7rem;
+  scroll-margin-top: 1rem;
+}
+.expanded-course .ten-guided-header {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  margin-bottom: 1rem;
+}
+.expanded-course .ten-guided-header .learning-flow { width: 100%; }
+.expanded-course .ten-section-picker,
+.expanded-course .ten-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin-block: 1rem;
+}
+.expanded-course .ten-controls { justify-content: space-between; }
+.expanded-course .ten-controls button,
+.expanded-course .ten-reflection button {
+  min-height: 2.5rem;
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.expanded-course .ten-section-picker span { font-size: .92rem; color: #126565; }
+.expanded-course .ten-section-picker select {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 18rem;
+  padding: .55rem .8rem;
+  background: white;
+  border: 1px solid #afc6db;
+  border-radius: .5rem;
+}
+.expanded-course .ten-reflection h2 { font-size: 1.1rem; }
+.expanded-course .ten-reflection p { margin: .5rem 0 .8rem; }
+.expanded-course .ten-reflection > button { margin-top: .75rem; }

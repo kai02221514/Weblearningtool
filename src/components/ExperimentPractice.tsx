@@ -26,6 +26,8 @@ const sourceLanguages: readonly PracticeSourceLanguage[] = ['HTML', 'CSS', 'Java
 
 interface Props {
   challenge: ExperimentPracticeChallengeDefinition
+  resourceNodes?: typeof experimentLearningNodes
+  example?: { label: string; open: () => void }
   draftCode?: string
   navigationPending?: boolean
   surveyError?: string
@@ -43,7 +45,7 @@ interface Props {
 }
 
 export function ExperimentPractice({
-  challenge, draftCode, navigationPending = false, surveyError, onDraftChange,
+  challenge, resourceNodes: related, example, draftCode, navigationPending = false, surveyError, onDraftChange,
   onDashboard, onComplete, onStartLearning, onErrorReview = onStartLearning, reviewTarget, canStartLearning,
   onErrorCheck, onErrorDisplay, onHint, onPracticeCheck,
 }: Props) {
@@ -67,7 +69,7 @@ export function ExperimentPractice({
   if (isJavaScript) previewSandbox = 'allow-scripts allow-forms'
   else if (challenge.nodeId === 'html-880') previewSandbox = 'allow-forms'
   const currentNode = experimentLearningNodes.find(node => node.id === challenge.nodeId)
-  const resourceNodes = experimentLearningNodes.filter(node => currentNode?.prerequisites.includes(node.id))
+  const resourceNodes = related ?? experimentLearningNodes.filter(node => currentNode?.prerequisites.includes(node.id))
   const detected = checks.filter(error => error.status === 'detected')
 
   useEffect(() => {
@@ -276,6 +278,11 @@ export function ExperimentPractice({
           </CardHeader>
           <CardContent className="space-y-3">
             <PracticeEditSteps challenge={challenge} editor={navigationPending ? undefined : { code, focus: focusEditor }} />
+            {example && (
+              <Button type="button" variant="outline" disabled={navigationPending} onClick={example.open}>
+                {example.label}
+              </Button>
+            )}
             <details className="practice-preview-steps">
               <summary>プレビューの確認手順</summary>
               <PracticePreviewSteps challenge={challenge} />

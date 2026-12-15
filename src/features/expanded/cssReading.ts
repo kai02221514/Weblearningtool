@@ -20,7 +20,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-purpose', title: '5.1　先に取り組む用事に目印を付ける',
       blocks: [
-        paragraph('用事を入力する欄ができたので、今度は一覧を見やすくしましょう。第3章では「掃除」と「読書」に同じクラス名を付けて下線を引きました。今回は、先に取り組む「見本を読む」だけを紺色にします。'),
+        paragraph('用事の一覧を開いたとき、先に取り組む一件がすぐに見つかるようにしましょう。第3章では「掃除」と「読書」に同じクラス名を付けて下線を引きました。今回は「見本を読む」だけを紺色にします。'),
         paragraph('まず、二つの `li` の開始タグを比べてください。一件目だけに `class="task"` と書いてあります。`class` は、同じ扱いにしたい要素に共通の名前を付けるための属性です。引用符で囲んだ `task` が、その名前（クラス名）です。'),
         {
           ...examples.get('11')!, title: '見本11　HTMLだけで作った一覧',
@@ -103,7 +103,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-focus', title: '5.6　キーボードで操作する場所に輪郭を付ける',
       blocks: [
-        paragraph('用事を入力してTabキーを押したとき、次に操作できるボタンはどこでしょうか。'),
+        paragraph('見本15には、用事を入力する欄 `input` と「追加」ボタン `button` があります。欄に文字を入力してTabキーを押すと、次に操作できるのはどちらでしょうか。'),
         paragraph('キーボードの操作を受け付ける位置を **フォーカス** と呼びます。見本では青い輪郭が目印です。'),
         {
           ...examples.get('15')!, title: '見本15　入力欄からボタンへ移動する',
@@ -117,7 +117,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
           rows: [['`input:focus-visible`', '「やること」の入力欄'], ['`button:focus-visible`', '「追加」ボタン']],
         },
         { kind: 'paragraph', summary: '輪郭の太さ、色、位置の指定を読み解く', content: '`outline` は輪郭です。`2px solid #1456a0` は、太さが2ピクセルの実線で、色は青という指定です。ここでの `#` は色を表す番号の先頭に付きます。`outline-offset` は部品から輪郭までの間隔です。' },
-        paragraph('輪郭がボタンに移っても、文字は欄に残ります。次の章ではその文字をJavaScriptで読み取り、欄の下にも表示します。'),
+        paragraph('青い輪郭が「追加」に移っても、文字は欄に残ります。輪郭を目で追うと、次のキー操作を受け付ける場所が分かります。'),
       ],
     },
   ]

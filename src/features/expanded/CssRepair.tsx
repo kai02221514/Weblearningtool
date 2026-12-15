@@ -7,10 +7,11 @@ const original = exampleSources(chapters[4].material).get('13')!
 const html = original.html.replace('class="task"', 'class="today"')
 const choices = ['#today', '.today', 'li']
 
-export function CssRepair({ draft, save, review }: {
+export function CssRepair({ draft, save, review, canReview }: {
   draft?: Draft
   save: (draft: Draft) => void
   review: (id: string) => void
+  canReview?: (id: string) => boolean
 }) {
   const selected = draft?.input ?? ''
   const css = original.css!.replace('.task', selected)
@@ -36,7 +37,7 @@ export function CssRepair({ draft, save, review }: {
           <MaterialCode language="CSS">{css}</MaterialCode>
           <div className="lab-output"><iframe title="選んだセレクタの実行結果" sandbox="" srcDoc={preview({ html, css })} /></div>
         </div>
-        {selected !== '.today' && <button onClick={() => review('select')}>5.2でセレクタを復習する</button>}
+        {selected !== '.today' && (!canReview || canReview('select')) && <button onClick={() => review('select')}>5.2でセレクタを復習する</button>}
       </>}
     </section>
   </div>
