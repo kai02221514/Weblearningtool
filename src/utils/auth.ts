@@ -1,3 +1,4 @@
+import { DiagnosisFixedError } from './diagnosisFixedError'
 import { TEN_CATALOG_VERSION, TEN_CURRICULUM } from '../domain/tenCurriculum'
 import { learnerFetch, type LearnerAccess } from './learnerSession'
 import {
@@ -22,7 +23,11 @@ export interface SignupData {
   researchConsent?: {
     version: 'follow-up-consent/4' | 'follow-up-consent/5' | 'follow-up-consent/6'
     reflections: boolean
-    notice?: 'ten-prior/v1'
+    notice?: never
+  } | {
+    version: 'follow-up-consent/7'
+    reflections: true
+    notice: 'ten-prior/v2'
   }
 }
 
@@ -105,6 +110,9 @@ async function requestEdgeFunction<T>(
 
   const result = await parseResponse(response)
 
+  if (response.status === 409 && path === '/diagnosis' && result.code === 'DIAGNOSIS_FIXED') {
+    throw new DiagnosisFixedError()
+  }
   if (!response.ok) {
     throw new Error(`${getErrorMessage(result, fallbackError)} (HTTP ${response.status})`)
   }
@@ -115,7 +123,7 @@ async function requestEdgeFunction<T>(
 export async function signup(data: SignupData) {
   const ten = import.meta.env.VITE_LEARNING_CURRICULUM === TEN_CURRICULUM
   const consent = data.researchConsent
-  if (ten && (consent?.notice !== 'ten-prior/v1' || consent.version !== 'follow-up-consent/6' || !consent.reflections)) {
+  if (ten && (consent?.notice !== 'ten-prior/v2' || consent.version !== 'follow-up-consent/7' || consent.reflections !== true)) {
     throw new Error('登録内容を確認できません。画面を再読み込みして、最新の研究説明をご確認ください。')
   }
   const payload = ten

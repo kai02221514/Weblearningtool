@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildDiagnosisSavePayload, getDiagnosis, saveDiagnosis, signup } from './auth'
+import { buildDiagnosisSavePayload, getDiagnosis, saveDiagnosis, signup, type SignupData } from './auth'
 import { loadExperimentProgress, saveExperimentDiagnosis } from './experimentProgress'
 
 vi.mock('../config/supabase', () => ({
@@ -27,7 +27,7 @@ describe('research signup identifies the consent screen', () => {
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(data)
   })
 
-  const current = { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' } as const
+  const current = { version: 'follow-up-consent/7', reflections: true, notice: 'ten-prior/v2' } as const
 
   it('sends both consents with the ten-chapter notice and catalog', async () => {
     vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
@@ -43,9 +43,13 @@ describe('research signup identifies the consent screen', () => {
     vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    for (const researchConsent of [undefined, { version: 'follow-up-consent/6', reflections: true },
-      { ...current, reflections: false }, { ...current, version: 'follow-up-consent/5' }] as const) {
-      await expect(signup({ ...profile, researchConsent })).rejects.toThrow(/最新の研究説明/)
+    for (const researchConsent of [
+      undefined, { version: 'follow-up-consent/6', reflections: true },
+      { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' },
+      { ...current, version: 'follow-up-consent/6' }, { ...current, notice: 'ten-prior/v1' },
+      { ...current, notice: undefined }, { ...current, reflections: false },
+    ]) {
+      await expect(signup({ ...profile, researchConsent } as SignupData)).rejects.toThrow(/最新の研究説明/)
     }
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -90,6 +94,17 @@ describe('curriculum-specific diagnosis restoration', () => {
     expect(fetch).toHaveBeenLastCalledWith('https://synthetic.invalid/edge/diagnosis?curriculum=experiment-v1', expect.any(Object))
     await expect(saveDiagnosis({ ...answers, knowledge_concept: 'unknown' }, 'token')).rejects.toThrow(/版と回答/)
     await expect(saveDiagnosis({ ...answers, knowledge_concept: 'roles_unknown' }, 'token')).rejects.toThrow(/版と回答/)
+  })
+
+  it('distinguishes a conflicting first diagnosis from a closed survey', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ code: 'DIAGNOSIS_FIXED' }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: 'PT409', message: 'Diagnosis is already fixed' }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: 'PT409', message: 'Learning has ended' }, { status: 409 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(saveDiagnosis(answers, 'token')).rejects.toMatchObject({ name: 'DiagnosisFixedError' })
+    await expect(saveExperimentDiagnosis(answers, 'token', 'scope')).rejects.toThrow(/ログインし直して/)
+    await expect(saveExperimentDiagnosis(answers, 'token', 'scope')).rejects.toThrow(/学習は終了済み/)
   })
 
   it('uses only three answers in both stores and preserves study completion and survey state', async () => {

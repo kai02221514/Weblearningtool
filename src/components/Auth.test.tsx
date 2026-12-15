@@ -152,6 +152,7 @@ it('explains the optional 19-item form and uses consent 6 only after opt-in', as
   vi.mocked(signup).mockResolvedValue({ success: true, emailConfirmationRequired: true })
   const { user } = await openSignup()
   expect(screen.getByText(/最大19問/)).toBeTruthy()
+  expect(screen.queryByText(/最大20問/)).toBeNull()
   expect(screen.getByText(/課題のひな形に含まれる誤り/)).toBeTruthy()
   expect(consent().checked).toBe(false)
   await user.click(consent())
@@ -170,6 +171,9 @@ it('shows the ten-chapter notice in full and submits both consents only on accou
   expect(notice.querySelector('details')).toBeNull()
   expect(notice.textContent).toContain('一覧からおすすめの単元を開くとき')
   expect(notice.textContent).toContain('「はい」「いいえ」の回答を記録')
+  const outline = screen.getByRole('heading', { name: '学習後アンケートで何に回答するか' }).nextElementSibling
+  expect(outline?.children).toHaveLength(1)
+  expect(outline?.textContent).toBe('学習後に、アプリの使用感についてお答えください。質問は選択式で最大20問です。表示されたすべての質問に回答してから提出してください。自由記述は任意です。')
   expect([...notice.querySelectorAll('h3')].map(heading => heading.textContent)).toEqual([
     'どのように収集するか', 'どのようなデータを収集するか', 'どのように活用するか',
     'どのように管理するか', '学習後アンケートで何に回答するか',
@@ -178,7 +182,7 @@ it('shows the ten-chapter notice in full and submits both consents only on accou
   expect(screen.queryByRole('checkbox')).toBeNull()
   expect(screen.queryByText(/参加しなくても学習/)).toBeNull()
   for (const text of ['自動でサーバーに保存', '初回診断の回答', '実践課題での取り組み', '振り返りで選んだ概念', '任意で記入した学習メモ',
-    'コードは収集しません', 'アンケートの回答は提出時に保存', '選択式で最大19問', '自由記述は任意', '復習案内', '研究用ID', 'この研究のためだけに使用']) {
+    'コードは収集しません', 'アンケートの回答は提出時に保存', '学習後アンケートの回答と、任意で記入した自由記述', '復習案内', '研究用ID', 'この研究のためだけに使用']) {
     expect(notice.textContent).toContain(text)
   }
   await user.keyboard('{Enter}')
@@ -192,7 +196,7 @@ it('shows the ten-chapter notice in full and submits both consents only on accou
   expect(signup).not.toHaveBeenCalled()
   await user.keyboard('{Enter}')
   expect(signup).toHaveBeenCalledExactlyOnceWith({
-    ...account, researchConsent: { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' },
+    ...account, researchConsent: { version: 'follow-up-consent/7', reflections: true, notice: 'ten-prior/v2' },
   })
   expect(onSuccess).toHaveBeenCalledOnce()
 })

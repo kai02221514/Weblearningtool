@@ -21,7 +21,7 @@ import {
   Lock,
   X,
 } from 'lucide-react'
-import { TEN_INTRO_ID, TEN_NODE_IDS, isTenNodeId } from '../domain/tenCurriculum'
+import { TEN_CATALOG_VERSION, TEN_INTRO_ID, TEN_NODE_IDS, isTenNodeId } from '../domain/tenCurriculum'
 import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
@@ -48,7 +48,7 @@ interface DashboardProps {
   startingRecommendationNodeId?: string
   surveyError?: string
   onViewReflections?: () => void
-  onTakeSurvey: () => void
+  onTakeSurvey?: () => void
   onReturnToLogin: () => void
   onReturnWithoutSaving?: () => void
   userData: { displayName?: string } | null
@@ -265,9 +265,11 @@ export function Dashboard({
               </div>
             </div>
             <div className="dashboard-header-actions flex flex-wrap gap-2">
-              <Button onClick={onTakeSurvey} disabled={surveyBusy} variant="outline">
-                診断に回答・再回答
-              </Button>
+              {onTakeSurvey && (
+                <Button onClick={onTakeSurvey} disabled={surveyBusy} variant="outline">
+                  診断に回答・再回答
+                </Button>
+              )}
               {!submissionMode && onViewReflections && (
                 <Button onClick={onViewReflections} disabled={surveyBusy} variant="outline">
                   学習記録
@@ -297,7 +299,10 @@ export function Dashboard({
         {surveyBusy && <p role="status" className="mb-4 text-sm">学習体験を保存しています…</p>}
         {highlightSurvey && (
           <section className="dashboard-survey" aria-labelledby="survey-next">
-            <h2 id="survey-next"><CheckCircle aria-hidden="true" />{completionMessage ?? '今回の学習対象をすべて完了しました。'}</h2>
+            <h2 id="survey-next"><CheckCircle aria-hidden="true" />{completionMessage ?? (
+              onViewSurvey && routeResult.catalogVersion === TEN_CATALOG_VERSION
+                ? '学習後アンケートの回答を再開できます。' : '今回の学習対象をすべて完了しました。'
+            )}</h2>
             <p>次は学習後アンケートです。復習をしなくても回答できます。</p>
             {onViewSurvey ? (
               <Button onClick={onViewSurvey} disabled={surveyBusy}>アンケートの回答に戻る</Button>
@@ -566,7 +571,9 @@ export function Dashboard({
               <div className="grid grid-cols-2 gap-4 pt-4">
                 <div className="text-center">
                   <div className="text-2xl mb-1">{progress.completedNodeIds.length}</div>
-                  <div className="text-sm text-muted-foreground">完了ノード</div>
+                  <div className="text-sm text-muted-foreground">
+                    {routeResult.catalogVersion === TEN_CATALOG_VERSION ? '完了した単元' : '完了ノード'}
+                  </div>
                 </div>
                 <div className="text-center">
                   <div className="text-2xl mb-1">{progress.quizScores.length}</div>

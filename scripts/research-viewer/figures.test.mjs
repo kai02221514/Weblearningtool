@@ -77,6 +77,23 @@ it('同じ設問IDでも版を分け、尺度と支援の由来、未提出と�
   expect(current).not.toMatch(/未提出 1人|集計軸|DEMO-|ヒントを見て/)
 })
 
+it('同じ支援設問でも新票は利用全体、旧票は由来別の図を作る', async () => {
+  const t = await sample()
+  const ticket = { participant_id: 'DEMO-03', survey_id: 'S3', survey_version: 'follow-up/6' }
+  t.surveys.push({ ...ticket, submitted: 'true' })
+  const q = t.questions.find(r => r.question_id === 'error_explanation')
+  t.questions.push({ ...q, survey_version: ticket.survey_version, question_text: 'アプリ全体の説明', position: '15' })
+  t.answers.push({ ...ticket, question_id: q.question_id, state: 'answered', score: '5' })
+  renderFigures(parent, t, conditions, groups)
+  const current = selectChart('アンケート回答の分布　follow-up/6').textContent
+  expect(current).toMatch(/15\s+アプリ全体の説明/)
+  expect(current).toContain('5点 1人')
+  expect(current).not.toMatch(/自発|教材由来|4点 1人/)
+  const old = selectChart('アンケート回答の分布　follow-up/5').textContent
+  expect(old).toContain('【教材由来】')
+  expect(old).not.toContain('アプリ全体の説明')
+})
+
 it('一覧の自己申告を収集しなかった旧版は件数を表示しない', async () => {
   renderFigures(parent, await sample(), conditions, [{ label: '初回診断', direct: 1, listRecorded: false, yes: 0, no: 0 }])
   const chart = graph().textContent

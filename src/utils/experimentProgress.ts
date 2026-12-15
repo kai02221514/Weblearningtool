@@ -1,3 +1,4 @@
+import { DiagnosisFixedError } from './diagnosisFixedError'
 import { learnerFetch, type LearnerAccess } from './learnerSession'
 import { validateDiagnosisAnswers, type DiagnosisAnswers } from '../../supabase/functions/_shared/diagnosis'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, validateSupabaseConfig } from '../config/supabase'
@@ -35,6 +36,7 @@ export async function requestExperimentProgress(
   }
   if (['log_experiment_survey_event', 'save_experiment_diagnosis', 'answer_initial_assessment', 'record_learning_metric'].includes(operation) && response.status === 409) {
     const data = await response.json().catch(() => null)
+    if (data?.code === 'PT409' && data.message === 'Diagnosis is already fixed') throw new DiagnosisFixedError()
     if (data?.code === 'PT409') throw new ExperimentLearningEndedError('学習は終了済みです。再ログインするとアンケートを開けます。')
   }
   if (!response.ok) throw new Error(message)

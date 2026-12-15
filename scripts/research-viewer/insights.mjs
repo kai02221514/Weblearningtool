@@ -1,5 +1,5 @@
 import { groupRows, answerStates } from './summary.mjs'
-import { units } from './reports.mjs'
+import { isRevisedSurvey, units } from './reports.mjs'
 import { matchRecommendations, reasonLabels } from './recommendation.mjs'
 
 export const dimensions = {
@@ -89,7 +89,7 @@ export function inspectionReport(t) {
     return {
       id, history, survey,
       // Earlier questionnaires could be issued while the learner was still working.
-      confirmed: ['follow-up/3', 'follow-up/4', 'follow-up/5'].includes(survey?.survey_version),
+      confirmed: isRevisedSurvey(survey),
       completed: complete.size, unmeasured: history.filter(v => !measured.has(v.visit_id)).length,
       states: Object.keys(answerStates).map(key => survey ? answersByState.get(key)?.length ?? 0 : '—'),
     }
@@ -105,7 +105,7 @@ export function inspectionReport(t) {
     id: 'inspection', title: '分析前の点検',
     totals: t.visits ? totals : totals.slice(0, 1),
     note: t.visits
-      ? '完了確認は終了後に発行する票（/3〜/5）の発行記録に基づきます。未確認には未発行・旧票を含み、中止とは判断できません。'
+      ? '評価票 /3〜/6 の発行で学習完了を確認します。未提出でも完了確認に含めます。未発行・旧票（/1・/2）は未確認で、中止とは判断できません。'
       : '通常出力が未読込です。現在の参加者数は読み込んだ記録に登場する人数です。',
     fields: ['参加者ID', '履修開始', '完了単元数', '完了確認', 'アンケート', '初回診断', '時間記録なし（履修）',
       'アンケート版', ...Object.values(answerStates).map(label => label + '（問）'), '教材版'],
