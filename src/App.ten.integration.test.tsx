@@ -92,8 +92,9 @@ async function registerParticipant(start: 'intro' | 'chapter-two') {
   fireEvent.click(await screen.findByRole('button', { name: '新規アカウントを作成する' }))
   context.step = 'signup and automatic signin'
   screen.getByText(/全10章です/)
-  screen.getByText(/第6・10章の実践課題を開いたこと。この2章では実践の判定結果や回数、ヒントの利用は記録しません/)
-  screen.getByText(/学習後アンケートを提出した場合は、その回答と任意の自由記述/)
+  screen.getByText('実践課題での取り組み')
+  expect(screen.queryByText(/実践課題を開いたこと|判定した回数|修正の履歴|復習案内が表示された記録/)).toBeNull()
+  screen.getByText(/学習後アンケート.*回答.*自由記述/)
   screen.getByText(/選択式で最大19問/)
   fireEvent.change(screen.getByLabelText('ニックネーム'), { target: { value: '合成参加者' } })
   enterCredentials()
