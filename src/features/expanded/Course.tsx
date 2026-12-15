@@ -1,18 +1,16 @@
 import { tenPracticeKind } from '../../domain/tenCurriculum'
 import { useEffect, useState } from 'react'
 import { BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
-import { MaterialSection } from '../../components/LearningModule'
+import { TenLesson } from './TenLesson'
 import { ExperimentPractice } from '../../components/ExperimentPractice'
 import { chapterPractice, practiceExamples, practiceReview } from './practice'
 import { FocusedPractice } from './FocusedPractice'
 import { chapters, check, pageId, pages } from './model'
 import { projects, Transfer } from './Transfer'
 import { ChapterQuiz, type ChapterQuizDraft } from './ChapterQuiz'
-import { ReadingCheck, readingChecks } from './ReadingCheck'
 import { TopicIndex } from './TopicIndex'
-import { pauses, reflections } from './reflections'
-import { CssRepair } from './CssRepair'
-import { Lab, type Draft } from './Lab'
+import { reflections } from './reflections'
+import type { Draft } from './Lab'
 
 function go(id: string) {
   window.location.hash = id
@@ -89,9 +87,8 @@ export function Course() {
     </main>
   </>
 
-  const { sources, number, title, goal, sections } = page.chapter
+  const { number, title, sections } = page.chapter
   const reflection = reflections[number]
-  const { lesson, section, topic } = page.reading ?? {}
   const project = projects.find(item => item.chapter === number)
   const toMaterial = (nodeId: string) => review(practiceReview(nodeId, number))
   const advance = () => go(next?.id ?? 'index')
@@ -118,20 +115,21 @@ export function Course() {
           save={saveDraft} review={review} onComplete={advance} />}
     </>
   }
+  const footer = (
+      <nav className="course-nav" aria-label="節の移動">
+        {previous && <a href={'#' + previous.id}><ArrowLeft size={17} /> 前へ</a>}
+        <a className="solid" href={'#' + (next?.id ?? 'index')}>{!next ? '目次へ戻る' : next.chapter.number === number ? '次へ　' + next.title : '第' + next.chapter.number + '章へ　' + next.chapter.title} <ArrowRight size={17} /></a>
+      </nav>
+  )
+  if (page.reading) return <>{header}
+    <TenLesson number={number} section={id} onDashboard={home} onComplete={() => go('quiz-' + number)}
+      preview={{ drafts, save: (key, value) => setDrafts(old => ({ ...old, [key]: value })), go, review, footer }} />
+  </>
   return <>
     {header}
     <main className="course" key={id}>
-      <small>第 {number} 章 · {topic ?? '章末'}</small>
-      <h1 id="course-heading" tabIndex={-1}>{section ? title : page.title}</h1>
-      {id === sections[0].id && <p className="chapter-goal"><strong>この章の目標</strong>{goal}</p>}
-      {section && <MaterialSection sources={sources} section={section} />}
-      {readingChecks[id] && <ReadingCheck item={readingChecks[id]} draft={drafts[id]} review={review}
-        save={draft => setDrafts(old => ({ ...old, [id]: draft }))} />}
-      {id === '5.7' && <CssRepair draft={drafts[id]} review={review}
-        save={draft => setDrafts(old => ({ ...old, [id]: draft }))} />}
-      {lesson && <Lab lesson={lesson} draft={drafts[id] ?? { input: '' }} review={review}
-        save={saveDraft} />}
-      {!section && <section className="course-chapter">
+      <h1 id="course-heading" tabIndex={-1}>{page.title}</h1>
+      <section className="course-chapter">
         <h2>{title}</h2>
         <p>{reflection.question}</p>
         <details className="material-details">
@@ -149,16 +147,8 @@ export function Course() {
           {sections.map(s => <a key={s.id} href={'#' + s.id}>{s.title}</a>)}
         </details>
         <a href={'#' + sections[0].id}>章の初めに戻る</a>
-      </section>}
-      {topic && next?.reading && next.reading.topic !== topic && <aside className="course-pause">
-        <strong>ここまでの振り返り</strong>
-        <p>{pauses[id]}</p>
-        <a href="#index">目次から別の節を選ぶ</a>
-      </aside>}
-      <nav className="course-nav" aria-label="節の移動">
-        {previous && <a href={'#' + previous.id}><ArrowLeft size={17} /> 前へ</a>}
-        <a className="solid" href={'#' + (next?.id ?? 'index')}>{!next ? '目次へ戻る' : next.chapter.number === number ? '次へ　' + next.title : '第' + next.chapter.number + '章へ　' + next.chapter.title} <ArrowRight size={17} /></a>
-      </nav>
+      </section>
+      {footer}
     </main>
   </>
 }

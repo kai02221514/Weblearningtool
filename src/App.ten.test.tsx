@@ -109,6 +109,7 @@ it.each([1, 6, 10])('keeps chapter %i separate through quiz review and completio
   expect(screen.getAllByTestId(/^learning-node-/)).toHaveLength(10)
   expect(screen.queryByRole('button', { name: '学習を終えてアンケートへ' })).toBeNull()
   await user.click(within(row).getByRole('button'))
+  await user.click(await screen.findByRole('tab', { name: 'スライド形式' }))
   const select = await screen.findByRole('combobox', { name: /節を選ぶ/ })
   fireEvent.change(select, { target: { value: String(chapters[number - 1].sections.length - 1) } })
   await user.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))

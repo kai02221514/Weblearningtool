@@ -126,13 +126,20 @@ async function registerParticipant(start: 'intro' | 'chapter-two') {
       left join experiment_private.learning_metrics m on m.user_id=v.user_id and m.visit_id=v.id
       where u.email='${email}' group by v.node_id, v.entry, v.visit_order order by v.visit_order;`).split('\n')
   }
-  return { user, TEN_NODE_IDS, logout, loginAgain, context, checkProgress, savedVisits }
+  function introStages() {
+    if (!/^ten-ui-[0-9a-f-]{36}@example\.invalid$/.test(email)) throw new Error('Expected generated test identity')
+    return sql(`select string_agg(s.stage, ',' order by s.stage)
+      from experiment_private.survey_visits v join auth.users u on v.user_id=u.id
+      join experiment_private.survey_visit_stages s on s.user_id=v.user_id and s.visit_id=v.id
+      where u.email='${email}' and v.node_id='html-900';`)
+  }
+  return { user, TEN_NODE_IDS, logout, loginAgain, context, checkProgress, savedVisits, introStages }
 }
 
 it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
   'TEN-02 registers a consenting learner, restores both branches and submits the issued survey over the local API',
   async () => {
-    const { user, TEN_NODE_IDS, context, checkProgress, loginAgain, logout, savedVisits } = await registerParticipant('intro')
+    const { user, TEN_NODE_IDS, context, checkProgress, loginAgain, logout, savedVisits, introStages } = await registerParticipant('intro')
     const { chapters } = await import('./features/expanded/model')
     const { passQuiz, completePractice, visitOrder } = await import('./App.ten.steps')
     const memo = '確認用 ' + crypto.randomUUID()
@@ -211,6 +218,7 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
     expect(!!screen.queryByRole('button', { name: '回答を保存する' })).toBe(false)
     await logout()
 
+    expect(introStages()).toBe('quiz,reflection')
     // node | entry | quizzes | editor checks | CSS separator state
     expect(savedVisits()).toEqual([
       'html-900|recommendation|1|0|', 'html-910|list|1|1|', 'html-980|list|1|1|',

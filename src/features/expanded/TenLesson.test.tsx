@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { LearningReflectionForm } from '../../components/LearningReflectionForm'
 import { TEN_NODE_IDS } from '../../domain/tenCurriculum'
 import { TenLesson, TenPractice, TenPracticeSummary, TenReflectionPrompt } from './TenLesson'
@@ -25,21 +26,85 @@ it.each(chapters)('keeps chapter $number inside the lesson until its final secti
   history.replaceState(null, '', '#practice-10')
   const { container } = render(<TenLesson number={chapter.number} {...props} />)
   expect(screen.getByText(chapter.goal)).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'テキスト形式', selected: true })).toBeTruthy()
+  const headings = Array.from(container.querySelectorAll('[data-material-section] > h2'))
+  expect(headings.map(h => h.textContent)).toEqual(chapter.sections.map(s => s.title))
+  const contents = within(screen.getByRole('navigation', { name: '教材の目次' }))
+  const links = within(contents.getByRole('list')).getAllByRole('link')
+  expect(links.map(link => link.textContent)).toEqual(chapter.sections.map(s => s.title))
+  fireEvent.click(links[1])
+  expect(document.activeElement).toBe(headings[1])
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+  expect(document.activeElement).toBe(headings[0])
+  fireEvent.keyDown(document.activeElement!, { key: '1' })
+  expect(screen.getByRole('tab', { name: 'スライド形式', selected: true })).toBeTruthy()
   for (const [index, section] of chapter.sections.entries()) {
     expect(container.querySelector('.material-section > h2')?.textContent).toBe(section.title)
     expect(!!container.querySelector('.lab select')).toBe(!!section.lesson)
     expect(container.querySelector('a[href^="#"]')).toBeNull()
     expect(props.onComplete).not.toHaveBeenCalled()
-    const navigation = within(screen.getByRole('navigation', { name: '節の移動' }))
+    const navigation = within(screen.getByRole('tabpanel'))
     if (index < chapter.sections.length - 1) {
-      expect(navigation.queryByText(/確認テスト/)).toBeNull()
-      fireEvent.click(navigation.getByRole('button', { name: /^次へ/ }))
+      expect(navigation.queryByRole('button', { name: '教材を完了して確認テストへ' })).toBeNull()
+      fireEvent.click(navigation.getByRole('button', { name: '次へ' }))
     } else {
       fireEvent.click(navigation.getByRole('button', { name: '教材を完了して確認テストへ' }))
     }
   }
   expect(props.onComplete).toHaveBeenCalledOnce()
   expect(location.hash).toBe('#practice-10')
+})
+
+it('keeps the current section and answers across both formats and respects native keys', async () => {
+  const user = userEvent.setup()
+  const props = lessonProps()
+  render(<TenLesson number={1} {...props} />)
+  await user.click(screen.getByRole('link', { name: /^1\.4/ }))
+  await user.keyboard('1')
+  expect(document.activeElement).toBe(screen.getByRole('tabpanel'))
+  expect(screen.getByText('4 / 5')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '次へ' }))
+  await user.keyboard('{ArrowRight}2')
+  expect(document.activeElement?.textContent).toBe(chapters[0].sections[4].title)
+  const choice = () => screen.getByRole<HTMLInputElement>('radio', { name: 'JavaScript' })
+  await user.click(choice())
+  await user.click(screen.getByText('答え合わせ'))
+  expect(screen.getByText('正解です。')).toBeTruthy()
+  await user.click(screen.getByRole('tab', { name: 'スライド形式' }))
+  expect(choice().checked).toBe(true)
+  const picker = screen.getByLabelText('節を選ぶ')
+  for (const key of ['1', '2', 'ArrowLeft', 'ArrowRight', 'Enter']) {
+    expect(fireEvent.keyDown(picker, { key })).toBe(true)
+  }
+  expect(props.onComplete).not.toHaveBeenCalled()
+  await user.keyboard('{ArrowLeft}{Enter}{Enter}')
+  expect(props.onComplete).toHaveBeenCalledOnce()
+})
+
+it('returns from a text exercise to the exact heading and keeps the selected answer', async () => {
+  const user = userEvent.setup()
+  const props = lessonProps()
+  render(<TenLesson number={1} {...props} />)
+  await user.click(screen.getByRole('radio', { name: 'CSS' }))
+  await user.click(screen.getByText('答え合わせ'))
+  await user.click(screen.getByRole('button', { name: /^復習する 1\.4/ }))
+  expect(document.activeElement?.textContent).toBe(chapters[0].sections[3].title)
+  await user.click(screen.getByRole('button', { name: '元の練習に戻る' }))
+  expect(document.activeElement?.textContent).toBe(chapters[0].sections[4].title)
+  expect(screen.getByRole('radio', { name: 'CSS', checked: true })).toBeTruthy()
+  expect(props.onReview).not.toHaveBeenCalled()
+  expect(props.onComplete).not.toHaveBeenCalled()
+})
+
+it('keeps multiple text exercises independent on the same page', () => {
+  const props = lessonProps()
+  render(<TenLesson number={8} {...props} />)
+  const groups = screen.getAllByRole('group').filter(g => g.tagName === 'FIELDSET')
+  const choices = groups.map(g => within(g).queryAllByRole<HTMLInputElement>('radio')[0]).filter(Boolean)
+  expect(choices.length).toBeGreaterThan(1)
+  for (const radio of choices) fireEvent.click(radio)
+  expect(choices.every(r => r.checked)).toBe(true)
+  expect(props.onComplete).not.toHaveBeenCalled()
 })
 
 it('restricts a review dialog to the requested chapter and close action', () => {

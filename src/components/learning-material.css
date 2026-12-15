@@ -4,6 +4,7 @@
 }
 
 .material-slide-controls {
+  min-width: 0;
   scroll-margin-block-start: 1.5rem;
 }
 
