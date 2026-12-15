@@ -17,28 +17,37 @@ afterEach(() => {
 describe('research signup identifies the consent screen', () => {
   const profile = { displayName: '合成ユーザー', email: 'example@example.invalid', password: 'synthetic' }
 
-  it.each(['experiment-v1', 'experiment-ten'])('keeps personal signups free of consent in %s', async edition => {
-    vi.stubEnv('VITE_LEARNING_CURRICULUM', edition)
+  it.each([undefined, false, true])('keeps the eight-unit choice unchanged (%s)', async reflections => {
+    vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-v1')
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({ success: true }))
     vi.stubGlobal('fetch', fetch)
-    await signup(profile)
-    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(profile)
+    const data = reflections === undefined ? profile
+      : { ...profile, researchConsent: { version: 'follow-up-consent/6', reflections } } as const
+    await signup(data)
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(data)
   })
 
-  it.each([
-    ['experiment-v1', true], ['experiment-v1', false], ['experiment-ten', true], ['experiment-ten', false],
-  ] as const)('preserves the reflection choice in %s (%s)', async (edition, reflections) => {
-    vi.stubEnv('VITE_LEARNING_CURRICULUM', edition)
+  const current = { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' } as const
+
+  it('sends both consents with the ten-chapter notice and catalog', async () => {
+    vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({ success: true }))
     vi.stubGlobal('fetch', fetch)
-    const researchConsent = { version: 'follow-up-consent/6', reflections } as const
-    await signup({ ...profile, researchConsent })
+    await signup({ ...profile, researchConsent: current })
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
-      ...profile,
-      researchConsent: edition === 'experiment-ten'
-        ? { version: 'follow-up-consent/6', reflections, catalog: 'experiment-ten/v1' }
-        : { version: 'follow-up-consent/6', reflections },
+      ...profile, researchConsent: { ...current, catalog: 'experiment-ten/v1' },
     })
+  })
+
+  it('does not infer missing consent or upgrade a previous ten-chapter form', async () => {
+    vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    for (const researchConsent of [undefined, { version: 'follow-up-consent/6', reflections: true },
+      { ...current, reflections: false }, { ...current, version: 'follow-up-consent/5' }] as const) {
+      await expect(signup({ ...profile, researchConsent })).rejects.toThrow(/最新の研究説明/)
+    }
+    expect(fetch).not.toHaveBeenCalled()
   })
 })
 

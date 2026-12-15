@@ -187,6 +187,20 @@ app.get("/health", (c) => {
   return c.json({ status: "ok" });
 });
 
+// Both editions use consent /6. Only the participant-only ten-chapter
+// screen sends a catalog and a notice. Never infer either from the version.
+function isSignupConsent(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || !("version" in value) || !("reflections" in value)) return false
+  if ("catalog" in value || "notice" in value) {
+    return Object.keys(value).length === 4 && value.version === "follow-up-consent/6"
+      && value.reflections === true && "catalog" in value && value.catalog === "experiment-ten/v1"
+      && "notice" in value && value.notice === "ten-prior/v1"
+  }
+  return Object.keys(value).length === 2 && typeof value.reflections === "boolean"
+    && (value.version === "follow-up-consent/4" || value.version === "follow-up-consent/5" || value.version === "follow-up-consent/6")
+}
+
 app.post("/signup", async (c) => {
   try {
     const config = getServerConfig()
@@ -233,20 +247,10 @@ app.post("/signup", async (c) => {
     const consent = (body as Record<string, unknown>).researchConsent
     const metadata: Record<string, unknown> = { display_name: displayName }
     if (consent !== undefined) {
-      if (!consent || typeof consent !== "object" || Array.isArray(consent)
-        || !("version" in consent) || (consent.version !== "follow-up-consent/4" && consent.version !== "follow-up-consent/5" && consent.version !== "follow-up-consent/6")
-        || !("reflections" in consent) || typeof consent.reflections !== "boolean"
-        || ("catalog" in consent
-          ? Object.keys(consent).length !== 3 || consent.version !== "follow-up-consent/6" || consent.catalog !== "experiment-ten/v1"
-          : Object.keys(consent).length !== 2)) {
-        return c.json({ error: "研究参加の選択を確認できません。画面を再読み込みして選び直してください。" }, 400)
+      if (!isSignupConsent(consent)) {
+        return c.json({ error: "研究参加の登録内容を確認できません。画面を再読み込みして、最新の説明をご確認ください。" }, 400)
       }
-      // Never infer the catalog server-side. The active DB trigger rejects a stale tab's older consent.
-      metadata.signup_research_consent = {
-        version: consent.version,
-        reflections: consent.reflections,
-        ...("catalog" in consent && { catalog: consent.catalog }),
-      }
+      metadata.signup_research_consent = consent
     }
 
     const publicClient = createPublicClient(config)
@@ -269,7 +273,7 @@ app.post("/signup", async (c) => {
       }
       if (!error.status || error.status >= 500) {
         if (consent !== undefined) {
-          return c.json({ error: "登録を完了できませんでした。画面を再読み込みし、最新の研究説明と参加の選択をご確認ください。" }, 500)
+          return c.json({ error: "登録を完了できませんでした。画面を再読み込みし、最新の研究説明をご確認ください。" }, 500)
         }
         return c.json({ error: "アカウントを作成できませんでした。時間をおいてもう一度お試しください" }, 500)
       }

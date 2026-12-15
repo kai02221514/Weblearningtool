@@ -158,3 +158,52 @@ it('explains the optional 19-item form and uses consent 6 only after opt-in', as
   await user.click(submit())
   expect(signup).toHaveBeenCalledWith({ ...account, researchConsent: { version: 'follow-up-consent/6', reflections: false } })
 })
+
+it('shows the ten-chapter notice in full and submits both consents only on account creation', async () => {
+  vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
+  vi.stubEnv('VITE_ENABLE_ROUTE_SURVEY', '1')
+  vi.mocked(signup).mockResolvedValue({ success: true, displayName: account.displayName, userId: 'synthetic' })
+  vi.mocked(signin).mockResolvedValue({ success: true, displayName: account.displayName, userId: 'synthetic', accessToken: 'session' })
+  const { user, onSuccess } = await openSignup()
+  expect(screen.getByText(/学習後アンケートへの回答に事前に同意した方専用/)).toBeTruthy()
+  const notice = screen.getByRole('region', { name: '研究でのデータの取り扱い' })
+  expect(notice.querySelector('details')).toBeNull()
+  expect([...notice.querySelectorAll('h3')].map(heading => heading.textContent)).toEqual([
+    'どのように収集するか', 'どのようなデータを収集するか', 'どのように活用するか',
+    'どのように管理するか', '学習後アンケートで何に回答するか',
+  ])
+  expect(notice.textContent).not.toMatch(/第6・10章|選択式の実践課題|判定した回数|修正の履歴|参加は任意です|同意の撤回|以後の分析用データ/)
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.queryByText(/参加しなくても学習/)).toBeNull()
+  for (const text of ['自動でサーバーに保存', '初回診断の回答', '実践課題での取り組み', '振り返りで選んだ概念', '任意で記入した学習メモ',
+    'コードは収集しません', 'アンケートの回答は提出時に保存', '選択式で最大19問', '自由記述は任意', '復習案内', '研究用ID', 'この研究のためだけに使用']) {
+    expect(notice.textContent).toContain(text)
+  }
+  await user.keyboard('{Enter}')
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '研究でのデータの取り扱い' }))
+  await user.tab()
+  expect(document.activeElement).toBe(submit())
+  const agreement = screen.getByText(/アカウントを作成すると同時に/)
+  expect(agreement.textContent).toContain('学習後アンケートへの回答に同意したものとします')
+  expect(submit().getAttribute('aria-describedby')).toBe(agreement.id)
+  expect(agreement.compareDocumentPosition(submit()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(signup).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  expect(signup).toHaveBeenCalledExactlyOnceWith({
+    ...account, researchConsent: { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' },
+  })
+  expect(onSuccess).toHaveBeenCalledOnce()
+})
+
+it('does not retry as a personal account or carry the notice into login', async () => {
+  vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
+  vi.mocked(signup).mockRejectedValue(new Error('登録に失敗しました'))
+  const { user } = await openSignup()
+  await user.click(submit())
+  expect(screen.getByRole('alert').textContent).toContain('登録に失敗しました')
+  expect(signup).toHaveBeenCalledOnce()
+  expect(signin).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'ログイン画面へ切り替える' }))
+  expect(screen.queryByText(/アカウントを作成すると同時に/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'ログインする' }).hasAttribute('aria-describedby')).toBe(false)
+})

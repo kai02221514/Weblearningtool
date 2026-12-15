@@ -1,4 +1,4 @@
--- Run only after the optional local ten-chapter provisioning.
+-- Run after provision.sql and participant-signup.sql on an empty local ten-chapter stack.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -26,12 +26,38 @@ select throws_ok($$select pg_temp.enroll(1,
 select throws_ok($$select pg_temp.enroll(1,
   '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","extra":true}')$$,
   '22023',null,'reject additional fields');
-select pg_temp.enroll(1,'{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1"}');
-select pg_temp.enroll(2,'{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1"}');
-select pg_temp.enroll(3,'{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1"}');
-insert into auth.users(id,email,raw_user_meta_data) values
-  ('da100000-0000-4000-8000-000000000004','private@example.invalid','{"display_name":"Private"}'),
-  ('da100000-0000-4000-8000-000000000005','operator@example.invalid','{"display_name":"Researcher"}');
+set constraints auth.require_ten_invitation immediate;
+select throws_ok($$insert into auth.users(id,email,raw_user_meta_data)
+  values (gen_random_uuid(),'personal@example.invalid','{"display_name":"Personal"}')$$,
+  '22023',null,'no personal self-registration on the participant-only stack');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1"}')$$,
+  '22023',null,'reject the previous checkbox screen even with both choices');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}')$$,
+  '22023',null,'never infer reflection consent');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v0"}')$$,
+  '22023',null,'reject stale notice');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1","extra":true}')$$,
+  '22023',null,'reject unknown notice fields');
+select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}');
+select is((select count(*) from experiment_private.participants p join auth.users u on u.id = p.user_id
+  where u.id = 'da100000-0000-4000-8000-000000000001' and p.consent_version = 'follow-up-consent/6'
+    and p.reflection_consent_version = 'metacognition-consent/1' and p.consented_at = p.reflection_consented_at
+    and not (u.raw_user_meta_data ? 'signup_research_consent')), 1::bigint, 'record both consents and remove metadata');
+
+-- Invitations do not enroll anyone. Model earlier participants with no reflection consent separately.
+insert into auth.users(id,email,invited_at,raw_user_meta_data) values
+  ('da100000-0000-4000-8000-000000000002','ten-2@example.invalid',now(),'{"display_name":"Synthetic"}'),
+  ('da100000-0000-4000-8000-000000000003','ten-3@example.invalid',now(),'{"display_name":"Synthetic"}'),
+  ('da100000-0000-4000-8000-000000000004','private@example.invalid',now(),'{"display_name":"Private"}'),
+  ('da100000-0000-4000-8000-000000000005','operator@example.invalid',now(),'{"display_name":"Researcher"}');
+insert into experiment_private.participants(user_id,consent_version,consented_at) values
+  ('da100000-0000-4000-8000-000000000002','follow-up-consent/6',clock_timestamp()),
+  ('da100000-0000-4000-8000-000000000003','follow-up-consent/6',clock_timestamp());
 insert into experiment_private.research_operators values ('da100000-0000-4000-8000-000000000005');
 insert into auth.sessions(id,user_id,created_at) values
   ('da100000-0000-4000-9000-000000000005','da100000-0000-4000-8000-000000000005',now());
