@@ -67,9 +67,9 @@ function listChoices(t) {
   return { fields, values: (id, visit) => choices.get(JSON.stringify([id, visit])) ?? empty }
 }
 
-export function scope(tables, filters, participant) {
+export function scope(tables, filters, participant, excluded = new Set()) {
   const normalized = { ...tables, displays: tables.displays ?? [], surveys: tables.surveys ?? [], visits: [], errors: [], questions: [], answers: [] }
-  const ids = summarize(normalized, filters).participants.sort()
+  const ids = summarize(normalized, filters).participants.filter(id => !excluded.has(id)).sort()
   const selected = new Set(ids.filter(id => !participant || id === participant))
   const rows = Object.fromEntries(Object.entries(tables).map(([name, list]) =>
     [name, list.filter(row => !('participant_id' in row) || selected.has(row.participant_id))]))
