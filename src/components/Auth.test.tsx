@@ -168,6 +168,8 @@ it('shows the ten-chapter notice in full and submits both consents only on accou
   expect(screen.getByText(/学習後アンケートへの回答に事前に同意した方専用/)).toBeTruthy()
   const notice = screen.getByRole('region', { name: '研究でのデータの取り扱い' })
   expect(notice.querySelector('details')).toBeNull()
+  expect(notice.textContent).toContain('一覧からおすすめの単元を開くとき')
+  expect(notice.textContent).toContain('「はい」「いいえ」の回答を記録')
   expect([...notice.querySelectorAll('h3')].map(heading => heading.textContent)).toEqual([
     'どのように収集するか', 'どのようなデータを収集するか', 'どのように活用するか',
     'どのように管理するか', '学習後アンケートで何に回答するか',

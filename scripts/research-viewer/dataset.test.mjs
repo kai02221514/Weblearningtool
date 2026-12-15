@@ -279,6 +279,45 @@ it('checks v4 support eligibility and the reference origin on the same participa
   expect(() => parseResearchDataset(missing)).toThrow(/表示記録/)
 })
 
+function listAnalysis() {
+  const data = analysis('analysis/5')
+  data.surveys = []
+  data.questions = []
+  data.answers = []
+  data.route_references = []
+  data.visits.push({ ...data.visits[0], visit_sequence: 2, visit_id: 'repeat', entry: 'list', display_id: null,
+    list_display_id: 'display-a', recommendation_influence: 'yes' })
+  return data
+}
+
+it('analysis/5 の一覧経由の申告を往復し、旧出力では申告を補わない', async () => {
+  const data = listAnalysis()
+  data.visits.push({ ...data.visits[1], visit_sequence: 3, visit_id: 'third', recommendation_influence: 'no' })
+  const files = await exportedFiles(data)
+  expect(files.get('visits.csv').split('\r\n')[0]).toMatch(/,list_display_id,recommendation_influence$/)
+  const visits = parseResearchDataset(files).tables.visits
+  expect(visits.map(v => [v.entry, v.display_id, v.list_display_id, v.recommendation_influence])).toEqual([
+    ['recommendation', 'display-a', '', ''], ['list', '', 'display-a', 'yes'], ['list', '', 'display-a', 'no'],
+  ])
+  data.manifest[0].schema_version = 'analysis/4'
+  const old = parseResearchDataset(await exportedFiles(data)).tables.visits
+  expect(old[1]).not.toHaveProperty('recommendation_influence')
+  expect(old[1]).not.toHaveProperty('list_display_id')
+})
+
+it.each([
+  ['不明な回答', { recommendation_influence: 'maybe' }], ['回答欠落', { recommendation_influence: '' }],
+  ['提示欠落', { list_display_id: '' }], ['別人', { participant_id: 'participant-b' }],
+  ['別単元', { node_id: 'js-910' }], ['支援', { entry: 'support' }],
+  ['推薦欄', { entry: 'recommendation', display_id: 'display-a' }], ['前提待ち', {}],
+])('一覧の選択理由の不正な照合を拒否する（%s）', async (name, change) => {
+  const data = listAnalysis()
+  Object.assign(data.visits[1], change)
+  if (name === '前提待ち') data.candidates[0].startable = false
+  const files = await exportedFiles(data)
+  expect(() => parseResearchDataset(files)).toThrow(/visits\.csv 3行目/)
+})
+
 it('新版は開始候補と経路を本人の発行票に限って照合し、旧票と一緒に読める', async () => {
   const data = analysis('analysis/4')
   const start = 'initial_recommendation_fit'

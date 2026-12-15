@@ -130,22 +130,40 @@ async function registerParticipant(start: 'intro' | 'chapter-two') {
       join experiment_private.survey_visit_stages s on s.user_id=v.user_id and s.visit_id=v.id
       where u.email='${email}' and v.node_id='html-900';`)
   }
-  return { user, TEN_NODE_IDS, logout, loginAgain, context, checkProgress, savedVisits, introStages }
+  function savedListChoices() {
+    if (!/^ten-ui-[0-9a-f-]{36}@example\.invalid$/.test(email)) throw new Error('Expected generated test identity')
+    return sql(`select v.node_id, v.recommendation_influence
+      from experiment_private.survey_visits v join auth.users u on v.user_id=u.id
+      join experiment_private.survey_candidates c
+        on c.user_id=v.user_id and c.node_id=v.node_id and c.display_id=v.list_display_id and c.startable
+      where u.email='${email}' and v.entry='list' and v.display_id is null
+      order by v.visit_order;`).split('\n')
+  }
+  return { user, TEN_NODE_IDS, logout, loginAgain, context, checkProgress, savedVisits, introStages, savedListChoices }
 }
 
 it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
   'TEN-02 registers a consenting learner, restores both branches and submits the issued survey over the local API',
   async () => {
-    const { user, TEN_NODE_IDS, context, checkProgress, loginAgain, logout, savedVisits, introStages } = await registerParticipant('intro')
+    const { user, TEN_NODE_IDS, context, checkProgress, loginAgain, logout, savedVisits, introStages, savedListChoices } = await registerParticipant('intro')
     const { chapters } = await import('./features/expanded/model')
     const { passQuiz, completePractice, visitOrder } = await import('./App.ten.steps')
     const memo = '確認用 ' + crypto.randomUUID()
+    const listChoices: string[] = []
 
     for (const [index, number] of visitOrder.entries()) {
       context.step = 'chapter ' + number + ' / reading and quiz'
       const source = number === 1 ? 'route-recommendation-' : 'learning-node-'
-      const row = within(screen.getByTestId(source + TEN_NODE_IDS[number - 1]))
+      const id = TEN_NODE_IDS[number - 1]
+      const ask = number !== 1 && !!screen.queryByTestId('route-recommendation-' + id)
+      const row = within(screen.getByTestId(source + id))
       fireEvent.click(row.getByRole('button'))
+      if (ask) {
+        context.step = 'chapter ' + number + ' / recommendation from list'
+        const question = within(screen.getByRole('alertdialog'))
+        fireEvent.click(question.getByRole('button', { name: number === 2 ? 'はい' : 'いいえ' }))
+        listChoices.push(id + (number === 2 ? '|yes' : '|no'))
+      }
       await passQuiz(number, user)
 
       context.step = 'chapter ' + number + ' / after quiz'
@@ -216,6 +234,9 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
     await logout()
 
     expect(introStages()).toBe('quiz,reflection')
+    expect(listChoices).toContain('html-910|yes')
+    expect(listChoices).toContain('html-980|no')
+    expect(savedListChoices()).toEqual(listChoices)
     // node | entry | quizzes | editor checks | CSS separator state
     expect(savedVisits()).toEqual([
       'html-900|recommendation|1|0|', 'html-910|list|1|1|', 'html-980|list|1|1|',

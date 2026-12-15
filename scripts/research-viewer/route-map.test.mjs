@@ -45,6 +45,25 @@ it('表示順と履修順を分け、同じ人・表示・開始可能単元か�
   expect(steps[3]).toContain('照合不可')
 })
 
+it('一覧からの自己申告は提示と順位を示し、「はい」だけを推薦欄と異なる線で結ぶ', () => {
+  const list = { ...visit, entry: 'list', display_id: '', list_display_id: 'd' }
+  const root = document.body
+  renderRouteMap(root, {
+    displays: [display], candidates: [choice],
+    visits: [visit, { ...list, visit_sequence: '2', recommendation_influence: 'yes' },
+      { ...list, visit_sequence: '3', recommendation_influence: 'no' },
+      { ...list, visit_sequence: '4', list_display_id: '', recommendation_influence: '' }],
+  }, 'A')
+  const steps = [...root.querySelectorAll('.route-actual li')].map(item => item.textContent)
+  expect(steps[0]).not.toContain('本人申告')
+  for (const step of steps.slice(1, 3)) expect(step).toContain('単元一覧から（提示 1 の2位）')
+  expect(steps[1]).toContain('本人申告）　はい')
+  expect(steps[2]).toContain('本人申告）　いいえ')
+  expect(steps[3]).not.toContain('本人申告')
+  expect(root.querySelectorAll('path')).toHaveLength(2)
+  expect(root.querySelectorAll('path.route-reported')).toHaveLength(1)
+})
+
 it('順序のない旧版と連番の欠落で開始順を推定せず、記録なしと区別する', () => {
   const root = document.body
   renderRouteMap(root, { displays: [{ ...display, display_sequence: undefined }], candidates: [choice],
@@ -66,7 +85,10 @@ it('サンプルを一覧から開き、参加者の変更・消去で前の図�
   el('table').querySelector('.id-link').click()
   expect(el('kind').value).toBe('route-map')
   const map = el('route-map')
-  expect(map.querySelectorAll('path')).toHaveLength(2)
+  expect(map.querySelectorAll('path')).toHaveLength(3)
+  expect(map.querySelectorAll('path.route-reported')).toHaveLength(1)
+  expect(map.textContent).toContain('単元一覧から（提示 2 の1位）')
+  expect(el('note').textContent).toContain('破線')
   expect(map.textContent).toContain('エラー支援から')
   expect(map.textContent).toContain('未完了')
   expect(map.textContent).toContain('提示 3 の2位から')
@@ -77,6 +99,7 @@ it('サンプルを一覧から開き、参加者の変更・消去で前の図�
   select('DEMO-02')
   expect(disconnect).toHaveBeenCalledOnce()
   expect(map.textContent).not.toContain('DEMO-01')
+  expect(map.textContent).toContain('本人申告）　いいえ')
   expect(map.querySelector('svg')).toBeNull()
   select('DEMO-01')
   el('clear').click()

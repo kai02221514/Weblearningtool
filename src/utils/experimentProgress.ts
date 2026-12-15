@@ -46,6 +46,7 @@ export async function loadExperimentProgress(accessToken: LearnerAccess): Promis
   completedNodeIds: LearningNodeId[]
   surveyIssued: boolean
   surveyStageTracking: boolean
+  listRecommendationQuestion?: boolean
   metricsScope?: string
   needsInitialAssessment?: boolean
   introQuizFailed?: boolean
@@ -60,6 +61,7 @@ export async function loadExperimentProgress(accessToken: LearnerAccess): Promis
     throw new Error(message)
   }
   const surveyFeatures = {
+    ...('list_recommendation_question' in data ? { listRecommendationQuestion: data.list_recommendation_question === true } : {}),
     ...('intro_quiz_failed' in data ? { introQuizFailed: data.intro_quiz_failed === true } : {}),
     ...('metrics_scope' in data && typeof data.metrics_scope === 'string' ? {
       metricsScope: data.metrics_scope,

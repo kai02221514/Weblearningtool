@@ -165,7 +165,10 @@ function redraw() {
   clearMap()
   element('note').textContent = current.note
   if (current.id === 'route-map' && participant.value) {
-    element('note').textContent = '左右の番号はそれぞれの記録順です。推薦から開いたことを確認できる候補と履修だけを線で結びます。'
+    element('note').textContent = '左右の番号はそれぞれの記録順です。実線は推薦欄から開いた履修です。'
+    if (rows.visits.some(v => v.recommendation_influence === 'yes')) {
+      element('note').textContent += '紫の破線は単元一覧から開き、推薦が選択理由だと本人が答えた履修です。'
+    }
     removeMap = renderRouteMap(element('route-map'), rows, participant.value)
   }
   element('download').disabled = !current.rows.length

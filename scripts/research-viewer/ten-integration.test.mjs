@@ -102,9 +102,9 @@ async function course(client, { note }, revisitCss) {
   const metric = (p_visit, p_kind, p_data) => rpc(client, 'record_learning_metric', {
     p_id: randomUUID(), p_scope, p_visit, p_kind, p_data,
   })
-  async function start(node_id, entry, display_id) {
+  async function start(node_id, entry, display_id, listAnswer) {
     const visit = randomUUID()
-    await event('start', visit, { node_id, entry, display_id,
+    await event('start', visit, { node_id, entry, display_id, ...listAnswer,
       material_version: !revisitCss && ['css-912', 'js-940'].includes(node_id) ? 'experiment-lessons/ten-v2' : material,
       question_set_version: 'quiz-' + node_id + '/v1.0' })
     return visit
@@ -115,9 +115,23 @@ async function course(client, { note }, revisitCss) {
     catalog_version: 'experiment-ten/v1', route_version: 'route-spec/1.2', data_version: 'experiment-ten-errors/v1',
     candidates: [{ node_id: order[0], position: 1, startable: true, reasons: ['DIAGNOSIS_START'] }],
   })
+  const listAnswer = { list_display_id: randomUUID(), recommendation_influence: revisitCss ? 'no' : 'yes' }
   const finalPractice = {}
   for (const node of revisitCss ? [...order, 'css-911'] : order) {
-    let visit = node === order[0] ? await start(node, 'recommendation', display) : await start(node, 'list')
+    let visit
+    if (node === order[0]) {
+      visit = await start(node, 'recommendation', display)
+    } else if (node === order[1]) {
+      await event('display', listAnswer.list_display_id, {
+        catalog_version: 'experiment-ten/v1', route_version: 'route-spec/1.2', data_version: 'experiment-ten-errors/v1',
+        candidates: ['html-940', node].map((node_id, index) => ({
+          node_id, position: index + 1, startable: true, reasons: ['NEXT_UNLOCKED'],
+        })),
+      })
+      visit = await start(node, 'list', undefined, listAnswer)
+    } else {
+      visit = await start(node, 'list')
+    }
     await event('stage', visit, { stage: 'quiz' })
     await metric(visit, 'quiz', { score: 2, passed: true, max_score: 3, pass_score: 2 })
     await event('stage', visit, { stage: 'practice' })
@@ -161,7 +175,7 @@ async function course(client, { note }, revisitCss) {
       p_id: form.id, p_answers: { ...ratings, _feedback: '合成コメント' },
     })
   }
-  return { ticket: form.id, ratings, finalPractice }
+  return { ticket: form.id, ratings, finalPractice, listAnswer }
 }
 
 function assertReports(tables, subject, expected, submitted) {
@@ -171,6 +185,13 @@ function assertReports(tables, subject, expected, submitted) {
     return report.rows.filter(row => row[0] === subject).map(row =>
       Object.fromEntries(report.fields.map((field, index) => [field, row[index]])))
   }
+  const linked = tables.visits.filter(v => v.participant_id === subject && v.recommendation_influence)
+  expect(linked.length === 1 && linked[0].entry === 'list' && !linked[0].display_id &&
+    linked[0].node_id === order[1] && linked[0].list_display_id === expected.listAnswer.list_display_id &&
+    linked[0].recommendation_influence === expected.listAnswer.recommendation_influence).toBe(true)
+  const reported = rows('visits').find(r => r['履修ID'] === linked[0].visit_id)
+  expect(reported['推薦が選択理由（本人申告）']).toBe(expected.listAnswer.recommendation_influence === 'yes' ? 'はい' : 'いいえ')
+  expect(reported['一覧選択時の順位']).toBe('2')
   const [person] = rows('comparison')
   expect(person['完了単元数']).toBe(9)
   expect(person['再訪数']).toBe(1)
@@ -273,7 +294,7 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
   try {
     const bundles = await read()
     expect(bundles.map(b => b.family)).toEqual(families)
-    expect(bundles[0].version).toBe('analysis/4')
+    expect(bundles[0].version).toBe('analysis/5')
     const { tables } = combine(bundles)
     // Other integration cases may be running on the same disposable stack.
     const owner = ticket => tables.surveys.find(row => row.survey_id === ticket)?.participant_id
@@ -308,7 +329,7 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
     })
     const remaining = await read()
     const exported = JSON.stringify(remaining)
-    expect([subject, full.ticket, shared.note].some(value => exported.includes(value))).toBe(false)
+    expect([subject, full.ticket, full.listAnswer.list_display_id, shared.note].some(value => exported.includes(value))).toBe(false)
     const after = combine(remaining).tables
     expect(after.participants.some(row => row.participant_id === other)).toBe(true)
     expect(after.answers.filter(r => r.survey_id === pending.ticket && r.state === 'answered').length).toBe(17)

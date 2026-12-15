@@ -29,6 +29,11 @@ const analysisV4Columns = {
   route_references: ['participant_id', 'survey_id', 'question_id', 'position', 'node_id', 'display_id', 'visit_id'],
 }
 
+const analysisV5Columns = {
+  ...analysisV4Columns,
+  visits: [...analysisV4Columns.visits, 'list_display_id', 'recommendation_influence'],
+}
+
 export const csvExports = {
   'export-metrics': {
     rpc: 'export_learning_metrics',
@@ -45,7 +50,10 @@ export const csvExports = {
   },
   export: {
     rpc: 'export_experiment_analysis',
-    versions: { 'analysis/1': analysisV1Columns, 'analysis/2': analysisV2Columns, 'analysis/3': analysisV3Columns, 'analysis/4': analysisV4Columns },
+    versions: {
+      'analysis/1': analysisV1Columns, 'analysis/2': analysisV2Columns, 'analysis/3': analysisV3Columns,
+      'analysis/4': analysisV4Columns, 'analysis/5': analysisV5Columns,
+    },
   },
   'export-reflections': {
     rpc: 'export_experiment_reflections',
