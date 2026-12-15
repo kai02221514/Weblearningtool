@@ -21,6 +21,13 @@ const practiceProps = () => ({
   onErrorDisplay: vi.fn(), onHint: vi.fn(),
 })
 
+it('describes what learners can understand or do by the end of each chapter', () => {
+  expect(chapters[0].goal).toBe('ボタンの文字、色、押した後の動きを、HTML・CSS・JavaScriptがどう分担しているのか理解する。')
+  for (const chapter of chapters.slice(1)) {
+    expect(chapter.goal).toMatch(/(?:できる|られる)。$/)
+  }
+})
+
 it.each(chapters)('keeps chapter $number inside the lesson until its final section', chapter => {
   const props = lessonProps()
   history.replaceState(null, '', '#practice-10')
@@ -38,6 +45,7 @@ it.each(chapters)('keeps chapter $number inside the lesson until its final secti
   expect(document.activeElement).toBe(headings[0])
   fireEvent.keyDown(document.activeElement!, { key: '1' })
   expect(screen.getByRole('tab', { name: 'スライド形式', selected: true })).toBeTruthy()
+  expect(screen.getByText(chapter.goal)).toBeTruthy()
   for (const [index, section] of chapter.sections.entries()) {
     expect(container.querySelector('.material-section > h2')?.textContent).toBe(section.title)
     expect(!!container.querySelector('.lab select')).toBe(!!section.lesson)
