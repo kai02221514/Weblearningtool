@@ -117,8 +117,14 @@ function evaluateHtml020(code: string): Record<string, boolean> {
   }
 }
 
-export function evaluateDocumentStructure(code: string): Record<string, boolean> {
+// The source checker permits optional HTML end tags. The exercise parser
+// needs explicit pairs, so an unreadable tree cannot establish unmet goals.
+export function evaluateDocumentStructure(code: string): Record<string, boolean> | null {
   const parsed = parseLimitedMarkup(code)
+  return parsed.wellFormed ? documentConditions(code, parsed) : null
+}
+
+function documentConditions(code: string, parsed = parseLimitedMarkup(code)): Record<string, boolean> {
   const html = directChild(parsed.root, 'html')
   const head = directChild(html, 'head')
   const body = directChild(html, 'body')
@@ -177,7 +183,7 @@ function evaluateCss011(code: string): Record<string, boolean> {
 
 const evaluators: Partial<Record<PilotPracticeNodeId, (code: string) => Record<string, boolean>>> = {
   'html-000': evaluateHtml000,
-  'html-010': evaluateDocumentStructure,
+  'html-010': documentConditions,
   'html-020': evaluateHtml020,
   'html-021': evaluateHtml021,
   'css-011': evaluateCss011,

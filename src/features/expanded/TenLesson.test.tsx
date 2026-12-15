@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { LearningReflectionForm } from '../../components/LearningReflectionForm'
 import { TEN_NODE_IDS } from '../../domain/tenCurriculum'
+import * as practice from '../practice/experimentPracticeChallenges'
+import { HTML_STRUCTURE_MAX_LENGTH } from '../practice/htmlStructureCheck'
 import { TenLesson, TenPractice, TenPracticeSummary, TenReflectionPrompt } from './TenLesson'
 import { chapters } from './model'
 import { chapterPractice } from './practice'
@@ -11,6 +13,7 @@ import { reflections } from './reflections'
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   history.replaceState(null, '', '/')
 })
 
@@ -284,4 +287,112 @@ it.each(chapters)('does not submit reflection from the chapter $number prompt or
   fireEvent.click(screen.getByText(/^復習する/))
   expect(onReview).toHaveBeenCalledWith(reflections[number].review, number)
   expect(submit).not.toHaveBeenCalled()
+})
+
+it('defers chapter 2 conditions until a broken closing tag is repaired and checked again', () => {
+  const evaluate = vi.spyOn(practice, 'evaluateExperimentPracticeCode')
+  const props = practiceProps()
+  const broken = chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', '<p>sssss</p')
+  render(<TenPractice number={2} {...props} draftCode={broken} />)
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+  const check = () => fireEvent.click(screen.getByRole('button', { name: '条件を確認' }))
+  const edit = (value: string) => fireEvent.change(editor, { target: { value } })
+  const preview = () => fireEvent.click(screen.getByRole('button', { name: 'プレビューを実行' }))
+  const visual = screen.getByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
+  const complete = screen.getByRole<HTMLButtonElement>('button', { name: '実践課題を完了して振り返りへ' })
+
+  check()
+  expect(evaluate).not.toHaveBeenCalled()
+  expect(props.onPracticeCheck).toHaveBeenCalledExactlyOnceWith([])
+  expect(props.onErrorDisplay).not.toHaveBeenCalled()
+  expect(screen.getByText('コードの指摘 1件')).toBeTruthy()
+  expect(screen.getByText(/構文の誤りを直してもう一度「条件を確認」を押すと、自動確認/)).toBeTruthy()
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+  expect(screen.queryByText(/未達成/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '9行 13列へ' }))
+  expect(document.activeElement).toBe(editor)
+  expect(editor.selectionStart).toBe(broken.indexOf('</p'))
+  fireEvent.click(screen.getByRole('button', { name: '2.2を復習する' }))
+  expect(props.onReview).toHaveBeenCalledWith('tags', 2)
+  preview()
+  expect(visual.disabled).toBe(true)
+  expect(complete.disabled).toBe(true)
+
+  edit(broken.replace('sssss</p', '</p>'))
+  expect(evaluate).not.toHaveBeenCalled()
+  check()
+  expect(screen.queryByText(/保留/)).toBeNull()
+  expect(screen.getByText('自動確認の項目（4 / 5）')).toBeTruthy()
+  const unmet = screen.getByRole('region', { name: '未達成の条件' })
+  expect(within(unmet).getAllByRole('listitem')).toHaveLength(1)
+  expect(unmet.textContent).toContain('説明')
+
+  edit(broken.replace('</p', '</p>'))
+  check()
+  expect(screen.queryByText(/未達成/)).toBeNull()
+  expect(screen.getByText('自動確認の項目（5 / 5）')).toBeTruthy()
+  preview()
+  fireEvent.click(visual)
+  expect(complete.disabled).toBe(false)
+
+  edit(broken)
+  check()
+  expect(evaluate).toHaveBeenCalledTimes(2)
+  expect(props.onPracticeCheck).toHaveBeenCalledTimes(4)
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(visual.checked).toBe(false)
+  expect(complete.disabled).toBe(true)
+})
+
+it('distinguishes malformed closing tags from omitted end tags the exercise needs to read', () => {
+  const evaluate = vi.spyOn(practice, 'evaluateExperimentPracticeCode')
+  const paragraph = (text: string) => chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', text)
+  render(<TenPractice number={2} {...practiceProps()} draftCode={paragraph('<p>説明</ p>')} />)
+  const editor = screen.getByRole('textbox')
+  const check = () => fireEvent.click(screen.getByText('条件を確認'))
+
+  check()
+  expect(evaluate).not.toHaveBeenCalled()
+  expect(screen.getByText(/直後にタグ名を書いて/)).toBeTruthy()
+  expect(screen.getByText(/構文の誤りを直して/)).toBeTruthy()
+  expect(screen.queryByText(/未達成/)).toBeNull()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+
+  fireEvent.change(editor, { target: { value: paragraph('<p>説明') } })
+  check()
+  expect(screen.getByText(/終了タグを省略せずに書き/)).toBeTruthy()
+  expect(screen.queryByText('チェックの詳細')).toBeNull()
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+  expect(screen.queryByText(/構文の誤り|未達成|続けて「プレビューを実行」/)).toBeNull()
+  fireEvent.click(screen.getByText('プレビューを実行'))
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ }).disabled).toBe(true)
+  expect(screen.queryByText('コードに指摘はありません。')).toBeNull()
+
+  fireEvent.change(editor, { target: { value: paragraph('<p>説明</p>') } })
+  check()
+  expect(screen.getByText('自動確認の項目（5 / 5）')).toBeTruthy()
+  expect(screen.queryByText(/保留/)).toBeNull()
+})
+
+it('evaluates chapter 2 conditions when a missing DOM target only needs advice', () => {
+  const draft = chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', '<p>説明</p><script>document.getElementById("absent")</script>')
+  render(<TenPractice number={2} {...practiceProps()} draftCode={draft} />)
+  fireEvent.click(screen.getByText('条件を確認'))
+  const diagnostics = screen.getByRole('region', { name: '基本コードチェック' })
+  expect(within(diagnostics).getByText(/absent/)).toBeTruthy()
+  expect(screen.queryByText(/保留/)).toBeNull()
+  expect(screen.getByText('自動確認の項目（5 / 5）')).toBeTruthy()
+})
+
+it('keeps an oversized draft unassessed and gives the length limit instead of a syntax error', () => {
+  const evaluate = vi.spyOn(practice, 'evaluateExperimentPracticeCode')
+  const draft = chapterPractice(2)!.initialCode.padEnd(HTML_STRUCTURE_MAX_LENGTH + 1)
+  render(<TenPractice number={2} {...practiceProps()} draftCode={draft} />)
+  fireEvent.click(screen.getByText('条件を確認'))
+  expect(evaluate).not.toHaveBeenCalled()
+  expect(screen.getByText(/文字数を減らして/)).toBeTruthy()
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(screen.queryByText(/構文の誤り|未達成/)).toBeNull()
 })
