@@ -22,6 +22,7 @@ export interface SignupData {
   researchConsent?: {
     version: 'follow-up-consent/4' | 'follow-up-consent/5' | 'follow-up-consent/6'
     reflections: boolean
+    notice?: 'ten-prior/v1'
   }
 }
 
@@ -112,8 +113,12 @@ async function requestEdgeFunction<T>(
 }
 
 export async function signup(data: SignupData) {
-  // Both editions use consent /6. Only the ten-chapter explanation identifies its catalog.
-  const payload = import.meta.env.VITE_LEARNING_CURRICULUM === TEN_CURRICULUM && data.researchConsent
+  const ten = import.meta.env.VITE_LEARNING_CURRICULUM === TEN_CURRICULUM
+  const consent = data.researchConsent
+  if (ten && (consent?.notice !== 'ten-prior/v1' || consent.version !== 'follow-up-consent/6' || !consent.reflections)) {
+    throw new Error('登録内容を確認できません。画面を再読み込みして、最新の研究説明をご確認ください。')
+  }
+  const payload = ten
     ? { ...data, researchConsent: { ...data.researchConsent, catalog: TEN_CATALOG_VERSION } }
     : data
   return requestEdgeFunction<SignupResponse>('/signup', {

@@ -62,14 +62,26 @@ function postSignup({ origin, key }, login, researchConsent) {
   })
 }
 
-async function register(config, reflections, login = loginDetails()) {
-  const researchConsent = reflections === undefined ? undefined
-    : { version: 'follow-up-consent/6', reflections, catalog: 'experiment-ten/v1' }
-  const response = await postSignup(config, login, researchConsent)
-  expect(response.status).toBe(200)
-  const { userId: id, emailConfirmationRequired } = await response.json()
-  if (!/^[0-9a-f-]{36}$/.test(id) || emailConfirmationRequired !== false) throw new Error('Signup not confirmed')
+function fixture(id, login) {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)
+    || !/^ten-api-[0-9a-f-]{36}@example[.]invalid$/.test(login.email)) {
+    throw new Error('Expected a synthetic test identity')
+  }
   return { id, login, displayName, note: '一覧を消す行を見直す。' + randomUUID().slice(0, 8) }
+}
+
+// Preserve the pre-change personal, basic-consent and operator cases without
+// enrolling them via the new participant form. generateLink sends no email.
+async function existingAccount(admin) {
+  const login = loginDetails()
+  const invite = await admin.generateLink({
+    type: 'invite', email: login.email, options: { data: { display_name: displayName } },
+  })
+  if (invite.error || invite.data.user?.email !== login.email) throw new Error('Test invitation failed')
+  const account = fixture(invite.data.user.id, login)
+  const result = await admin.updateUserById(account.id, { password: login.password, email_confirm: true })
+  if (result.error || result.data.user?.id !== account.id) throw new Error('Test account setup failed')
+  return account
 }
 
 async function saveNote(client, note) {
@@ -194,28 +206,51 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
   expect(await rpc(anonymous, 'experiment_catalog_version')).toBe('experiment-ten/v1')
   await rpc(anonymous, 'get_experiment_progress', {}, '42501')
 
-  // An older open tab still sends /6 without the catalog. This valid legacy
-  // shape reaches Auth but its insert must roll back on the ten-chapter DB.
   const login = loginDetails()
-  const old = { version: 'follow-up-consent/6', reflections: true }
-  const current = { ...old, catalog: 'experiment-ten/v1' }
+  const eight = { version: 'follow-up-consent/6', reflections: true }
+  const previous = { ...eight, catalog: 'experiment-ten/v1' }
+  const current = { ...previous, notice: 'ten-prior/v1' }
   for (const invalid of [
+    previous, { ...previous, reflections: false },
     { ...current, version: 'follow-up-consent/5' }, { ...current, catalog: 'experiment-ten/v0' },
-    { ...current, extra: true }, { ...old, other: true },
+    { ...current, extra: true }, { ...eight, other: true },
+    { ...current, reflections: false }, { ...current, notice: 'ten-prior/v0' },
   ]) {
     expect((await postSignup(config, login, invalid)).status).toBe(400)
   }
-  expect((await postSignup(config, login, old)).status).toBe(500)
-  // Reusing the same address proves no account was left behind.
-  const personal = await register(config, undefined, login)
+  // The shared Edge still accepts a personal or eight-unit request. Auth
+  // must roll both back on the ten-chapter DB.
+  for (const stale of [undefined, eight, { ...eight, reflections: false }]) {
+    expect((await postSignup(config, login, stale)).status).toBe(500)
+  }
+  const direct = await anonymous.auth.signUp({ ...login, options: { data: { display_name: displayName } } })
+  expect(!!direct.error && !direct.data.user && !direct.data.session).toBe(true)
+
+  // Reusing the same address proves no failed signup left an account.
+  const response = await postSignup(config, login, current)
+  expect(response.status).toBe(200)
+  const { userId, emailConfirmationRequired } = await response.json()
+  expect(emailConfirmationRequired).toBe(false)
+  const shared = fixture(userId, login)
+  expect(sql(`select count(*) from experiment_private.participants p
+    join auth.users u on u.id=p.user_id
+    where u.id='${shared.id}' and u.email='${shared.login.email}' and p.withdrawn_at is null
+      and p.consent_version='follow-up-consent/6' and p.reflection_consent_version='metacognition-consent/1'
+      and p.consented_at=p.reflection_consented_at and not (u.raw_user_meta_data ? 'signup_research_consent');`)).toBe('1')
+
+  const admin = makeClient(origin, adminKey).auth.admin
+  const personal = await existingAccount(admin)
   await session(config, personal, async client => {
     await rpc(client, 'get_experiment_progress', {}, '42501')
     await saveNote(client, personal.note)
   })
   expect(sql(`select count(*) from experiment_private.participants where user_id='${personal.id}';`)).toBe('0')
 
-  const shared = await register(config, true)
-  const basic = await register(config, false)
+  const basic = await existingAccount(admin)
+  expect(sql(`insert into experiment_private.participants (user_id, consent_version, consented_at)
+    select id, 'follow-up-consent/6', clock_timestamp() from auth.users
+    where id='${basic.id}' and email='${basic.login.email}' and invited_at is not null
+    returning reflection_consent_version is null and reflection_consented_at is null;`)).toBe('t')
   const full = await session(config, shared, client => course(client, shared, false))
   const pending = await session(config, basic, client => course(client, basic, true))
   await session(config, shared, async client => {
@@ -231,11 +266,8 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
   }
 
   // The DB permits only one operator. Never replace a pre-existing grant.
-  const operator = { id: randomUUID(), login: loginDetails() }
-  const admin = makeClient(origin, adminKey).auth.admin
-  const result = await admin.createUser({ ...operator.login, id: operator.id, email_confirm: true,
-    user_metadata: { display_name: 'Synthetic' } })
-  if (result.error || result.data.user?.id !== operator.id) throw new Error('Test operator setup failed')
+  const operator = await existingAccount(admin)
+  expect(sql(`select count(*) from experiment_private.participants where user_id='${operator.id}';`)).toBe('0')
   const read = () => fetchResearch(config, { ...operator.login, families })
   sql(`insert into experiment_private.research_operators(user_id) values ('${operator.id}');`)
   try {
