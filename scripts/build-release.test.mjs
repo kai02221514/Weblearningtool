@@ -25,7 +25,8 @@ describe('ten-chapter release preflight', () => {
     expect(request).toHaveBeenCalledTimes(2)
     for (const [endpoint, init] of request.mock.calls) {
       expect(endpoint).toBe(url + '/rest/v1/rpc/experiment_catalog_version')
-      expect(init).toMatchObject({ method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit', body: '{}' })
+      expect(init).toMatchObject({ method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit' })
+      expect(JSON.parse(init.body)).toEqual({ p_material_version: 'experiment-lessons/ten-v2' })
       expect(init.headers).toEqual({ apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' })
     }
   })

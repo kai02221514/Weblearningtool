@@ -5,6 +5,8 @@ select no_plan();
 
 set local role anon;
 select is(public.experiment_catalog_version(), 'experiment-ten/v1', 'anonymous edition check');
+select is(public.experiment_catalog_version('experiment-lessons/ten-v2'), 'experiment-ten/v1', 'editor edition supported');
+select is(public.experiment_catalog_version('unknown'), null, 'refuse unsupported editor edition');
 select throws_ok('select public.get_experiment_progress()', '42501', null, 'no anonymous progress');
 reset role;
 
@@ -52,7 +54,7 @@ select throws_ok($$select public.complete_unit_with_metacognition('js-940','meta
   array['none'],'')$$,'22023',null,'reject old reflection version');
 select throws_ok($$select public.complete_unit_with_metacognition('js-930','metacognition/experiment-ten-v1',
   array['redraw'],'')$$,'22023',null,'no chapter 10 reflection in chapter 9');
-select throws_ok($$select public.save_practice_review('css-912','{}')$$,'23514',null,'no judge for guided practice');
+select throws_ok($$select public.save_practice_review('css-912','{}')$$,'23514',null,'no saved review for local practice');
 select throws_ok($$select public.save_practice_review('js-920',array['E_EXP_JS_HTML_OUTPUT'])$$,'23514',null,
   'no cross-unit practice review');
 select throws_ok($$select public.log_experiment_survey_event('display', gen_random_uuid(),
@@ -66,7 +68,11 @@ select throws_ok($$select public.log_experiment_survey_event('start',gen_random_
   '{"node_id":"css-912","entry":"list","material_version":"experiment-lessons/ten-v1",
     "question_set_version":"quiz-css-911/v1.0"}')$$,'23514',null,'reject neighboring quiz');
 
-create function pg_temp.visit(unit text, entry text default 'list') returns uuid language plpgsql as $$
+select throws_ok($$select public.log_experiment_survey_event('start',gen_random_uuid(),
+  '{"node_id":"css-911","entry":"list","material_version":"experiment-lessons/ten-v2",
+    "question_set_version":"quiz-css-911/v1.0"}')$$,'23514',null,'only the two new editors use v2');
+
+create function pg_temp.visit(unit text, entry text default 'list', legacy boolean default false) returns uuid language plpgsql as $$
 declare
   display_id uuid;
   visit_id uuid := gen_random_uuid();
@@ -79,7 +85,9 @@ begin
         'reasons',array['DIAGNOSIS_START']))));
   end if;
   perform public.log_experiment_survey_event('start',visit_id,jsonb_build_object(
-    'node_id',unit,'entry',entry,'display_id',display_id,'material_version','experiment-lessons/ten-v1',
+    'node_id',unit,'entry',entry,'display_id',display_id,
+    'material_version',case when not legacy and unit in ('css-912','js-940')
+      then 'experiment-lessons/ten-v2' else 'experiment-lessons/ten-v1' end,
     'question_set_version','quiz-'||unit||'/v1.0'));
   return visit_id;
 end;
@@ -110,7 +118,7 @@ begin
     if skip and item.unit='html-900' then continue; end if;
     if item.unit='css-912' then perform pg_temp.visit('css-911','support'); end if;
     visit := pg_temp.visit(item.unit,case when item.unit=case when skip then 'html-910' else 'html-900' end
-      then 'recommendation' else 'list' end);
+      then 'recommendation' else 'list' end, skip);
     perform public.log_experiment_survey_event('stage',visit,'{"stage":"quiz"}');
     perform pg_temp.metric(visit,'quiz','{"score":2,"passed":true,"max_score":3,"pass_score":2}');
     if item.unit <> 'html-900' then
@@ -152,7 +160,11 @@ select is((select jsonb_object_agg(q->>'id',q->>'reference_node_id')
   from jsonb_array_elements(public.get_experiment_survey()->'questions') q
   where q->>'id' like 'practice_difficulty_%'),
   '{"practice_difficulty_html":"html-980","practice_difficulty_css":"css-912","practice_difficulty_js":"js-940"}'::jsonb,
-  'last practice per language includes guided practice');
+  'last practice per language includes both new editors');
+select is((select jsonb_object_agg(q->>'reference_node_id',q->>'reference_material_version')
+  from jsonb_array_elements(public.get_experiment_survey()->'questions') q where q ? 'reference_material_version'),
+  '{"css-912":"experiment-lessons/ten-v2","js-940":"experiment-lessons/ten-v2"}'::jsonb,
+  'identify editors on the two practice questions only');
 select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
   pg_temp.ratings()-'learning_sequence_fit')$$,'22023',null,'incomplete answers blocked');
 select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,pg_temp.ratings())->'answers',
@@ -167,6 +179,8 @@ select public.answer_initial_assessment((public.get_experiment_progress()->>'met
   'yes','partial','roles_correct');
 select pg_temp.run_course(true);
 select is(public.finish_experiment_learning()->>'initial_node_id','html-910','skip intro with valid diagnosis');
+select is((select count(*)::int from jsonb_array_elements(public.get_experiment_survey()->'questions') q
+  where q->>'reference_material_version'='experiment-lessons/ten-v1'),2,'older visits retain their choice format');
 select is(jsonb_array_length(public.get_experiment_survey()->'sequence_node_ids'),9,'no synthetic intro visit');
 select is(jsonb_array_length(public.get_experiment_progress()->'completed_node_ids'),9,'no synthetic intro credit');
 
@@ -200,7 +214,7 @@ select public.answer_initial_assessment((public.get_experiment_progress()->>'met
   'yes','confident','roles_correct');
 select throws_ok(format('select pg_temp.metric(pg_temp.visit(%L),%L,%L)',u,'practice','{}'),
   '22023',null,'no editor practice metric on '||u) from unnest(array['html-900','css-912','js-940']) u;
-select throws_ok($$select pg_temp.metric(pg_temp.visit('css-912'),'hint','{}')$$,'22023',null,'no guided hint');
+select throws_ok($$select pg_temp.metric(pg_temp.visit('css-912'),'hint','{}')$$,'22023',null,'no local practice hint');
 select throws_ok($$select pg_temp.metric(pg_temp.visit('js-930'),'preference','{"action":"select","target":"js-910"}')$$,
   '22023',null,'wrong preference rejected');
 select throws_ok($$select pg_temp.metric(pg_temp.visit('js-930'),'practice','{"E_EXP_JS_FORMDATA_KEY":"detected"}')$$,
