@@ -75,6 +75,78 @@ it('順序のない旧版と連番の欠落で開始順を推定せず、記録�
   expect(root.textContent.match(/記録なし/g)).toHaveLength(2)
 })
 
+it('直前の提示と同じ単元の順位と理由を比較し、候補の詳細に該当する履修だけを示す', () => {
+  const before = { ...choice, reason_codes: '["NEXT_UNLOCKED"]', startable: 'false' }
+  const after = { ...choice, display_id: 'e', position: '1', reason_codes: '["PREREQUISITE","REVIEW"]' }
+  const reappearing = { ...choice, node_id: 'js-910', reason_codes: '["<b>new</b>"]' }
+  const root = document.body
+  renderRouteMap(root, {
+    displays: [display, { ...display, display_id: 'e', display_sequence: '2' },
+      { ...display, display_id: 'f', display_sequence: '3' }],
+    candidates: [before, after, { ...reappearing, position: '3' }, { ...reappearing, display_id: 'f' },
+      { ...after, display_id: 'f', reason_codes: '["REVIEW","PREREQUISITE"]' }],
+    visits: [{ ...visit, display_id: 'e' }, { ...visit, visit_sequence: '2', entry: 'list',
+      display_id: '', list_display_id: 'e', recommendation_influence: 'no' }],
+  }, 'A')
+  const row = (id, unit = 'css-811') => root.querySelector(`.route-option[data-display-id="${id}"][data-node-id="${unit}"]`)
+  const item = row('e')
+  expect(item.querySelector('.route-reasons').textContent).toContain('次の単元の前提')
+  expect(item.querySelector('.route-change').textContent).toBe('2位 → 1位・理由変更・開始可能に変更')
+  expect(item.open).toBe(false)
+  item.querySelector('summary').click()
+  expect(item.open).toBe(true)
+  const details = item.querySelector('dl').textContent
+  expect(details).toContain('2位　教材の学習順')
+  expect(details).toContain('履修 1　推薦欄から')
+  expect(details).toContain('履修 2　単元一覧から・本人申告「いいえ」')
+  expect(row('f').querySelector('.route-change')).toBeNull()
+  expect(row('f').textContent).toContain('紐付けなし')
+  expect(row('f', 'js-910').textContent).toContain('前回は候補外')
+  expect(root.querySelector('b')).toBeNull()
+  expect(root.querySelectorAll('path')).toHaveLength(1)
+})
+
+it('テストの順序・実践判定と修正・複数セッションの時間を本人の当該履修に限定する', () => {
+  const first = { ...visit, visit_id: 'v1' }
+  const again = { ...visit, visit_id: 'v2', visit_sequence: '2' }
+  const other = { ...first, participant_id: 'B' }
+  const root = document.body
+  renderRouteMap(root, {
+    displays: [display], candidates: [choice], visits: [first, again, other],
+    visit_stages: [{ ...first, stage: 'practice' }],
+    events: [
+      { ...first, kind: 'quiz', event_sequence: '2', passed: 'true', score: '3', max_score: '3' },
+      { ...first, kind: 'quiz', event_sequence: '1', passed: 'false', score: '0', max_score: '3' },
+      { ...first, kind: 'practice', event_sequence: '3', checks: '{"rule":"detected"}' },
+      { ...first, kind: 'practice', event_sequence: '4', checks: '{"rule":"corrected"}' },
+      { ...other, kind: 'practice', event_sequence: '1', checks: '{"private":"detected"}' },
+    ],
+    activity: [{ ...first, seconds: '61.2' }, { ...first, seconds: '5' }, { ...other, seconds: '101' }],
+  }, 'A')
+  const [one, two] = root.querySelectorAll('.route-outcome')
+  one.querySelector('summary').click()
+  expect(one.open).toBe(true)
+  expect(one.textContent).toContain('0/3 不合格 → 3/3 合格')
+  expect(one.textContent).toContain('実践判定 2回')
+  expect(one.textContent).toContain('rule　条件達成')
+  expect(one.textContent).toContain('66.2秒')
+  expect(one.textContent).not.toContain('private')
+  expect(two.textContent).not.toContain('合格')
+  expect(two.textContent).toContain('計測 記録なし')
+  expect(two.textContent).not.toContain('0秒')
+})
+
+it('追加記録の未読込と計測済みの0秒を区別する', () => {
+  const v = { ...visit, visit_id: 'v' }
+  const rows = { displays: [], candidates: [], visits: [v] }
+  renderRouteMap(document.body, rows, 'A')
+  expect(document.body.textContent).toContain('計測 未読込')
+  document.body.replaceChildren()
+  renderRouteMap(document.body, { ...rows, activity: [{ ...v, seconds: '0' }] }, 'A')
+  expect(document.body.textContent).toContain('計測 0秒')
+  expect(document.body.textContent).toContain('テスト 未読込')
+})
+
 it('サンプルを一覧から開き、参加者の変更・消去で前の図と描画監視を破棄する', async () => {
   vi.stubGlobal('Blob', Blob)
   document.body.innerHTML = readFileSync('scripts/research-viewer/index.html', 'utf8')

@@ -35,7 +35,10 @@ describe('local-only research viewer delivery', () => {
     expect(result.headers['content-security-policy']).toContain("frame-ancestors 'none'")
     expect(result.headers['cache-control']).toBe('no-store')
     expect(result.headers['referrer-policy']).toBe('no-referrer')
-    expect((await read('/route-map.mjs')).statusCode).toBe(200)
+    for (const asset of ['route-map.mjs', 'recommendation.mjs', 'insights.mjs', 'analysis-ui.mjs',
+      'analysis-export.mjs', 'figures.mjs', 'analysis.css', 'route-detail.css']) {
+      expect((await read('/' + asset)).statusCode).toBe(200)
+    }
     expect((await read('/research-csv-schema.mjs')).statusCode).toBe(200)
   })
 
