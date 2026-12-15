@@ -22,7 +22,13 @@ export const units = new Map(Object.entries({
   'js-910': '第7章 表示の変更', 'js-920': '第8章 イベントと関数',
   'js-930': '第9章 入力処理', 'js-940': '第10章 配列と一覧',
 }))
-const guidedUnits = new Set(['css-912', 'js-940'])
+const localPractice = new Set(['css-912', 'js-940'])
+function practiceFormat(visit) {
+  if (visit.material_version === 'experiment-lessons/ten-v1') {
+    return visit.node_id === 'html-900' || localPractice.has(visit.node_id) ? '選択式' : 'コード編集'
+  }
+  if (visit.material_version === 'experiment-lessons/ten-v2' && localPractice.has(visit.node_id)) return 'コード編集'
+}
 const names = {
   yes: 'あり', no: 'なし', confident: '概ね理解している', partial: '一部は理解している',
   low: 'あまり自信がない', none: 'ほとんど分からない', roles_correct: 'CSS → JavaScript → HTML（正解）',
@@ -99,10 +105,8 @@ function referenceRows(t, questions, questionKey, errors, visits, quizzes, activ
     else if (recommendation && node) context = visit ? '推薦から開始' : '候補表示のみ'
     else if (error) context = label(error.origin) + 'のエラー'
     else if (visit) context = label(visit.entry)
-    if (visit && target?.startsWith('practice_') && visit.material_version === 'experiment-lessons/ten-v1') {
-      // Only the former introduction could have an explicit practice reference.
-      context += node === 'html-900' || guidedUnits.has(node) ? '（選択式）' : '（コード編集）'
-    }
+    const format = visit && target?.startsWith('practice_') && practiceFormat(visit)
+    if (format) context += '（' + format + '）'
     let comparison = ''
     if (node && survey.node_id && !recommendation) {
       if (node !== survey.node_id) comparison = '別単元'
@@ -188,11 +192,14 @@ export function reports(t) {
         const tests = rows.filter(r => r.kind === 'quiz')
         const study = rows.filter(r => 'completed' in r)
         const intro = rows[0].node_id === 'html-900'
-        const guided = guidedUnits.has(rows[0].node_id) || (intro && study.some(v => pastIntroPractice.has(key(v, 'visit_id'))))
+        const local = localPractice.has(rows[0].node_id)
+        const formats = [...new Set(study.map(practiceFormat).filter(Boolean))]
+        let practice = count(rows.filter(r => r.kind === 'practice'))
+        if (local) practice = (formats.length ? formats.join('・') + '・' : '') + '判定収集なし'
+        if (intro) practice = study.some(v => pastIntroPractice.has(key(v, 'visit_id'))) ? '選択式・判定収集なし' : '実践なし'
         return [rows[0].participant_id, unit(rows[0].node_id), study.length ? study.filter(r => r.completed === 'true').length : '',
-          count(tests), pass(tests),
-          guided ? '選択式・判定収集なし' : intro ? '実践なし' : count(rows.filter(r => r.kind === 'practice')),
-          intro || guided ? '' : count(rows.filter(r => r.kind === 'hint')),
+          count(tests), pass(tests), practice,
+          intro || local ? '' : count(rows.filter(r => r.kind === 'hint')),
           duration(rows.filter(r => 'seconds' in r))]
       }))
   }

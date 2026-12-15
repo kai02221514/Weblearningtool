@@ -3,7 +3,7 @@ import type { EXPERIMENT_INTRO_ID, ExperimentNodeId } from '../../domain/experim
 import { evaluateDocumentStructure } from './evaluatePractice'
 import { EXPERIMENT_PRACTICE_ERRORS, type ExperimentPracticeErrorMapping } from './experimentErrorChecks'
 
-type ExperimentPracticeNodeId = Exclude<ExperimentNodeId, typeof EXPERIMENT_INTRO_ID>
+type ExperimentPracticeNodeId = Exclude<ExperimentNodeId, typeof EXPERIMENT_INTRO_ID> | 'css-912' | 'js-940'
 type ExperimentExpectedError = Pick<ExperimentPracticeErrorMapping, 'errorId' | 'label' | 'srk'>
 
 export interface ExperimentPracticeChallengeDefinition
@@ -52,6 +52,8 @@ function challenge(content: ChallengeContent): ExperimentPracticeChallengeDefini
     sourceReferences: { materialSections: [content.learningObjective], quizQuestionIds: [] },
   }
 }
+
+export { challenge as definePractice, page as practicePage, show as previewCondition }
 
 const challenges = [
   challenge({

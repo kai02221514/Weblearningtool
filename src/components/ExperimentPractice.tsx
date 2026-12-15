@@ -313,7 +313,7 @@ export function ExperimentPractice({
           <CardContent className="space-y-3">
             <PracticeCodeEditor
               id={editorId}
-              label={isJavaScript ? 'HTML・JavaScriptのコード' : challenge.nodeId === 'css-811' ? 'HTML・CSSのコード' : 'HTMLコード'}
+              label={isJavaScript ? 'HTML・JavaScriptのコード' : challenge.nodeId.startsWith('css-') ? 'HTML・CSSのコード' : 'HTMLコード'}
               code={code}
               readOnly={navigationPending}
               onChange={edit}

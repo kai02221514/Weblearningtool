@@ -92,8 +92,9 @@ async function registerParticipant(start: 'intro' | 'chapter-two') {
   fireEvent.click(await screen.findByRole('button', { name: '新規アカウントを作成する' }))
   context.step = 'signup and automatic signin'
   screen.getByText(/全10章です/)
-  screen.getByText(/第6・10章の選択式の実践課題を開いたこと。選んだ答えや正誤は記録しません/)
-  screen.getByText(/学習後アンケートを提出した場合は、その回答と任意の自由記述/)
+  screen.getByText('実践課題での取り組み')
+  expect(screen.queryByText(/実践課題を開いたこと|判定した回数|修正の履歴|復習案内が表示された記録/)).toBeNull()
+  screen.getByText(/学習後アンケート.*回答.*自由記述/)
   screen.getByText(/選択式で最大19問/)
   fireEvent.change(screen.getByLabelText('ニックネーム'), { target: { value: '合成参加者' } })
   enterCredentials()
@@ -195,7 +196,7 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
     const order = within(screen.getByRole('list', { name: '各単元を初めて開いた順番' }))
     expect(order.getAllByRole('listitem').map(item => item.textContent)).toEqual(visitOrder.map(n => chapters[n - 1].title))
     for (const [subject, number, format] of [
-      ['html', 3, 'コード編集'], ['css', 6, '選択式'], ['js', 10, '選択式'],
+      ['html', 3, 'コード編集'], ['css', 6, 'コード編集'], ['js', 10, 'コード編集'],
     ] as const) {
       const group = document.querySelector('input[name="practice_difficulty_' + subject + '"]')?.closest('fieldset')
       expect(group?.textContent?.includes(chapters[number - 1].title + '（' + format + '）')).toBe(true)

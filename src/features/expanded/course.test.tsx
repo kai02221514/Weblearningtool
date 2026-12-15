@@ -212,7 +212,7 @@ it('returns to a draft after review, supports keyboard submission and clears sta
   expect(screen.queryByTitle('実践の実行結果')).toBeNull()
 })
 
-it('opens ten quizzes, seven editors and two guided repairs from the index', async () => {
+it('opens ten quizzes and nine editors from the index', () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   render(<Course />)
   expect(screen.getAllByText(/章末の確認テスト/)).toHaveLength(10)
@@ -224,15 +224,16 @@ it('opens ten quizzes, seven editors and two guided repairs from the index', asy
     fireEvent(window, new Event('hashchange'))
     if (p.id.startsWith('quiz')) expect(screen.getByRole('heading', { name: '第' + p.chapter.number + '章の確認テスト' })).toBeTruthy()
     else {
-      const name = [6, 10].includes(p.chapter.number) ? '判定して実行する' : '条件を確認'
-      expect(screen.getByRole('button', { name })).toBeTruthy()
+      expect(screen.getByRole('button', { name: '条件を確認' })).toBeTruthy()
+      expect(screen.getByRole('textbox')).toBeTruthy()
+      expect(screen.queryByRole('radio')).toBeNull()
     }
   }
 })
 
 it.each([
   [2, '2.2', 'tags'], [3, '3.4', '3.4'], [4, '4.3', '4.3'], [5, '5.3', '5.3'],
-  [7, '7.3', '6.3'], [8, '8.4', '7.4'], [9, '9.2', '8.2'],
+  [6, '6.4', 'flex'], [7, '7.3', '6.3'], [8, '8.4', '7.4'], [9, '9.2', '8.2'], [10, '10.4', 'render'],
 ] as const)('links editor %i to its own example %s before any diagnosis', (number, section, target) => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   history.replaceState(null, '', '#practice-' + number)

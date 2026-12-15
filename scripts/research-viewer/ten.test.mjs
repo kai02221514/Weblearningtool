@@ -25,5 +25,11 @@ it('10章の完了を独立して数え、再訪と選択式の記録対象外�
   t.visit_stages = [{ participant_id: who, visit_id: 'V1', stage: 'practice' }]
   const historical = reports(t).find(table => table.id === 'units').rows
   expect(historical.filter(r => r.includes('選択式・判定収集なし'))).toHaveLength(3)
+  for (const visit of t.visits) {
+    if (visit.node_id === 'css-912' || visit.visit_id === 'V12') visit.material_version = 'experiment-lessons/ten-v2'
+  }
+  const updated = reports(t).find(table => table.id === 'units').rows
+  expect(updated.find(row => row[1].startsWith('css-912'))).toContain('コード編集・判定収集なし')
+  expect(updated.find(row => row[1].startsWith('js-940'))).toContain('選択式・コード編集・判定収集なし')
   for (const [i, id] of TEN_NODE_IDS.entries()) expect(units.get(id)).toContain('第' + (i + 1) + '章')
 })

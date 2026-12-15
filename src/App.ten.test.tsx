@@ -37,11 +37,15 @@ afterEach(() => {
 })
 
 it.each(['experiment-todo/v2', 'experiment-ten/v1'])('requires the isolated catalog before login (%s)', async version => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json(version)))
+  const request = vi.fn(async () => Response.json(version))
+  vi.stubGlobal('fetch', request)
   render(<TenEditionGate>ログイン可</TenEditionGate>)
   expect(screen.queryByText('ログイン可')).toBeNull()
   if (version === 'experiment-ten/v1') expect(await screen.findByText('ログイン可')).toBeTruthy()
   else expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(request).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    body: JSON.stringify({ p_material_version: 'experiment-lessons/ten-v2' }),
+  }))
 })
 
 it('identifies both formats on the last subject-specific practice without changing the question', () => {
@@ -49,11 +53,13 @@ it('identifies both formats on the last subject-specific practice without changi
     version: 'follow-up/5', id: 'test', answers: null,
     questions: [
       { id: 'practice_difficulty_js', reference_node_id: 'js-940', text: 'JS', available: true },
+      { id: 'practice_difficulty_css', reference_node_id: 'css-912', reference_material_version: 'experiment-lessons/ten-v2', text: 'CSS', available: true },
       { id: 'practice_difficulty_html', reference_node_id: 'html-980', text: 'HTML', available: true },
     ],
     scale: [{ label: 'ちょうどよかった', value: 3 }],
   }} draftAnswers={{}} onDraftChange={vi.fn()} onSubmit={vi.fn()} onLogout={vi.fn()} />)
   expect(screen.getByText(/複数のデータ.*（選択式）/)).toBeTruthy()
+  expect(screen.getByText(/レイアウト.*（コード編集）/)).toBeTruthy()
   expect(screen.getByText(/入力フォーム.*（コード編集）/)).toBeTruthy()
 })
 
@@ -137,9 +143,13 @@ it.each([1, 6, 10])('keeps chapter %i separate through quiz review and completio
     await user.keyboard('{Escape}')
   } else {
     await user.click(screen.getByRole('button', { name: /実践課題へ進む/ }))
-    await user.click(screen.getAllByRole('radio')[number === 6 ? 2 : 0])
-    await user.click(screen.getByRole('button', { name: '判定して実行する' }))
-    await user.click(screen.getByRole('button', { name: '振り返りへ進む' }))
+    expect(screen.queryByRole('radio')).toBeNull()
+    await user.click(screen.getByText('ヒントと回答の目安'))
+    completePractice(number)
+    await user.click(screen.getByRole('button', { name: '実践課題を見返す' }))
+    expect(within(await screen.findByRole('dialog')).getByLabelText('完了時のコード').textContent)
+      .toContain(number === 6 ? 'gap' : 'draw()')
+    await user.keyboard('{Escape}')
   }
   if (number === 1) await user.click(screen.getByRole('checkbox', { name: /CSSでボタンの色や余白/ }))
   await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
@@ -148,11 +158,11 @@ it.each([1, 6, 10])('keeps chapter %i separate through quiz review and completio
   await user.click(await screen.findByRole('button', { name: skip ? 'ホームでアンケートの案内を見る' : '学習一覧で次の推薦を見る' }))
   expect(!!screen.queryByRole('button', { name: '学習を終えてアンケートへ' })).toBe(skip)
   expect(events.filter(e => e.p_kind === 'start').map(e => e.p_data)).toEqual([
-    expect.objectContaining({ node_id: id, material_version: 'experiment-lessons/ten-v1', question_set_version: 'quiz-' + id + '/v1.0' }),
+    expect.objectContaining({ node_id: id, material_version: number === 1 ? 'experiment-lessons/ten-v1' : 'experiment-lessons/ten-v2', question_set_version: 'quiz-' + id + '/v1.0' }),
   ])
   expect(events.filter(e => e.p_kind === 'quiz').map(e => e.p_data)).toEqual([{ score: 2, passed: true, max_score: 3, pass_score: 2 }])
   expect(events.filter(e => e.p_kind === 'stage').map(e => e.p_data.stage)).toEqual(number === 1 ? ['quiz', 'reflection'] : ['quiz', 'practice', 'reflection'])
-  expect(events.some(e => ['practice', 'error'].includes(e.p_kind))).toBe(false)
+  expect(events.some(e => ['practice', 'hint', 'error'].includes(e.p_kind))).toBe(false)
   expect(events.filter(e => e.p_kind === 'complete')).toHaveLength(1)
   if (number === 1) {
     const card = within(screen.getByTestId('route-recommendation-html-900'))

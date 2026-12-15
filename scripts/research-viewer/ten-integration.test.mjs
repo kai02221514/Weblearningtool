@@ -93,7 +93,8 @@ async function course(client, { note }, revisitCss) {
   async function start(node_id, entry, display_id) {
     const visit = randomUUID()
     await event('start', visit, { node_id, entry, display_id,
-      material_version: material, question_set_version: 'quiz-' + node_id + '/v1.0' })
+      material_version: !revisitCss && ['css-912', 'js-940'].includes(node_id) ? 'experiment-lessons/ten-v2' : material,
+      question_set_version: 'quiz-' + node_id + '/v1.0' })
     return visit
   }
 
@@ -163,11 +164,12 @@ function assertReports(tables, subject, expected, submitted) {
   expect(person['再訪数']).toBe(1)
   expect(person['発行時の初回開始順']).toBe(order.join(' → '))
   expect(person['状況']).toBe(submitted ? '提出済み' : '未提出')
-  expect(rows('units').filter(row => row['実践判定'] === '選択式・判定収集なし')).toHaveLength(2)
+  const format = submitted ? 'コード編集' : '選択式'
+  expect(rows('units').filter(row => row['実践判定'] === format + '・判定収集なし')).toHaveLength(2)
   const refs = rows('references')
   for (const language of ['html', 'css', 'js']) {
     const row = refs.find(r => r['設問ID'] === 'practice_difficulty_' + language)
-    const guided = language === 'js' || (language === 'css' && submitted)
+    const guided = language === 'js' && !submitted
     expect(row['参照内容']).toContain(guided ? '（選択式）' : '（コード編集）')
     expect(row['履修ID'] === expected.finalPractice[language]).toBe(true)
   }

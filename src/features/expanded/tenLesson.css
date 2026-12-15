@@ -1,20 +1,8 @@
-.expanded-course .ten-guided-header {
-  width: min(94%, 65rem);
-  margin: 1.2rem auto 3rem;
-  min-width: 0;
-}
 .expanded-course .course.ten-activity,
 .expanded-course .course.ten-reflection {
   width: 100%;
   margin: 0;
 }
-.expanded-course .ten-guided-header {
-  display: grid;
-  gap: 1rem;
-  justify-items: start;
-  margin-bottom: 1rem;
-}
-.expanded-course .ten-guided-header .learning-flow { width: 100%; }
 .expanded-course .ten-reflection button {
   min-height: 2.5rem;
   height: auto;

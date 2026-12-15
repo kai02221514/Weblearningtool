@@ -1,10 +1,7 @@
 import { tenPracticeKind } from '../../domain/tenCurriculum'
 import { useEffect, useState } from 'react'
 import { BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
-import { TenLesson } from './TenLesson'
-import { ExperimentPractice } from '../../components/ExperimentPractice'
-import { chapterPractice, practiceExamples, practiceReview } from './practice'
-import { FocusedPractice } from './FocusedPractice'
+import { TenLesson, TenPractice } from './TenLesson'
 import { chapters, check, pageId, pages } from './model'
 import { projects, Transfer } from './Transfer'
 import { ChapterQuiz, type ChapterQuizDraft } from './ChapterQuiz'
@@ -44,11 +41,8 @@ export function Course() {
     document.title = (page?.title ?? 'やることリストを作る') + '｜Web制作の基礎'
   }, [page])
 
-  const challenge = page && id.startsWith('practice-') ? chapterPractice(page.chapter.number) : undefined
-  const sample = challenge && page?.chapter.sections.find(s => s.id === practiceExamples[challenge.nodeId])
   const header = <header className="course-bar">
     <button onClick={home}><BookOpen size={19} /> Web制作の基礎 目次</button>
-    {sample && <button onClick={() => review(sample.id)}>{sample.title.split('　')[0]}で書き方を確認</button>}
     {back && back !== id && <button className="solid" onClick={() => { go(back); setBack('') }}>{back.startsWith('quiz-') ? '確認テストに戻る' : back.startsWith('reflect-') ? '振り返りに戻る' : '元の課題に戻る'}</button>}
     <span>{page && '第' + page.chapter.number + '章 / 全' + chapters.length + '章 · '}開発版 v4 · 研究記録なし</span>
   </header>
@@ -90,29 +84,17 @@ export function Course() {
   const { number, title, sections } = page.chapter
   const reflection = reflections[number]
   const project = projects.find(item => item.chapter === number)
-  const toMaterial = (nodeId: string) => review(practiceReview(nodeId, number))
   const advance = () => go(next?.id ?? 'index')
   if (id.startsWith('quiz-')) return <>{header}
     <ChapterQuiz key={id} number={number} draft={quizDrafts[id]}
       onDraft={draft => setQuizDrafts(old => ({ ...old, [id]: draft }))}
       onComplete={advance} onDashboard={home} review={review} />
   </>
-  const saveDraft = (patch: Partial<Draft>) => setDrafts(old => ({
-    ...old, [id]: { input: '', ...old[id], ...patch },
-  }))
   if (id.startsWith('practice-')) {
     return <>{header}
-      {challenge
-        ? <ExperimentPractice key={id} challenge={challenge} draftCode={code[id]} onDashboard={home}
-          onComplete={advance} onDraftChange={value => setCode(old => ({ ...old, [id]: value }))}
-          onStartLearning={toMaterial} onErrorReview={review} canStartLearning={() => true} onErrorCheck={() => {}}
-          reviewTarget={(nodeId, errorId) => {
-            const target = practiceReview(nodeId, number, errorId)
-            const section = pages.find(p => p.id === target)!.title.split('　')[0]
-            return { id: target, label: section + 'を復習する' }
-          }} />
-        : <FocusedPractice key={id} number={number} draft={drafts[id] ?? { input: '' }}
-          save={saveDraft} review={review} onComplete={advance} />}
+      <TenPractice key={id} number={number} draftCode={code[id]} onDashboard={home}
+        onComplete={advance} onDraftChange={value => setCode(old => ({ ...old, [id]: value }))}
+        onExample={review} onReview={review} canStartLearning={() => true} onErrorCheck={() => {}} />
     </>
   }
   const footer = (

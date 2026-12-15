@@ -1,12 +1,78 @@
 import { tenPracticeKind } from '../../domain/tenCurriculum'
 import type { ExperimentPracticeErrorId } from '../practice/experimentErrorChecks'
 import { chapters } from './model'
-import { getExperimentPracticeChallenge, type ExperimentPracticeChallengeDefinition } from '../practice/experimentPracticeChallenges'
+import {
+  definePractice, getExperimentPracticeChallenge, practicePage, previewCondition,
+  type ExperimentPracticeChallengeDefinition,
+} from '../practice/experimentPracticeChallenges'
+
+const layoutPractice = definePractice({
+  nodeId: 'css-912',
+  title: '横に並ぶボタンの間を空ける',
+  description: '「前へ」と「次へ」がくっついています。「前へ」の位置を変えずに、ボタンの間だけを24px空けましょう。',
+  learningObjective: 'Flexboxで並べた子要素の間隔を、親要素のgapで調整できます。',
+  initialCode: practicePage('ページの移動', `    <div class="tools">
+      <button>前へ</button>
+      <button>次へ</button>
+    </div>`, `    <style>
+      .tools { display: flex; }
+      button { gap: 24px; }
+    </style>`),
+  editSteps: [
+    { target: 'button { gap: 24px; }', action: 'この行の `button` を、二つのボタンを囲む要素のセレクタに書き換えます。' },
+  ],
+  previewSteps: [
+    '「前へ」と「次へ」が左からこの順に並び、「前へ」の左側に余白が増えていないか見ます。',
+    'ボタンの間に空きができたら、コードでその間隔が `24px` になっているか確かめます。',
+  ],
+  completionConditions: [
+    previewCondition('button-gap', '二つのボタンは横並びのまま、間だけが24px空いている'),
+  ],
+  hints: ['6.4の見本で `display: flex;` と `gap` を指定したのは、親要素と子要素のどちらでしたか。'],
+  acceptedSolutionConditions: ['親の `div` には `class="tools"` が付いているので、`.tools { gap: 24px; }` と書けます。'],
+})
+
+const redrawPractice = definePractice({
+  nodeId: 'js-940',
+  title: '一覧を作り直すときに、前の表示を消す',
+  description: '配列に「買い物」を加えて一覧を作り直すと、「返却」が二度表示されます。配列の順に、用事が一件ずつ並ぶように直しましょう。',
+  learningObjective: '配列に用事を残したまま、画面の一覧だけを空にして描き直せます。',
+  initialCode: practicePage('用事の一覧', `    <ul id="tasks"></ul>
+    <script>
+      const list = document.querySelector("#tasks");
+      const tasks = ["返却"];
+
+      function draw() {
+        // 一覧を作り直す準備
+        for (const title of tasks) {
+          const item = document.createElement("li");
+          item.textContent = title;
+          list.append(item);
+        }
+      }
+
+      draw();
+      tasks.push("買い物");
+      draw();
+    </script>`),
+  editSteps: [
+    { target: '// 一覧を作り直す準備', cursor: 'select', action: 'このメモを、繰り返しの前に一覧の表示を空にする一行に置き換えます。' },
+  ],
+  previewSteps: ['「返却」「買い物」の順に二件だけ並び、「返却」が重複していないか確かめます。'],
+  completionConditions: [
+    previewCondition('redraw-list', '「返却」「買い物」の順に一件ずつ表示されている'),
+  ],
+  hints: ['10.4の `draw()` の最初の一行に注目します。用事を残す配列は `tasks`、表示する一覧は `list` です。'],
+  acceptedSolutionConditions: ['`list.textContent = "";` と書くと、配列を変えずに一覧だけを空にできます。'],
+})
 
 // Start from the same complete page as the editor's diagnostics. Prefill all
 // but the one change the learner is practising, without mutating the catalog.
 export function chapterPractice(number: number): ExperimentPracticeChallengeDefinition | undefined {
   if (tenPracticeKind(number) !== 'editor') return
+  // These chapters share their reading sources with chapters 5 and 9, but have their own exercises.
+  if (number === 6) return layoutPractice
+  if (number === 10) return redrawPractice
   const id = chapters[number - 1].node.id
   const original = getExperimentPracticeChallenge(id)
   if (!original) throw new Error('Missing practice for chapter ' + number)
@@ -55,7 +121,7 @@ export function chapterPractice(number: number): ExperimentPracticeChallengeDefi
 
 export const practiceExamples: Record<string, string> = {
   'html-810': 'tags', 'html-840': '3.4', 'html-880': '4.3', 'css-811': '5.3',
-  'js-810': '6.3', 'js-820': '7.4', 'js-830': '8.2',
+  'css-912': 'flex', 'js-810': '6.3', 'js-820': '7.4', 'js-830': '8.2', 'js-940': 'render',
 }
 
 export function practiceReview(nodeId: string, from: number, errorId?: ExperimentPracticeErrorId) {

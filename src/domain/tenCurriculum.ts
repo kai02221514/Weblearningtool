@@ -16,8 +16,18 @@ export function isIntroWithoutPractice(nodeId?: string) {
 }
 
 export function tenPracticeKind(chapter: number) {
-  if (chapter === 1) return 'none'
-  return chapter === 6 || chapter === 10 ? 'guided' : 'editor'
+  return chapter === 1 ? 'none' : 'editor'
+}
+
+// These two units retain their original collection boundary across both formats.
+export function isLocalPractice(nodeId: string) {
+  return nodeId === 'css-912' || nodeId === 'js-940'
+}
+
+export const TEN_EDITOR_MATERIAL = 'experiment-lessons/ten-v2'
+
+export function tenMaterialVersion(nodeId: TenNodeId) {
+  return isLocalPractice(nodeId) ? TEN_EDITOR_MATERIAL : 'experiment-lessons/ten-v1'
 }
 
 const ids = new Set<string>(TEN_NODE_IDS)

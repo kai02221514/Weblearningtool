@@ -1,15 +1,13 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { ExperimentPractice } from '../../components/ExperimentPractice'
 import { PracticeEditSteps, PracticePreviewSteps } from '../../components/ExperimentPracticeSteps'
-import { LearningFlowProgress } from '../../components/LearningFlowProgress'
 import { LearningModule } from '../../components/LearningModule'
 import { Button } from '../../components/ui/button'
 import { isExperimentNodeId } from '../../domain/experimentCurriculum'
-import { TEN_NODE_IDS, tenLearningNodes, tenPracticeKind, toTenNodeId } from '../../domain/tenCurriculum'
+import { TEN_NODE_IDS, tenLearningNodes, toTenNodeId } from '../../domain/tenCurriculum'
 import { chapters, pages } from './model'
 import { chapterPractice, practiceExamples, practiceReview } from './practice'
 import { pauses, reflections } from './reflections'
-import { FocusedPractice, FocusedPracticeSummary } from './FocusedPractice'
 import { Lab, type Draft } from './Lab'
 import { CssRepair } from './CssRepair'
 import { ReadingCheck, readingChecks } from './ReadingCheck'
@@ -127,29 +125,10 @@ type PracticeProps = Access & Pick<ComponentProps<typeof ExperimentPractice>,
   onExample?: Review
 }
 
-function GuidedPractice({ number, draftCode, onDraftChange, onDashboard, onComplete,
-  onReview, canStartLearning, navigationPending, surveyError }: PracticeProps) {
-  const [draft, setDraft] = useState<Draft>({ input: draftCode ?? '' })
-  return <div className="expanded-course">
-    <header className="ten-guided-header">
-      <Button type="button" variant="outline" disabled={navigationPending} onClick={onDashboard}>学習一覧へ戻る</Button>
-      <LearningFlowProgress currentStep="practice" nodeId={TEN_NODE_IDS[number - 1]} disabled={navigationPending} />
-      {surveyError && <p role="alert">{surveyError}</p>}
-    </header>
-    <FocusedPractice number={number} draft={draft} onComplete={onComplete}
-      {...reviewLinks({ number, canStartLearning }, onReview)}
-      save={patch => {
-        setDraft(previous => ({ ...previous, ...patch }))
-        if (patch.input !== undefined) onDraftChange(patch.input)
-      }} />
-  </div>
-}
-
 export function TenPractice(props: PracticeProps) {
   const { number, onReview, onExample, canStartLearning } = props
-  if (tenPracticeKind(number) === 'none') return null
   const challenge = chapterPractice(number)
-  if (!challenge) return <GuidedPractice key={number} {...props} />
+  if (!challenge) return null
 
   const { review } = reviewLinks(props, onReview)
   const node = tenLearningNodes[number - 1]
@@ -181,9 +160,8 @@ export function TenPractice(props: PracticeProps) {
 }
 
 export function TenPracticeSummary({ number, code }: { number: number; code?: string }) {
-  if (tenPracticeKind(number) === 'none') return null
   const challenge = chapterPractice(number)
-  if (!challenge) return <FocusedPracticeSummary number={number} code={code} />
+  if (!challenge) return null
   return <>
     <h3>{challenge.title}</h3>
     <p>{challenge.description}</p>

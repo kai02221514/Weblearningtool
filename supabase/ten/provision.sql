@@ -3,6 +3,7 @@
 -- After applying the unchanged migrations in an isolated local stack, run
 --   docker exec -i -e PGOPTIONS="-c wlt.ten_project=$P" "supabase_db_$P" \
 --     psql -X -U postgres -v ON_ERROR_STOP=1 < supabase/ten/provision.sql
+-- For TEN-06 and later, also apply supabase/ten/code-practice.sql after this file.
 -- P must be the dedicated wltprod-ten01c-... project ID, not an existing stack.
 -- Rollback means switching back to the original stack, never rewriting data.
 
@@ -36,7 +37,7 @@ end;
 $guard$;
 
 -- The same catalog drives constraints, review options, metrics and issuance.
--- NULL errors = no editor (introduction or guided practice). Empty array = editable practice
+-- NULL errors = no practice or hint metrics. Empty array = editable practice
 -- with a check button, but no individual error categories.
 create function experiment_private.ten_catalog()
 returns table (node_id text, concepts text[], errors text[], preference text)
