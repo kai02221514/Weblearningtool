@@ -18,7 +18,7 @@ export const projects = [
     review: ['id', '4.3', 'form'],
   },
   {
-    chapter: 5, title: '「保存」と「取消」をまとめて中央に寄せる',
+    chapter: 6, title: '「保存」と「取消」をまとめて中央に寄せる',
     task: 'まず、コードを変えずに「書き方を調べて実行する」を押して、ボタンの位置を確かめましょう。flex-start は主軸の始まりに寄せる指定で、この例では左端です。次に、二つのボタンの間隔を12pxに保ったまま、両方をまとめて枠の中央に寄せます。',
     start: `<div class="tools">
   <button>保存</button>
@@ -45,7 +45,7 @@ export const projects = [
     review: ['class', 'select', 'width', 'flex', 'axes'],
   },
   {
-    chapter: 8, title: '未完了の用事だけを取り出す',
+    chapter: 10, title: '未完了の用事だけを取り出す',
     task: '三件のうち「掃除」だけが完了しています。まず見本を実行して、何件と出るか、最初の用事が何かを確かめましょう。次に、まだ済んでいない用事だけを数えるように変えます。',
     initialLine: 'task.done === true',
     editLabel: 'if の条件で、done と比べる値だけを変えてください。',
@@ -87,7 +87,7 @@ export function Transfer({ project, value, save, review }: {
   const [run, setRun] = useState<{ channel: string; issues: ReturnType<typeof checkPracticeSource> }>()
   const [runtime, setRuntime] = useState('')
   const frame = useRef<HTMLIFrameElement>(null)
-  const js = project.chapter === 8
+  const js = project.chapter === 10
   useLayoutEffect(() => {
     if (!run || !js) return
     const receive = (event: MessageEvent) => {

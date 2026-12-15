@@ -86,17 +86,17 @@ const repairs: [number, string, string][] = [
   [3, '<!-- liを1つ追加する -->', '<li>本を返す</li>'],
   [4, 'id="task-text"', 'id="task-text" name="task"'],
   [5, 'color: navy', 'color: navy;'],
-  [6, '#task-txt', '#task-text'],
-  [7, '// ここでフォームの標準送信を取り消す', 'event.preventDefault();'],
-  [8, 'get("text")', 'get("task")'],
+  [7, '#task-txt', '#task-text'],
+  [8, '// ここでフォームの標準送信を取り消す', 'event.preventDefault();'],
+  [9, 'get("text")', 'get("task")'],
 ]
 
 it.each(repairs)('executes a one-location repair in chapter %i and checks feedback', (number, from, to) => {
   const id = chapters[number - 1].node.id
   const fixed = getExperimentPracticeChallenge(id)!
   const initialCode = fixed.initialCode
-  const originalSteps = [3, 1, 1, 1, 1, 2, 2]
-  const exercise = chapterPractice(id)!
+  const originalSteps: Record<number, number> = { 2: 3, 3: 1, 4: 1, 5: 1, 7: 1, 8: 2, 9: 2 }
+  const exercise = chapterPractice(number)!
   expect(exercise.editSteps).toHaveLength(1)
   expect(exercise.editSteps[0].target).toBe(from)
   expect(exercise.initialCode.split(from)).toHaveLength(2)
@@ -110,7 +110,7 @@ it.each(repairs)('executes a one-location repair in chapter %i and checks feedba
     expect(checkExperimentPracticeErrors(id, exercise.initialCode).filter(e => e.status === 'detected')).toHaveLength(1)
     expect(checkExperimentPracticeErrors(id, solution).every(e => e.status === 'corrected')).toBe(true)
   }
-  expect(getExperimentPracticeChallenge(id)!.editSteps).toHaveLength(originalSteps[number - 2])
+  expect(getExperimentPracticeChallenge(id)!.editSteps).toHaveLength(originalSteps[number])
   expect(getExperimentPracticeChallenge(id)!.initialCode).toBe(initialCode)
   const doc = loadDocument(solution)
   switch (number) {
@@ -122,20 +122,32 @@ it.each(repairs)('executes a one-location repair in chapter %i and checks feedba
       expect(doc.querySelector('form')!.checkValidity()).toBe(false)
       break
     case 5: expect(doc.defaultView!.getComputedStyle(doc.querySelector('.task')!).padding).toBe('0.5rem'); break
-    case 6:
+    case 7:
       doc.querySelector('input')!.value = '返却'
       doc.querySelector('button')!.click()
       expect(doc.querySelector('#task-preview')!.textContent).toBe('返却')
       break
-    case 7:
+    case 8:
       submit(doc, '本を返す')
       expect(doc.querySelector('#task-message')!.textContent).toBe('送信イベントを受け取りました')
       break
-    case 8:
+    case 9:
       for (const text of [' 本を返す ', '<b>見本</b>', '', '  ']) submit(doc, text)
       expect([...doc.querySelectorAll('li')].map(li => li.textContent)).toEqual(['本を返す', '<b>見本</b>'])
       expect(doc.querySelector('b')).toBeNull()
   }
+})
+
+it('distinguishes a missing form value from an incorrect display method', () => {
+  const form = chapterPractice(9)!
+  expect(practiceReview(form.nodeId, 9, 'E_EXP_JS_FORMDATA_KEY')).toBe('8.2')
+  const changed = form.initialCode.replace('get("text")', 'get("task")').replace('item.textContent', 'item.innerHTML')
+  const [issue] = checkExperimentPracticeErrors(form.nodeId, changed).filter(check => check.status === 'detected')
+  expect(issue.errorId).toBe('E_EXP_JS_HTML_OUTPUT')
+  expect(practiceReview(form.nodeId, 9, issue.errorId)).toBe('8.4')
+  expect(practiceReview('html-880', 7)).toBe('id')
+  expect(practiceReview('html-880', 8)).toBe('form')
+  expect(practiceReview('html-880', 9)).toBe('4.3')
 })
 
 it('runs the original app and guided examples for click, input, submit, form data and display', () => {

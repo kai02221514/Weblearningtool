@@ -20,7 +20,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-purpose', title: '5.1　先に取り組む用事に目印を付ける',
       blocks: [
-        paragraph('第3章では「掃除」と「読書」に同じ目印を付け、用意してあったCSSで下線を引きました。今度は自分でCSSを指定して、先に取り組む「見本を読む」だけを紺色にしてみましょう。'),
+        paragraph('用事を入力する欄ができたので、今度は一覧を見やすくしましょう。第3章では「掃除」と「読書」に同じクラス名を付けて下線を引きました。今回は、先に取り組む「見本を読む」だけを紺色にします。'),
         paragraph('まず、二つの `li` の開始タグを比べてください。一件目だけに `class="task"` と書いてあります。`class` は、同じ扱いにしたい要素に共通の名前を付けるための属性です。引用符で囲んだ `task` が、その名前（クラス名）です。'),
         {
           ...examples.get('11')!, title: '見本11　HTMLだけで作った一覧',
@@ -45,28 +45,28 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-rule', title: '5.3　文字の色を変えたまま、余白を足す',
       blocks: [
-        paragraph('「見本を読む」の文字を、箇条書きの点から少し離してみましょう。色の指定はそのまま残し、同じ波括弧の中にもう一行書き足します。'),
-        paragraph('`color: navy;` のうち、変えるものを示す `color` が **プロパティ**、具体的な色を示す `navy` が **値** です。間にコロン `:` を置きます。この一組の指定を **宣言** と呼びます。'),
-        paragraph('宣言を二つ書くときは、セミコロン `;` で区切ります。二つ目の宣言に使う `padding` は、文字の周りに空ける余白を決めます。'),
+        paragraph('「見本を読む」を箇条書きの点から少し離すため、色を指定した波括弧の中に一行足します。'),
+        paragraph('`color: navy;` は一つの **宣言** です。変えるものを表す **プロパティ** `color` と、具体的な **値** `navy` の間にコロン `:` を置きます。'),
+        paragraph('宣言の区切りはセミコロン `;` です。二つ目の宣言では `padding` で文字の周りに余白を付けます。'),
         {
           ...examples.get('13')!, title: '見本13　文字の周りに余白を加えた一覧',
           task: '一件目と二件目で、点から文字までの間隔を比べてください。二件の文字色はどうなっていますか。',
           observe: '紺色の「見本を読む」だけ、点から文字までの間隔が広がります。`padding` に値を一つ書くと、上下左右に同じ幅の余白が付きます。',
         },
         paragraph('`rem` は、ページ全体を囲む `html` 要素の文字サイズを基準にした長さの単位です。`0.5rem` はその半分です。基準が16ピクセルなら、8ピクセルずつ空きます。'),
-        paragraph('最後の宣言では `;` を省けますが、後から行を足しやすいように、ここでは毎行の末尾に書きます。'),
+        paragraph('章末の実践では、HTMLの `<style>` と `</style>` の間にあるCSSで、二つの宣言の区切りを確かめます。'),
       ],
     },
     {
       sectionId: 'css-811-placement', title: '5.4　HTMLの目印から、直したいCSSを探す',
       blocks: [
-        paragraph('余白の広さを調整するには、どこに書いた `padding` を直せばよいでしょうか。章末の実践課題では、HTMLとCSSが一つのファイルに入っています。「見本を読む」がある一覧を使って、目的の行を探してみましょう。'),
+        paragraph('第5章で「見本を読む」の文字に色と余白を付けました。余白だけをもう少し広げるには、どの行を直せばよいでしょうか。見本14ではHTMLとCSSが一つのファイルに入っています。まず、HTMLで用事の名前を探し、どんな目印が付いているか確かめます。'),
         {
           ...examples.get('14')!, title: '見本14　一覧の項目からクラス名を読み取る',
           task: '本文を囲む `body` の中で「見本を読む」を探します。開始タグにあるクラス名を使うと、セレクタはどう書けますか。',
           observe: '一件目のクラス名は `task` です。CSSでは、この名前の前にドットを付けた `.task` を探します。',
         },
-        paragraph('次は同じファイルの先頭にある `head` を見ます。この中の `<style>` から `</style>` までが、CSSを書いた部分です。'),
+        paragraph('次は同じファイルの上のほうにある `head` を見ます。この中の `<style>` から `</style>` までが、CSSを書いた部分です。'),
         {
           kind: 'exampleRef', exampleNumber: '14', focus: { language: 'html', from: '<style>', to: '</style>' },
           task: '紺色を保ったまま余白を広げるには、どの値を大きくしますか。',
@@ -103,8 +103,8 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-focus', title: '5.6　キーボードで操作する場所に輪郭を付ける',
       blocks: [
-        paragraph('ボタンを並べたら、キーボードでも使えるか確かめましょう。例えば、用事を入力してからTabキーを押したとき、次に操作するのがどのボタンか分かるでしょうか。'),
-        paragraph('キーボードの操作を受け付ける位置を **フォーカス** と呼びます。ここでは入力欄と「追加」ボタンのどちらにフォーカスがあるか、青い輪郭で見分けます。'),
+        paragraph('用事を入力してTabキーを押したとき、次に操作できるボタンはどこでしょうか。'),
+        paragraph('キーボードの操作を受け付ける位置を **フォーカス** と呼びます。見本では青い輪郭が目印です。'),
         {
           ...examples.get('15')!, title: '見本15　入力欄からボタンへ移動する',
           task: '入力欄に `a` と打ち、Tabキーを押します。続けてShiftキーを押しながらTabキーを押すと、青い輪郭と文字はどうなりますか。',
@@ -117,7 +117,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
           rows: [['`input:focus-visible`', '「やること」の入力欄'], ['`button:focus-visible`', '「追加」ボタン']],
         },
         { kind: 'paragraph', summary: '輪郭の太さ、色、位置の指定を読み解く', content: '`outline` は輪郭です。`2px solid #1456a0` は、太さが2ピクセルの実線で、色は青という指定です。ここでの `#` は色を表す番号の先頭に付きます。`outline-offset` は部品から輪郭までの間隔です。' },
-        paragraph('輪郭がボタンに移ったとき、入力した文字はどこに残っていましたか。次の章では、入力欄に残った文字をJavaScriptで読み取ります。'),
+        paragraph('輪郭がボタンに移っても、文字は欄に残ります。次の章ではその文字をJavaScriptで読み取り、欄の下にも表示します。'),
       ],
     },
   ]

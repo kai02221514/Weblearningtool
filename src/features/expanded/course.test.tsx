@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { reflections } from './reflections'
 import { projects } from './Transfer'
 import { checkPracticeSource } from '../practice/practiceSourceCheck'
 import { Course } from './Course'
@@ -17,7 +18,9 @@ afterEach(() => {
 
 it('integrates all twenty activities in the chapter sequence without changing the v13 sources', () => {
   expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v13')
-  expect(chapters.map(c => c.material.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
+  expect(chapters.map(c => c.material.sections.length)).toEqual([5, 6, 5, 5, 3, 4, 6, 5, 4, 1])
+  expect(chapters.map(c => c.sections.length)).toEqual([5, 6, 6, 5, 5, 6, 9, 8, 4, 5])
+  expect(pages).toHaveLength(89)
   expect(new Set(pages.map(p => p.id)).size).toBe(pages.length)
   expect(lessons).toHaveLength(20)
   const readings = chapters.flatMap(c => c.sections)
@@ -39,8 +42,10 @@ it('integrates all twenty activities in the chapter sequence without changing th
       expect(group.sections.flatMap(s => s.lesson?.goals ?? []).length).toBeLessThanOrEqual(5)
     }
   }
-  expect(chapters[4].sections.map(s => s.id)).toEqual(['5.1', 'select', '5.3', 'space', 'width', '5.4', '5.5', '5.7', 'flex', 'axes', '5.6'])
-  expect(chapters[7].sections.map(s => s.id)).toEqual(['8.1', '8.2', '8.3', '8.4', 'array', 'push', 'each', 'render', '8.5'])
+  expect(chapters[4].sections.map(s => s.id)).toEqual(['5.1', 'select', '5.3', 'space', 'width'])
+  expect(chapters[5].sections.map(s => s.id)).toEqual(['5.4', '5.5', '5.7', 'flex', 'axes', '5.6'])
+  expect(chapters[8].sections.map(s => s.id)).toEqual(['8.1', '8.2', '8.3', '8.4'])
+  expect(chapters[9].sections.map(s => s.id)).toEqual(['array', 'push', 'each', 'render', '8.5'])
   for (const c of chapters) {
     const base = c.material.sections
     const extra = c.sections.flatMap(s => s.lesson ? [s.lesson] : [])
@@ -146,6 +151,39 @@ it.each(lessons)('$id has a worked example, separate question, bounded diagnosti
   }
 })
 
+it.each(chapters)('keeps chapter $number goals, closure and return links aligned', chapter => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const { sections, goal, number } = chapter
+  const first = sections[0].id
+  const reflection = reflections[number]
+  const visit = (id: string) => {
+    history.replaceState(null, '', '#' + id)
+    fireEvent(window, new Event('hashchange'))
+  }
+  history.replaceState(null, '', '#' + first)
+  render(<Course />)
+  expect(screen.getByText('この章の目標').parentElement?.textContent).toContain(goal)
+  const start = pages.findIndex(page => page.id === first)
+  const end = pages.findIndex(page => page.id === 'reflect-' + number)
+  expect(pages.slice(start, end + 1).map(page => page.id)).toEqual([
+    ...sections.map(s => s.id), 'quiz-' + number, 'practice-' + number, 'reflect-' + number,
+  ])
+  visit('reflect-' + number)
+  expect(screen.getByText(reflection.question)).toBeTruthy()
+  expect(screen.getByText(reflection.answer)).toBeTruthy()
+  const link = (name: RegExp) => screen.getByRole('link', { name }).getAttribute('href')
+  expect(link(/章の初めに戻る/)).toBe('#' + first)
+  const following = chapters[number]
+  if (following) expect(link(/^第\d+章へ/)).toBe('#' + following.sections[0].id)
+  else expect(link(/^目次へ戻る/)).toBe('#index')
+  expect(sections.some(s => s.id === reflection.review)).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: /^復習する ·/ }))
+  expect(location.hash).toBe('#' + reflection.review)
+  fireEvent(window, new Event('hashchange'))
+  fireEvent.click(screen.getByRole('button', { name: '振り返りに戻る' }))
+  expect(location.hash).toBe('#reflect-' + number)
+})
+
 it('returns to a draft after review, supports keyboard submission and clears stale results', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   history.replaceState(null, '', '#4.2')
@@ -174,28 +212,72 @@ it('returns to a draft after review, supports keyboard submission and clears sta
   expect(screen.queryByTitle('実践の実行結果')).toBeNull()
 })
 
-it('opens all eight chapter quizzes and seven existing practice editors from the index', async () => {
+it('opens ten quizzes, seven editors and three guided repairs from the index', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   render(<Course />)
-  expect(screen.getAllByText(/章末の確認テスト/)).toHaveLength(8)
+  expect(screen.getAllByText(/章末の確認テスト/)).toHaveLength(10)
+  expect(screen.getAllByRole('link', { name: '実践課題' })).toHaveLength(10)
+  for (const c of chapters) expect(screen.getByText(c.goal)).toBeTruthy()
   for (const p of pages.filter(p => /^(quiz|practice)-/.test(p.id))) {
     history.replaceState(null, '', '#' + p.id)
     fireEvent(window, new Event('hashchange'))
-    expect(within(document.body).getAllByText(p.id.startsWith('quiz') ? /確認テスト/ : /条件を確認/).length).toBeGreaterThan(0)
+    if (p.id.startsWith('quiz')) expect(screen.getByRole('heading', { name: '第' + p.chapter.number + '章の確認テスト' })).toBeTruthy()
+    else {
+      const name = [1, 6, 10].includes(p.chapter.number) ? '判定して実行する' : '条件を確認'
+      expect(screen.getByRole('button', { name })).toBeTruthy()
+    }
   }
+})
+
+it.each([
+  [2, '2.2', 'tags'], [3, '3.4', '3.4'], [4, '4.3', '4.3'], [5, '5.3', '5.3'],
+  [7, '7.3', '6.3'], [8, '8.4', '7.4'], [9, '9.2', '8.2'],
+] as const)('links editor %i to its own example %s before any diagnosis', (number, section, target) => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  history.replaceState(null, '', '#practice-' + number)
+  render(<Course />)
+  fireEvent.click(screen.getByRole('button', { name: section + 'で書き方を確認' }))
+  expect(location.hash).toBe('#' + target)
+  fireEvent(window, new Event('hashchange'))
+  expect(screen.getByRole('heading', { level: 2, name: pages.find(p => p.id === target)!.title })).toBeTruthy()
+})
+
+it.each([
+  [4, '4.3', '4.3'], [5, '5.3', '5.3'], [7, '7.3', '6.3'], [7, '7.6', '6.5'], [8, '8.4', '7.4'],
+  [9, '9.2', '8.2'], [9, '9.4', '8.4'],
+] as const)('routes a chapter %i error to section %s and keeps the draft', (number, section, target) => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const hash = '#practice-' + number
+  history.replaceState(null, '', hash)
+  render(<Course />)
+  const editor = () => screen.getByRole('textbox') as HTMLTextAreaElement
+  const code = editor().value
+  const draft = section === '9.4'
+    ? code.replace('get("text")', 'get("task")').replace('item.textContent', 'item.innerHTML')
+    : code + '\n'
+  fireEvent.change(editor(), { target: { value: draft } })
+  fireEvent.click(screen.getByRole('button', { name: '条件を確認' }))
+  fireEvent.click(screen.getByRole('button', { name: section + 'を復習する' }))
+  expect(location.hash).toBe('#' + target)
+  fireEvent(window, new Event('hashchange'))
+  expect(screen.getByRole('heading', { level: 2, name: pages.find(p => p.id === target)!.title })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '元の課題に戻る' }))
+  fireEvent(window, new Event('hashchange'))
+  expect(location.hash).toBe(hash)
+  expect(editor().value).toBe(draft)
 })
 
 it.each(projects)('checks syntax and executes the chapter $chapter transfer example', project => {
   const code = project.start.replace(project.initialLine, project.example)
   expect(checkPracticeSource(project.start)).toHaveLength(0)
   expect(project.start.split(project.initialLine)).toHaveLength(2)
-  if (project.chapter === 5) {
+  if (project.chapter === 6) {
     expect(project.start.split('flex-start')).toHaveLength(2)
     expect(code).toBe(project.start.replace('flex-start', 'center'))
   }
   expect(checkPracticeSource(code)).toHaveLength(0)
   const broken = code.replace(project.example, project.chapter === 4 ? 'for="due"></p><label'
-    : project.chapter === 5 ? 'justify-content: ;' : 'const tasks = [')
+    : project.chapter === 6 ? 'justify-content: ;' : 'const tasks = [')
   expect(checkPracticeSource(broken).some(issue => issue.blocksCompletion)).toBe(true)
   const frame = document.createElement('iframe')
   document.body.append(frame)
@@ -206,7 +288,7 @@ it.each(projects)('checks syntax and executes the chapter $chapter transfer exam
   if (project.chapter === 4) {
     expect(doc.querySelector('label')?.control?.id).toBe('due')
     expect(doc.querySelector('form')?.checkValidity()).toBe(false)
-  } else if (project.chapter === 5) {
+  } else if (project.chapter === 6) {
     const style = doc.defaultView!.getComputedStyle(doc.querySelector('.tools')!)
     expect([style.width, style.boxSizing, style.display, style.gap, style.justifyContent])
       .toEqual(['200px', 'border-box', 'flex', '12px', 'center'])

@@ -33,7 +33,7 @@ function roles(base: LearningMaterialDefinition): LearningMaterialSection[] {
       sectionId: 'html-800-browser', title: '1.2　HTMLで「追加」をボタンとして置く',
       blocks: [
         paragraph('「やること」と「追加」はどちらも短い言葉です。ブラウザーは、どちらをボタンとして表示するか、何を手がかりに決めるのでしょうか。'),
-        paragraph('ページの中身と構造を表す言語が **HTML** です。言語の決まりに沿って文字や記号を並べたものを **コード** と呼びます。まずは行頭の `<` のすぐ後の名前と、画面に出る日本語を追ってみましょう。'),
+        paragraph('ページの中身と構造を表す言語が **HTML** です。言語の決まりに沿って文字や記号を並べたものを **コード** と呼びます。まずは各行の先頭で、`<` に続く名前と画面に出る日本語を探してみましょう。'),
         {
           kind: 'exampleRef', exampleNumber: '01', focus: { language: 'html', from: '<label', to: '<button' },
           task: 'ボタンを表す `<button` で始まる行を探してください。`>` のすぐ後に、どんな言葉が書かれていますか。',
@@ -46,14 +46,14 @@ function roles(base: LearningMaterialDefinition): LearningMaterialSection[] {
     {
       sectionId: 'html-800-style', title: '1.3　CSSでボタンの背景色と文字色を決める',
       blocks: [
-        paragraph('「追加」をもっと読みやすくするために、文字と背景の色を別々に調整してみましょう。HTMLで用意した部品の見た目を指定する言語が **CSS** です。'),
+        paragraph('「追加」がはっきり読めるように、文字と背景の色を別々に指定してみましょう。HTMLで用意した部品の見た目を指定する言語が **CSS** です。'),
         paragraph('色の指定は、コロン `:` の左に「どこの色か」、右に「何色か」を書きます。行末のセミコロン `;` で指定を区切ります。'),
         {
           kind: 'exampleRef', exampleNumber: '01', focus: { language: 'css', from: 'background-color:', to: 'padding:' },
           task: '`white` は白を表します。プレビューで白いのは、ボタンの背景と「追加」の文字のどちらですか。',
           observe: '白いのは「追加」の文字です。文字色だけを変えるなら、`color` の行の `white` を書き換えます。背景色を決める `background-color` は、青を表す `#1456a0` のままです。',
         },
-        paragraph('「追加」の文字と青い部分の端には、少し間があります。この内側の余白を調整するのが `padding` です。数字や単位の読み方は第5章で扱います。色や余白を変えても、押したときに用事が増える仕組みは同じです。'),
+        paragraph('「追加」の文字と青い部分の端には、少し間があります。この内側の余白を調整するのが `padding` です。余白の広さを表す数値と単位は第5章で扱います。色や余白を変えても、押したときに用事が増える仕組みは同じです。'),
       ],
     },
     {
@@ -66,7 +66,7 @@ function roles(base: LearningMaterialDefinition): LearningMaterialSection[] {
           observe: '書き換えただけなら「水をやる」の一件です。「追加」を押すと、その時点の入力を読み取って「花を買う」を末尾に加えるので、二件になります。',
         },
         paragraph('抜粋の最後の二行を読みましょう。`list.append(item);` は「一覧 `list` の末尾に新しい一件 `item` を加える」という処理です。次の行で入力欄の値 `field.value` を空の文字列 `\'\'` にします。'),
-        note('ボタンを押したことは、どこで分かる？', '「コード全体を見る」を開き、JavaScriptの最後の行を見ます。`click` はボタンを押した合図で、`addTask` はそのときに呼び出す関数です。操作と関数の結び付け方は第7章で扱います。'),
+        note('ボタンを押したことは、どこで分かる？', '「コード全体を見る」を開き、JavaScriptの最後の行を見ます。`click` はボタンを押した合図で、`addTask` はそのときに呼び出す関数です。操作と関数の結び付け方は第8章で扱います。'),
       ],
     },
     {
@@ -81,7 +81,7 @@ function roles(base: LearningMaterialDefinition): LearningMaterialSection[] {
             ['押したら新しい用事を先頭に加える', '**JavaScript** で一件を加える処理'],
           ],
         },
-        paragraph('例えば、用事を一覧の先頭に加えるようにしても、ボタンに書いた言葉や色はそのままです。処理を変えるだけで済むからです。次の章では、ページを開いたときに見える見出しと説明をHTMLで書きます。'),
+        paragraph('表の三つ目では、ボタンの文字も色もそのままです。押した後の動きだけを変えたいので、用事を加える処理を探します。'),
       ],
     },
   ]
@@ -188,7 +188,7 @@ function lists(base: LearningMaterialDefinition): LearningMaterialSection[] {
     {
       sectionId: 'html-840-items', title: '3.2　一覧全体をulで、一件ずつをliで囲む',
       blocks: [
-        paragraph('「水をやる」と「本を返す」は、どちらが先でも構いません。順序を指定しない一覧は `ul` で囲み、中に用事を一件ずつ `li` で書きます。`li` の最初の文字は小文字のエルです。'),
+        paragraph('「水をやる」と「本を返す」は、どちらを先に済ませても構いません。順序を指定しない一覧は `ul` で囲み、中に用事を一件ずつ `li` で書きます。`li` の最初の文字は小文字のエルです。'),
         {
           ...examples.get('05')!, title: '見本05　今日の用事を箇条書きにする',
           task: '「今日の用事」にも箇条書きの点が付くでしょうか。`<ul>` と `</ul>` の間で、`<li>` の数と画面の点の数を比べます。',
@@ -200,7 +200,7 @@ function lists(base: LearningMaterialDefinition): LearningMaterialSection[] {
     {
       sectionId: 'html-840-parent-child', title: '3.3　メモと手順で一覧を囲むタグを変える',
       blocks: [
-        paragraph('用事をノートに記録するときの「ノートを開く」「日付を書き込む」という二つの作業を、メモと手順の両方に載せます。作業の種類を挙げるだけなら `ul` で十分です。「先にノートを開いてから」と順序まで伝えたいときは、一覧を `ol` で囲みます。'),
+        paragraph('「ノートを開く」「日付を書き込む」という二つの作業をメモに残します。作業を挙げるだけなら `ul` を使えます。先にノートを開いてから日付を書くという手順を伝えるには、一覧を `ol` で囲みます。'),
         {
           ...examples.get('06')!, title: '見本06　同じ二件をメモと手順で見比べる',
           task: '二つの「日付を書き込む」の前には何が付きますか。一件を囲むタグも変わっていますか。',
@@ -236,6 +236,14 @@ function lists(base: LearningMaterialDefinition): LearningMaterialSection[] {
 }
 
 export const introChecks = {
+  '1.5': {
+    prompt: '用事を追加するたびに、一覧の件数も書き換えることにしました。押した後に件数を更新する処理は、どの言語で書きますか。',
+    choices: ['HTML', 'CSS', 'JavaScript'],
+    key: 2,
+    hint: '見本01でボタンを押したとき、一覧に一件追加したのはどの言語の処理でしたか。',
+    why: 'ボタンを押すたびに変わるのは件数です。一件を追加した後で新しい件数を表示する処理も、JavaScriptで書けます。',
+    review: '1.4',
+  },
   '2.6': {
     prompt: 'タブの名前だけを「週末の予定」に変えます。どの文字を書き換えますか。',
     choices: ['今日のやること', '用事の一覧', '本を返す'],

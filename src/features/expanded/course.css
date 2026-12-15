@@ -21,6 +21,9 @@
 .course-bar span { margin-left: auto; font-size: .85rem; }
 .course { width: min(92%, 70rem); margin: 2rem auto 5rem; }
 .course-intro { margin: 2rem 0; max-width: 47rem; }
+.course .chapter-goal { padding: .65rem 1rem; margin: .55rem 0 1rem; border-left: 4px solid #237d75; background: #edf7f6; max-width: 48rem; }
+.chapter-goal strong { color: #126565; display: block; margin-bottom: .15rem; }
+.course-chapter .lab > button { margin: .75rem 0; }
 .course .topic-index { margin: 0 0 1.3rem; }
 .topic-index section { margin: 1rem 0 0; }
 .topic-index section h2 { font-size: 1rem; color: #126565; }
@@ -76,7 +79,7 @@
 .lab select { color: var(--ink); background-color: white; }
 .course .lab .css-diagram { margin: 1rem auto; }
 .course .lab .material-details + :is(button, .lab-grid) { margin-top: 1rem; }
-.course .lab .lab-grid > div { min-width: 0; }
+.lab-grid > div { min-width: 0; }
 .lab fieldset { margin-bottom: .6rem; min-width: 0; }
 .lab [role=status] p { margin: .8rem 0; background: #eef6fa; padding: .8rem; border-left: 4px solid var(--blue); }
 .lab-actions { margin-bottom: .8rem; }

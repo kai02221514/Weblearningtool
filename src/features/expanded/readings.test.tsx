@@ -21,7 +21,8 @@ function openLesson(id: string) {
 
 it.each(chapters)('keeps the original ids and separates the revised chapter $number from v13', chapter => {
   const fixed = resolveLearningMaterial(chapter.node.id)!
-  expect(chapter.material.sections.map(s => s.sectionId).sort()).toEqual(fixed.sections.map(s => s.sectionId).sort())
+  const combined = chapters.filter(c => c.node.id === chapter.node.id).flatMap(c => c.material.sections)
+  expect(combined.map(s => s.sectionId).sort()).toEqual(fixed.sections.map(s => s.sectionId).sort())
   for (const s of chapter.material.sections) {
     const original = fixed.sections.find(item => item.sectionId === s.sectionId)!
     expect(s.blocks).not.toEqual(original.blocks)

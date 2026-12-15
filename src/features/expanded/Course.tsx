@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
 import { MaterialSection } from '../../components/LearningModule'
 import { ExperimentPractice } from '../../components/ExperimentPractice'
-import { chapterPractice, practiceReview } from './practice'
-import { exampleSources } from '../material/exampleSources'
+import { chapterPractice, practiceExamples, practiceReview } from './practice'
+import { FocusedPractice } from './FocusedPractice'
 import { chapters, check, pageId, pages } from './model'
 import { projects, Transfer } from './Transfer'
 import { ChapterQuiz, type ChapterQuizDraft } from './ChapterQuiz'
@@ -45,10 +45,13 @@ export function Course() {
     document.title = (page?.title ?? 'やることリストを作る') + '｜Web制作の基礎'
   }, [page])
 
+  const challenge = page && id.startsWith('practice-') ? chapterPractice(page.chapter.number) : undefined
+  const sample = challenge && page?.chapter.sections.find(s => s.id === practiceExamples[challenge.nodeId])
   const header = <header className="course-bar">
     <button onClick={home}><BookOpen size={19} /> Web制作の基礎 目次</button>
-    {back && back !== id && <button className="solid" onClick={() => { go(back); setBack('') }}>{back.startsWith('quiz-') ? '確認テストに戻る' : '元の課題に戻る'}</button>}
-    <span>開発版 v3 · 研究記録なし</span>
+    {sample && <button onClick={() => review(sample.id)}>{sample.title.split('　')[0]}で書き方を確認</button>}
+    {back && back !== id && <button className="solid" onClick={() => { go(back); setBack('') }}>{back.startsWith('quiz-') ? '確認テストに戻る' : back.startsWith('reflect-') ? '振り返りに戻る' : '元の課題に戻る'}</button>}
+    <span>{page && '第' + page.chapter.number + '章 / 全' + chapters.length + '章 · '}開発版 v4 · 研究記録なし</span>
   </header>
 
   if (!page) return <>
@@ -56,15 +59,16 @@ export function Course() {
     <main className="course">
       <div className="course-intro">
         <h1 id="course-heading" tabIndex={-1}>やることリストを作る</h1>
-        <p>ページの骨組みから、入力した用事を一件ずつ並べる仕組みまで、8章で学びます。</p>
-        <p>見本の結果を予想し、コードの一か所を変えて確かめます。各章の最後に、3問の確認テストがあります。</p>
+        <p>用事を入力して「追加」を押すと、一覧が一件増えます。この仕組みを、ページの骨組みから順に全{chapters.length}章で学びます。</p>
+        <p>まずは見本を読んで、画面がどう変わるか予想してみましょう。各章の最後に3問の確認テストと、コードを一か所直して試す実践課題があります。</p>
         <p>続きは各節のURLから開けます。回答と編集内容は再読み込みで消えます。</p>
         <a className="solid" href="#1.1">第1章から始める <ArrowRight size={18} /></a>
       </div>
       <TopicIndex />
-      {chapters.map(({ node, title, number, groups }) => <section key={node.id} className="course-chapter">
+      {chapters.map(({ title, number, goal, groups }) => <section key={number} className="course-chapter">
         <small>第 {number} 章</small>
         <h2>{title}</h2>
+        <p className="chapter-goal">{goal}</p>
         <div className="course-columns">
           {groups.map(group => <div key={group.name}>
             <h3>{group.name}</h3>
@@ -77,17 +81,17 @@ export function Course() {
         </div>
         <nav className="course-end" aria-label={'第' + number + '章のまとめ'}>
           <a href={'#quiz-' + number}>章末の確認テスト（3問）</a>
-          {number !== 1 && <a href={'#practice-' + number}>実践課題</a>}
+          <a href={'#practice-' + number}>実践課題</a>
           <a href={'#reflect-' + number}>{projects.some(p => p.chapter === number) ? '振り返りと応用課題' : '振り返り'}</a>
         </nav>
       </section>)}
     </main>
   </>
 
-  const { material, node, number, title, sections } = page.chapter
+  const { sources, number, title, goal, sections } = page.chapter
+  const reflection = reflections[number]
   const { lesson, section, topic } = page.reading ?? {}
   const project = projects.find(item => item.chapter === number)
-  const challenge = chapterPractice(node.id)
   const toMaterial = (nodeId: string) => review(practiceReview(nodeId, number))
   const advance = () => go(next?.id ?? 'index')
   if (id.startsWith('quiz-')) return <>{header}
@@ -95,32 +99,55 @@ export function Course() {
       onDraft={draft => setQuizDrafts(old => ({ ...old, [id]: draft }))}
       onComplete={advance} onDashboard={home} review={review} />
   </>
-  if (id.startsWith('practice-') && challenge) return <>{header}
-    <ExperimentPractice key={id} challenge={challenge} draftCode={code[id]} onDashboard={home}
-      onComplete={advance} onDraftChange={value => setCode(old => ({ ...old, [id]: value }))}
-      onStartLearning={toMaterial} onErrorReview={toMaterial} canStartLearning={() => true} onErrorCheck={() => {}} />
-  </>
+  const saveDraft = (patch: Partial<Draft>) => setDrafts(old => ({
+    ...old, [id]: { input: '', ...old[id], ...patch },
+  }))
+  if (id.startsWith('practice-')) {
+    return <>{header}
+      {challenge
+        ? <ExperimentPractice key={id} challenge={challenge} draftCode={code[id]} onDashboard={home}
+          onComplete={advance} onDraftChange={value => setCode(old => ({ ...old, [id]: value }))}
+          onStartLearning={toMaterial} onErrorReview={review} canStartLearning={() => true} onErrorCheck={() => {}}
+          reviewTarget={(nodeId, errorId) => {
+            const target = practiceReview(nodeId, number, errorId)
+            const section = pages.find(p => p.id === target)!.title.split('　')[0]
+            return { id: target, label: section + 'を復習する' }
+          }} />
+        : <FocusedPractice key={id} number={number} draft={drafts[id] ?? { input: '' }}
+          save={saveDraft} review={review} onComplete={advance} />}
+    </>
+  }
   return <>
     {header}
     <main className="course" key={id}>
       <small>第 {number} 章 · {topic ?? '章末'}</small>
       <h1 id="course-heading" tabIndex={-1}>{section ? title : page.title}</h1>
-      {section && <MaterialSection sources={exampleSources(material)} section={section} />}
+      {id === sections[0].id && <p className="chapter-goal"><strong>この章の目標</strong>{goal}</p>}
+      {section && <MaterialSection sources={sources} section={section} />}
       {readingChecks[id] && <ReadingCheck item={readingChecks[id]} draft={drafts[id]} review={review}
         save={draft => setDrafts(old => ({ ...old, [id]: draft }))} />}
       {id === '5.7' && <CssRepair draft={drafts[id]} review={review}
         save={draft => setDrafts(old => ({ ...old, [id]: draft }))} />}
       {lesson && <Lab lesson={lesson} draft={drafts[id] ?? { input: '' }} review={review}
-        save={patch => setDrafts(old => ({ ...old, [id]: { input: '', ...old[id], ...patch } }))} />}
+        save={saveDraft} />}
       {!section && <section className="course-chapter">
         <h2>{title}</h2>
-        <p>{reflections[number]}</p>
+        <p>{reflection.question}</p>
+        <details className="material-details">
+          <summary>説明の例を読む</summary>
+          <p>{reflection.answer}</p>
+        </details>
+        <div className="lab">
+          <button type="button" onClick={() => review(reflection.review)}>
+            復習する · {sections.find(s => s.id === reflection.review)?.title}
+          </button>
+        </div>
         {project && <Transfer project={project} value={code[id]} save={value => setCode(old => ({ ...old, [id]: value }))} review={review} />}
         <details className="material-details">
           <summary>この章の内容を復習する</summary>
           {sections.map(s => <a key={s.id} href={'#' + s.id}>{s.title}</a>)}
         </details>
-        <a href={'#' + number + '.1'}>章の初めに戻る</a>
+        <a href={'#' + sections[0].id}>章の初めに戻る</a>
       </section>}
       {topic && next?.reading && next.reading.topic !== topic && <aside className="course-pause">
         <strong>ここまでの振り返り</strong>
@@ -129,7 +156,7 @@ export function Course() {
       </aside>}
       <nav className="course-nav" aria-label="節の移動">
         {previous && <a href={'#' + previous.id}><ArrowLeft size={17} /> 前へ</a>}
-        <a className="solid" href={'#' + (next?.id ?? 'index')}>{next ? '次へ　' + next.title : '目次へ戻る'} <ArrowRight size={17} /></a>
+        <a className="solid" href={'#' + (next?.id ?? 'index')}>{!next ? '目次へ戻る' : next.chapter.number === number ? '次へ　' + next.title : '第' + next.chapter.number + '章へ　' + next.chapter.title} <ArrowRight size={17} /></a>
       </nav>
     </main>
   </>

@@ -11,7 +11,7 @@ const axes = '.row {\n  display: flex;\n  height: 100px;\n  background: lightblu
 export const layout: Lesson[] = [
   {
     id: 'select', chapter: 5, title: '色を変える項目をセレクタで選ぶ', goals: ['セレクタ'],
-    lead: ['同じクラス名は、いくつの要素にも付けられます。では、今日の用事が二件あったらどうでしょう。今度は用事を一件ずつ段落 `p` に書き、今日の分に `class="today"` を付けます。'],
+    lead: ['今日の用事が二件に増えました。二件とも紺色にするにはどうすればよいでしょうか。今度は用事を一件ずつ段落 `p` に書き、今日の分に `class="today"` を付けます。'],
     explain: 'セレクタを `p` と書くと、すべての段落を選びます。`.today` はクラス名が `today` の要素を選びます。一件だけに付けた `id="walk"` を使うなら、先頭に `#` を付けて `#walk` と書きます。ドットや `#` はCSSで使う印です。',
     html: '<p class="today">返却</p>\n<p id="walk">散歩</p>\n<p class="today">買い物</p>',
     css: select,
@@ -54,12 +54,12 @@ export const layout: Lesson[] = [
     task: '左右の枠線を含めた幅が上下とも124pxになるように、下の枠の box-sizing を変えます。',
     template: width.replace('border-box', '□'), accept: ['content-box'], mistake: ['border-box', '下の枠は100pxのままです。上の枠のように、まず内容に100pxを使える設定にしましょう。'],
     edit: { quizHint: '左右それぞれの余白と枠線を、全体の幅から引きます。', choices: ['content-box', 'border-box'], hint: '上の div には box-sizing を書いていません。初期値では、何に100pxを使いますか。' },
-    result: '二つとも内容に100pxを使い、枠の右端がそろいます。', review: 'space',
+    result: 'どちらも内容の幅が100pxになり、枠線まで含めた幅が124pxでそろいます。', review: 'space',
   },
   {
-    id: 'flex', chapter: 5, title: '二つのボタンの間だけを空ける', goals: ['Flexbox', 'gap'],
+    id: 'flex', chapter: 6, title: '二つのボタンの間だけを空ける', goals: ['Flexbox', 'gap'],
     lead: [
-      '用事の一覧が整ったら、その上に「追加」と「取消」を並べましょう。二つのボタンが近すぎると、押し間違えそうです。ボタンの間だけを空けるにはどうすればよいでしょうか。',
+      '用事の一覧の上に「追加」と「取消」を並べます。ボタンが近すぎると、押し間違えそうです。「追加」の位置はそのままにして、ボタン同士の間だけを広げましょう。',
       'ここでは二つの `button` を一つの `div` で囲みます。囲む側の `div` が親要素で、そのすぐ内側にある二つの `button` が子要素です。',
     ],
     explain: '**Flexbox** は、親要素の中で子要素を横や縦に並べる仕組みです。親の `.row` に `display: flex;` と書くと、この横書きの例ではボタンが左から右に並びます。`gap` は隣り合う子要素の間隔です。',
@@ -73,7 +73,7 @@ export const layout: Lesson[] = [
     result: 'ボタンの間が40pxに広がります。「追加」の左端は動きません。', review: 'space',
   },
   {
-    id: 'axes', chapter: 5, title: '並べる向きに合わせてボタンの位置を決める', goals: ['主軸', '交差軸', 'flex-direction'],
+    id: 'axes', chapter: 6, title: '並べる向きに合わせてボタンの位置を決める', goals: ['主軸', '交差軸', 'flex-direction'],
     lead: [
       '今度は「追加」と「取消」を水色の帯の両端に置き、高さの中央にそろえます。帯の高さは `height: 100px;` です。',
       'Flexboxでは、ボタンを並べる向きを **主軸**、それと直角に交わる向きを **交差軸** と呼びます。横並びなら主軸は左右、交差軸は上下です。',

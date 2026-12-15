@@ -21,8 +21,8 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
     {
       sectionId: 'js-810-goal', title: '6.1　入力した用事を欄の下にも表示する',
       blocks: [
-        paragraph('前の章では、入力欄からボタンへ移っても、打ち込んだ文字は欄に残りました。今度は、その文字を欄の下にも表示してみましょう。'),
-        paragraph('HTMLで入力欄、ボタン、段落を用意します。「ボタンを押したら欄の文字を段落に写す」という動きは **JavaScript** で指定します。'),
+        paragraph('「本を返す」と打った後、登録する前にその内容を確認できるようにしましょう。第6章で使った入力欄とボタンの下に、確認用の段落を置きます。'),
+        paragraph('HTMLで三つの部品を用意し、**JavaScript** でボタンを押したときの動きを決めます。入力欄の文字を読み取り、段落に写すという手順です。'),
         paragraph('一度表示した用事を欄で書き換えると、段落の文字もすぐに変わるでしょうか。'),
       ],
     },
@@ -42,16 +42,16 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
     {
       sectionId: 'js-810-dom', title: '6.3　querySelectorで入力欄、ボタン、段落を探す',
       blocks: [
-        paragraph('ブラウザーはHTMLを読み、文書や要素をプログラムで扱える形にします。この仕組みを **DOM** と呼びます。DOMを使って入力欄を探してみましょう。'),
-        paragraph('関連する情報や機能をまとめたものが **オブジェクト** です。文書を表すオブジェクト `document` の後にドット `.` と `querySelector` を書くと、要素を探す機能を使えます。'),
-        paragraph('丸括弧に渡すのは、CSSでも使ったセレクタです。引用符で囲んだ文字列の先頭が `#` なら `id`、`.` ならクラス名で探します。'),
+        paragraph('ブラウザーはHTMLを読み、文書や要素をプログラムで扱える形にします。この仕組みを **DOM** と呼びます。'),
+        paragraph('情報や機能をまとめたものが **オブジェクト** です。文書を表す `document` には要素を探す機能 `querySelector` があり、ドット `.` でつないで使います。'),
+        paragraph('`querySelector` の丸括弧の中には、CSSでも使ったセレクタを書きます。引用符で囲んだ文字列の先頭が `#` なら `id`、`.` ならクラス名で探します。'),
         {
           kind: 'exampleRef', exampleNumber: '16', inputLine: '<input id=',
           focus: { language: 'javascript', from: 'const field =', to: 'const preview =' },
-          task: '入力欄の `id` と、三行の `#` の後ろを見比べます。入力欄が見つかるのはどの行ですか。「本を返す」を「散歩」に書き換えて「表示する」を押し、写せるか試してください。',
+          task: 'どの行の `#` の後ろが入力欄の `id` と一致しますか。「本を返す」を「散歩」に書き換えて「表示する」を押してみましょう。',
           observe: '一行目の `#task-text` が `id="task-text"` に一致します。見つけた欄を `field` と呼び、ボタンを押したときにその中の「散歩」を読みます。',
         },
-        paragraph('`querySelector` は条件に合う最初の要素を返します。`const field =` と書くと、右側で見つけた要素を `field` という名前で使えるようになります。`;` は文の区切りです。'),
+        paragraph('`querySelector` は条件に合う最初の要素を返します。`const field =` で、その要素に `field` という名前を付けます。`;` は文の区切りです。'),
         {
           kind: 'table', headers: ['探す場所', 'セレクタ', '見つけた要素の呼び名'],
           rows: [['入力欄', '`#task-text`', '`field`'], ['ボタン', '`#show`', '`button`'], ['段落', '`#preview`', '`preview`']],
@@ -120,28 +120,29 @@ function handleEvents(base: LearningMaterialDefinition): LearningMaterialSection
     {
       sectionId: 'js-820-goal', title: '7.1　文字を写すタイミングを変える',
       blocks: [
-        paragraph('「表示する」を押さずに、入力中の用事を段落に写してみましょう。前の章で文字を写した一行を、関数 `showTask` にまとめます。'),
+        paragraph('第7章では「表示する」を押すと用事が段落に写りました。今度は入力のたびに表示を変えます。'),
+        paragraph('文字を写す処理は、見本16と同じ関数 `showTask` にまとめます。'),
         code('function showTask() {\n  preview.textContent = field.value;\n}'),
-        paragraph('`function` の後が関数名です。波括弧 `{ }` の中は関数を呼んだときに動きます。'),
-        paragraph('入力やクリックといった出来事を、ブラウザーは **イベント** として知らせます。`addEventListener` で、イベントが起きたときに呼ぶ関数を登録します。'),
+        paragraph('`function` の後に関数名を書きます。波括弧 `{ }` の中は、この関数が呼ばれたときに動きます。'),
+        paragraph('ブラウザーは入力やクリックを **イベント** として知らせます。どの合図で関数を呼ぶか、二つの例を比べましょう。'),
         {
           ...comparison,
           task: '両方の欄に「読む」と入力し、変換を確定します。「表示する」を押す前に、どちらの「入力待ち」が変わりますか。次にボタンを押して比べましょう。',
-          observe: '入力欄の `input` に登録したほうは、入力した時点で「読む」と出ます。ボタンの `click` に登録したほうは、押すまで「入力待ち」のままです。どちらも、呼ばれたときに `showTask` が欄の文字を写します。',
+          observe: '入力欄の `input` を合図にした例では、入力すると「読む」と出ます。ボタンの `click` を合図にした例では、押すまで「入力待ち」のままです。どちらも `showTask` が、その時点の文字を写します。',
         },
-        paragraph('登録の行は「どこで」「何が起きたら」「どの関数を呼ぶか」の順です。イベント名と関数をコンマ `,` で区切ります。'),
+        paragraph('`addEventListener` で、イベントが起きたときに呼ぶ関数を **登録** します。ドットの前が登録先です。丸括弧の中には、イベント名と関数をコンマ `,` で区切って書きます。'),
         detail('入力欄とイベントに共通する input という名前', 'HTMLの `<input>` は入力欄を作るタグです。JavaScriptの `\'input\'` は、利用者が欄の内容を変えたことを知らせるイベントの名前です。'),
       ],
     },
     {
       sectionId: 'js-820-types', title: '7.2　入力、ボタンのクリック、送信を区別する',
       blocks: [
-        paragraph('入力中に記入例を見るたびに用事まで送信されると困ります。「記入例を見る」は `type="button"` にし、「確認する」だけを `type="submit"` にします。'),
-        paragraph('入力した用事、記入例、送信回数を示す三つの段落のうち、どれが変わるかを追いましょう。'),
+        paragraph('入力の途中で書き方を確かめられるように、「記入例を見る」ボタンを付けました。押しても送信を始めないよう、`type="button"` にします。送信用の `type="submit"` を指定するのは「確認する」だけです。'),
+        paragraph('今度は、入力、クリック、フォームの送信に別々の関数を登録します。三つの段落がそれぞれいつ変わるかを追いましょう。'),
         {
           ...example, title: '見本17　三つの操作と表示の変化',
           task: '「読む」と入力して変換を確定し、「記入例を見る」「確認する」の順に押します。最後に入力欄に戻り、Enterキーを押します。送信回数はいつ増えましたか。',
-          observe: '入力すると「読む」が写り、「記入例を見る」を押すと「記入例　本を返す」が出ます。送信回数は「確認する」で1回、欄でのEnterキーで2回になります。',
+          observe: '入力すると「読む」が写り、「記入例を見る」を押すと「記入例　本を返す」が出ます。送信回数は「確認する」を押すと1回、入力欄でEnterキーを押すと2回になります。',
         },
         {
           kind: 'table', headers: ['登録先', 'イベント名', '呼ばれる関数と役割'],
@@ -159,7 +160,7 @@ function handleEvents(base: LearningMaterialDefinition): LearningMaterialSection
       blocks: [
         paragraph('「記入例を見る」を押すまで例を隠しておきます。段落 `hint` に記入例を書く関数が `showHint` です。'),
         code("function showHint() {\n  hint.textContent = '記入例　本を返す';\n}"),
-        paragraph('イベントに応じて呼ばれる関数を **イベントリスナー** といいます。登録する行のコンマの後ろに注目してください。'),
+        paragraph('イベントに応じて呼ばれる関数を **イベントリスナー** といいます。登録するのは関数そのものです。コンマの後ろで、関数名に丸括弧が付いているか見てください。'),
         {
           kind: 'exampleRef', exampleNumber: '17', focus: { language: 'javascript', from: 'guide.addEventListener' },
           task: '欄に「読む」と入力してから、「記入例を見る」を押します。「記入例は非表示」の段落は、どのタイミングで変わりますか。',
@@ -173,32 +174,32 @@ function handleEvents(base: LearningMaterialDefinition): LearningMaterialSection
             ['`"showHint"`', '文字列を渡す。関数として登録できない'],
           ],
         },
-        paragraph('`showHint` の位置に直接、名前のない関数を書いても同じ動きになります。`() =>` に続けて処理を書く **アロー関数** を使った例です。'),
+        paragraph('用意した関数を渡す代わりに、その場で関数を書くこともできます。次は矢印 `=>` を使った **アロー関数** の例です。'),
         code("guide.addEventListener('click', () => {\n  hint.textContent = '記入例　本を返す';\n});"),
-        paragraph('引数を使わないので、矢印の前の丸括弧は空です。次は、関数の丸括弧の中に引数を書いて、ブラウザーから情報を受け取ります。'),
+        paragraph('矢印の前の `()` は、ここでは引数を使わないという意味です。波括弧の中が動くのは、やはりボタンを押したときです。'),
       ],
     },
     {
       sectionId: 'js-820-default', title: '7.4　同じページにとどまって送信回数を数える',
       blocks: [
-        paragraph('「確認する」を押した回数と送信回数はいつも同じでしょうか。必須の入力欄を表す `required` に注目してください。'),
+        paragraph('「確認する」を押せば必ず送信回数が増えるでしょうか。見本17では、入力欄に `required` を付けて入力を必須にしています。'),
         {
           kind: 'exampleRef', exampleNumber: '17', inputLine: '<input id=',
           focus: { language: 'javascript', from: 'function countSubmissions(event)', to: "count.textContent = '送信 ' + total + ' 回';\n}" },
           task: '空欄で「確認する」を押し、次に「書く」と入力してもう一度押します。最後に表示される回数を予想してから、試してみましょう。',
           observe: '空欄でもボタンの `click` は起きますが、必須欄の検査で止まるので0回のままです。「書く」と入力して押すと、検査を通って `submit` が起き、「送信 1 回」と出ます。',
         },
-        paragraph('通常、フォームを送信するとブラウザーは送信先のページを開こうとします。これがフォーム送信時の **既定の動作** です。'),
-        paragraph('`countSubmissions` が受け取る `event` は、今回の送信の情報をまとめたオブジェクトです。`event.preventDefault()` で既定の動作を取り消すと、ページを移らずに次の行へ進みます。'),
-        paragraph('最初は `let total = 0;` で0回にしておきます。送信のたびに `total += 1;` で1を足し、`+` で「送信」と「回」の間にその数をつなぎます。'),
+        paragraph('通常、フォームを送信するとブラウザーは送信先を開こうとします。これが送信時の **既定の動作** です。今回は同じページで回数を数え続けたいので、この動作を取り消します。'),
+        paragraph('引数 `event` は送信の情報をまとめたオブジェクトです。`event.preventDefault()` で既定の動作を取り消しても、関数の処理は続きます。'),
+        paragraph('回数は `let total = 0;` で初めに0にしておきます。送信のたびに `total += 1;` で1を足して表示します。'),
         detail('Enterキーでも送信できる理由', 'このフォームでは、入力欄でEnterキーを押しても送信ボタンが作動します。ボタンの `click` は、必須欄の検査より前に起こり得ます。検査を通った送信だけを扱うには、フォームの `submit` を受け取ります。'),
-        detail('実践課題でページが移らないとき', '実践課題では `(event) =>` と書いたアロー関数で送信の情報を受け取ります。プレビューでは外部への送信も制限しています。ページが移らない場合も、関数の中に `event.preventDefault()` があるか確かめてください。'),
+        detail('実践課題でページが移らないとき', '実践課題では、アロー関数の矢印の前に `(event)` と書いて、送信の情報を受け取ります。プレビューでは外部への送信も制限しています。ページが移らない場合も、関数の中に `event.preventDefault()` があるか確かめてください。'),
       ],
     },
     {
       sectionId: 'js-820-transfer', title: '7.5　ボタンとEnterキーで同じ処理を呼び出す',
       blocks: [
-        paragraph('今度は入力を終えたときだけ用事を段落に写します。送信ボタンを押したときも、入力欄でEnterキーを押したときも、同じ関数で処理します。'),
+        paragraph('用事を段落に写す関数 `confirmTask` を用意しました。送信ボタンを押したときも、入力欄でEnterキーを押したときも、ブラウザーにこの関数を呼んでもらいましょう。'),
         paragraph('`form` はフォーム、`field` は入力欄、`button` は送信ボタン、`preview` は段落です。最後の一行で関数を登録しましょう。'),
         code("function confirmTask(event) {\n  event.preventDefault();\n  preview.textContent = field.value;\n}\n\n□;"),
       ],
