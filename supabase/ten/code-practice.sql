@@ -7,7 +7,13 @@ do $guard$
 begin
   if public.experiment_catalog_version() is distinct from 'experiment-ten/v1'
     or (select version from experiment_private.survey_versions where active) is distinct from 'follow-up/5'
-    or (select max(version) from supabase_migrations.schema_migrations) is distinct from '20261213211000'
+    -- Local CLI uses the Git migration timestamp. The hosted D-067 switch
+    -- has its own timestamp and name. Reject unknown or later migrations.
+    or not coalesce((
+      select version = '20261213211000'
+        or (version = '20261215061845' and name = 'activate_ten_chapters_d067')
+      from supabase_migrations.schema_migrations order by version desc limit 1
+    ), false)
     or to_regprocedure('experiment_private.survey_payload(uuid)') is null then
     raise exception using errcode='55000', message='Expected the ten-chapter database with route survey';
   end if;
