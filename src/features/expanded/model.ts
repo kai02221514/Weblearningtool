@@ -2,6 +2,10 @@ import { EXPERIMENT_NODES } from '../../domain/experimentCurriculum'
 import { resolveLearningMaterial } from '../material/pilotMaterials'
 import { createPracticePreviewDocument } from '../practice/previewDocument'
 import { markup } from './markup'
+import { introReading } from './introReading'
+import { formReading } from './formReading'
+import { eventReading } from './eventReading'
+import { listReading } from './listReading'
 import { cssReading } from './cssReading'
 import { layout } from './layout'
 import { language } from './language'
@@ -15,7 +19,7 @@ export interface Lesson {
   lead?: string[]
   explain: string
   explore?: string
-  edit?: { choices: string[]; hint: string; quizHint: string; other?: [input: string, feedback: string] }
+  edit: { choices: string[]; hint: string; quizHint: string; other?: [input: string, feedback: string] }
   html: string
   css?: string
   js?: string
@@ -47,12 +51,14 @@ const outline: [title: string, groups: Topic[]][] = [
     ['タグの組み合わせ', '2.5', '2.6'],
   ]],
   ['用事を一覧にして分類する', [
-    ['一覧の仕組み', '3.1', '3.2', '3.3'],
-    ['項目の追加と分類', '3.4', 'class', '3.5'],
+    ['一覧の仕組み', '3.1', '3.2'],
+    ['順序と項目の追加', '3.3', '3.4'],
+    ['項目の分類と練習', 'class', '3.5'],
   ]],
   ['入力欄とボタンでフォームを作る', [
     ['ラベルと入力欄', '4.1', '4.2'],
-    ['送信する値', '4.3', '4.4', '4.5'],
+    ['送信する値', '4.3'],
+    ['送信前の確認', '4.4', '4.5'],
   ]],
   ['CSSで色・余白・配置を整える', [
     ['セレクタで項目を選ぶ', '5.1', '5.2'],
@@ -63,20 +69,24 @@ const outline: [title: string, groups: Topic[]][] = [
     ['キーボードでの操作', '5.6'],
   ]],
   ['JavaScriptで入力を読み取り、条件に応じて表示する', [
-    ['画面の要素を探す', '6.1', '6.2', '6.3'],
-    ['入力値と型', '6.4', 'types'],
-    ['空欄の判定と繰り返し', '6.5', 'branch', 'repeat'],
+    ['入力と表示のタイミング', '6.1', '6.2'],
+    ['要素を探して文字を写す', '6.3', '6.4'],
+    ['入力値と型', 'types', '6.5'],
+    ['条件分岐と繰り返し', 'branch', 'repeat'],
     ['入力欄の変更', '6.6'],
   ]],
   ['イベントと関数で用事の状態を扱う', [
-    ['操作と関数の呼び出し', '7.1', '7.2', '7.3'],
-    ['送信と関数の入出力', '7.4', 'function', '7.5'],
+    ['入力・クリック・送信', '7.1', '7.2'],
+    ['イベントと関数の登録', '7.3', '7.4'],
+    ['関数の呼び出しと戻り値', 'function', '7.5'],
     ['オブジェクトと状態の更新', 'object', 'update'],
   ]],
   ['入力した用事を配列に保存して一覧を作る', [
-    ['送信と入力の確認', '8.1', '8.2', '8.3'],
-    ['一覧と配列の違い', '8.4', 'array', 'push'],
-    ['配列から画面を作る', 'each', 'render', '8.5'],
+    ['フォームから値を読む', '8.1', '8.2'],
+    ['入力を調べて一覧に加える', '8.3', '8.4'],
+    ['配列に用事を残す', 'array', 'push'],
+    ['配列から画面を作る', 'each', 'render'],
+    ['入力から表示まで', '8.5'],
   ]],
 ]
 
@@ -84,11 +94,13 @@ const embedded = new Map([
   ['2.2', 'tags'], ['3.3', 'list'], ['4.2', 'id'], ['4.4', 'form'], ['5.2', 'select'],
 ])
 
+const readers = [introReading, introReading, introReading, formReading, cssReading, eventReading, eventReading, listReading]
+
 export const chapters = EXPERIMENT_NODES.map((node, index) => {
   const [title, topics] = outline[index]
   const number = index + 1
   const base = resolveLearningMaterial(node.id)!
-  const material = node.id === 'css-811' ? cssReading(base) : base
+  const material = readers[index](base)
   let position = 0
   const groups = topics.map(([name, ...keys]) => ({
     name,
@@ -99,11 +111,8 @@ export const chapters = EXPERIMENT_NODES.map((node, index) => {
       const label = original ? original.title.slice(original.title.indexOf('　') + 1) : lesson!.title
       const title = number + '.' + (++position) + '　' + label
       const blocks = [...(original?.blocks ?? [])]
-      if (key === '8.5') {
-        blocks.unshift({ kind: 'paragraph', content: '画面に用事が現れないときは、まず入力した値が配列に届くまでをたどります。次の例では、値を読み取れなければ配列に加える前に処理を終えます。' })
-      }
       if (lesson) {
-        for (const content of [...lesson.lead ?? [], lesson.explain]) blocks.push({ kind: 'paragraph', content })
+        for (const content of [...(lesson.lead ?? []), lesson.explain]) blocks.push({ kind: 'paragraph', content })
       }
       const section = { ...original, title, sectionId: original?.sectionId ?? key, blocks }
       return { id: lesson?.id ?? key, key, title, section, lesson, topic: name }
@@ -114,8 +123,8 @@ export const chapters = EXPERIMENT_NODES.map((node, index) => {
 
 export function check(lesson: Lesson, input: string) {
   const token = input.trim()
-  if (!token) return { state: 'empty', hint: lesson.edit ? '□ に入れるコードを選んでください。' : '□ に入れるコードを書いてください。' } as const
-  if (token === lesson.edit?.other?.[0]) return { state: 'mistake', hint: lesson.edit.other[1] } as const
+  if (!token) return { state: 'empty', hint: '□ に入れるコードを選んでください。' } as const
+  if (token === lesson.edit.other?.[0]) return { state: 'mistake', hint: lesson.edit.other[1] } as const
   if (token === lesson.mistake[0]) return { state: 'mistake', hint: lesson.mistake[1] } as const
   const match = lesson.accept.find(answer => answer === token)
   if (!match) return { state: 'unknown', hint: 'この書き方は自動判定の対象外です。指定された部分だけを、見本と同じ表記で書いてください。' } as const

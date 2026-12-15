@@ -6,13 +6,16 @@ import { pages } from './model'
 
 export const projects = [
   {
-    chapter: 4, title: '期限を入力するフォームを作る',
-    task: '見出しの下に label と input を自分で書きます。ラベルは「期限」、入力欄の id は due、name は day とし、入力を必須にします。',
-    start: '<h1>提出予定</h1>\n<form>\n  <!-- ここに書く -->\n  <button type="submit">登録</button>\n</form>',
-    example: '<label for="due">期限</label>\n<input id="due" name="day" required>',
-    why: 'for が参照するのは due、送信データを読む名前は day です。',
-    observe: '「期限」を押すと欄に移り、空のまま登録すると案内が出ます。name はコードで確認します。外部送信は行いません。',
-    review: ['tags', 'form', 'id'],
+    chapter: 4, title: '「期限」を押して入力を始められるようにする',
+    task: '最初に見本を実行し、「期限」の文字を押してみてください。欄を直接押すと入力できますが、ラベルを押しても欄に移れません。入力した値を送る名前は day のままにして、ラベルの移動先を直します。',
+    start: '<h1>提出予定</h1>\n<form>\n  <label for="day">期限</label>\n  <input id="due" name="day" required>\n  <button type="submit">登録</button>\n</form>',
+    initialLine: 'for="day"',
+    editLabel: 'ラベルの for の値だけを変更して、もう一度実行してください。',
+    hint: '移動先の目印は、入力した値の名前と違っていても構いません。input の id を見つけましょう。',
+    example: 'for="due"',
+    why: 'ラベルから移る先は id が due の欄です。値を取り出すときには name の day を使います。',
+    observe: '「期限」を押すとカーソルが現れます。空欄で「登録」を押したときに案内が出ることも確かめましょう。外部には送信しません。',
+    review: ['id', '4.3', 'form'],
   },
   {
     chapter: 5, title: '「保存」と「取消」をまとめて中央に寄せる',
@@ -43,7 +46,10 @@ export const projects = [
   },
   {
     chapter: 8, title: '未完了の用事だけを取り出す',
-    task: 'pending の中を書きます。空の配列を用意し、for...of で一件ずつ調べ、done が false のときだけ title を配列に加えます。最後に配列を返します。',
+    task: '三件のうち「掃除」だけが完了しています。まず見本を実行して、何件と出るか、最初の用事が何かを確かめましょう。次に、まだ済んでいない用事だけを数えるように変えます。',
+    initialLine: 'task.done === true',
+    editLabel: 'if の条件で、done と比べる値だけを変えてください。',
+    hint: 'pending は条件に合う用事の名前を順に配列へ加えます。「返却」と「散歩」の done はどちらも同じ値です。',
     start: `<p id="result"></p>
 <script>
 const plans = [
@@ -52,15 +58,21 @@ const plans = [
   { title: "散歩", done: false }
 ];
 function pending(tasks) {
-  // ここに書く
+  const names = [];
+  for (const task of tasks) {
+    if (task.done === true) {
+      names.push(task.title);
+    }
+  }
+  return names;
 }
 const names = pending(plans);
 document.querySelector("#result").textContent =
   names.length + "件／" + names[0];
 </script>`,
-    example: 'const names = [];\nfor (const task of tasks) {\n  if (task.done === false) {\n    names.push(task.title);\n  }\n}\nreturn names;',
-    why: '名前だけを追加するため、返された配列の先頭は最初に見つけた未完了の用事の名前です。',
-    observe: '「2件／返却」が出ます。次に返却の done を true に変えると「1件／散歩」になります。',
+    example: 'task.done === false',
+    why: 'done が false のときだけ名前を加えます。関数が返す配列には「返却」「散歩」の順に名前が入るので、長さは2、先頭は「返却」です。',
+    observe: '表示が「1件／掃除」から「2件／返却」に変わります。どの用事が条件に合ったか、配列を上からたどって確かめましょう。',
     review: ['branch', 'function', 'update', 'push', 'each'],
   },
 ]
@@ -94,7 +106,7 @@ export function Transfer({ project, value, save, review }: {
       <summary>ヒントを読む</summary>
       <p>{project.hint}</p>
     </details>}
-    <label htmlFor="project">{project.editLabel ?? '「ここに書く」の行を置き換えます'}</label>
+    <label htmlFor="project">{project.editLabel}</label>
     <textarea id="project" rows={Math.min(18, code.split('\n').length + 4)} spellCheck={false} maxLength={12000}
       value={code} onChange={e => { save(e.target.value); setRun(undefined); setRuntime('') }} />
     <button type="button" disabled={!code.trim()} onClick={() => {

@@ -21,6 +21,16 @@
 .course-bar span { margin-left: auto; font-size: .85rem; }
 .course { width: min(92%, 70rem); margin: 2rem auto 5rem; }
 .course-intro { margin: 2rem 0; max-width: 47rem; }
+.course .topic-index { margin: 0 0 1.3rem; }
+.topic-index section { margin: 1rem 0 0; }
+.topic-index section h2 { font-size: 1rem; color: #126565; }
+.topic-row { display: grid; grid-template-columns: 10rem 1fr; column-gap: .6rem; padding: .55rem 0; border-bottom: 1px solid var(--rule); }
+.topic-links { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+.topic-links a { color: var(--blue); text-decoration: underline; text-underline-offset: .18em; padding: .15rem 0; }
+.topic-links a:hover { text-decoration-thickness: 2px; }
+@media (max-width: 640px) {
+  .topic-row { grid-template-columns: 1fr; font-size: .95rem; }
+}
 .course h1, .course h2, .course h3 { font-weight: 650; line-height: 1.55; text-wrap: pretty; }
 .course h1 { font-size: clamp(1.45rem, 3vw, 2rem); margin: .3rem 0 1.25rem; }
 .course h2 { font-size: 1.28rem; }
@@ -62,7 +72,7 @@
 .lab-output iframe { width: 100%; min-height: 10rem; margin-bottom: .5rem; border: 1px solid var(--rule); }
 .lab-choice { display: flex; gap: .7em; align-items: center; padding: .46rem .3rem; cursor: pointer; }
 .lab input[type=radio] { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
-.lab input[type=text], .lab select { display: block; width: 100%; font-family: monospace; padding: .65rem; margin: .4rem 0 1rem; border: 1px solid #7792aa; border-radius: 6px; }
+.lab select { min-width: 0; max-width: 100%; display: block; width: 100%; font-family: monospace; padding: .65rem; margin: .4rem 0 1rem; border: 1px solid #7792aa; border-radius: 6px; }
 .lab select { color: var(--ink); background-color: white; }
 .course .lab .css-diagram { margin: 1rem auto; }
 .course .lab .material-details + :is(button, .lab-grid) { margin-top: 1rem; }
@@ -78,7 +88,8 @@
 
 .lab > section:first-child { border-top: 0; padding-top: 1rem; }
 .lab h2 { margin: 0 0 .65rem; font-size: 1.14rem; }
-.lab .lab-note { font-size: .91rem; color: #495f71; }
+.lab-choice > :is(code, span) { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.lab .lab-grid form { min-width: 0; }
 .course-pause { padding: 1rem; margin: 0 0 1rem; background: #edf7f6; border-left: 4px solid #126565; }
 .course-pause a { color: #125497; text-decoration: underline; }
 

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { CssQuiz, type CssQuizDraft } from './CssQuiz'
+import { ChapterQuiz, type ChapterQuizDraft } from './ChapterQuiz'
 
 afterEach(cleanup)
 
@@ -12,7 +12,7 @@ const submit = () => screen.getByRole('button', { name: '結果を見る' }) as 
 it('requires one answer per example and passes with two correct answers', () => {
   const onComplete = vi.fn()
   const review = vi.fn()
-  render(<CssQuiz onComplete={onComplete} review={review} onDashboard={vi.fn()} />)
+  render(<ChapterQuiz number={5} onComplete={onComplete} review={review} onDashboard={vi.fn()} />)
   const prompts = screen.getAllByRole('radiogroup')
   expect(prompts).toHaveLength(3)
   expect(screen.getAllByRole('radio')).toHaveLength(9)
@@ -34,11 +34,11 @@ it('requires one answer per example and passes with two correct answers', () => 
 
 it('keeps graded answers on return from review and clears them on retry', () => {
   function CourseWithReview() {
-    const [draft, setDraft] = useState<CssQuizDraft>()
+    const [draft, setDraft] = useState<ChapterQuizDraft>()
     const [reviewing, setReviewing] = useState(false)
     return reviewing
       ? <button onClick={() => setReviewing(false)}>テストに戻る</button>
-      : <CssQuiz draft={draft} onDraft={setDraft} review={() => setReviewing(true)}
+      : <ChapterQuiz number={5} draft={draft} onDraft={setDraft} review={() => setReviewing(true)}
         onComplete={vi.fn()} onDashboard={vi.fn()} />
   }
   render(<CourseWithReview />)

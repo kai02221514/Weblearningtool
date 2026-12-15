@@ -41,17 +41,10 @@ it('integrates all twenty activities in the chapter sequence without changing th
   }
   expect(chapters[4].sections.map(s => s.id)).toEqual(['5.1', 'select', '5.3', 'space', 'width', '5.4', '5.5', '5.7', 'flex', 'axes', '5.6'])
   expect(chapters[7].sections.map(s => s.id)).toEqual(['8.1', '8.2', '8.3', '8.4', 'array', 'push', 'each', 'render', '8.5'])
-  for (const [goal, ids] of Object.entries({
-    基本タグ: ['tags', 'list'], フォーム: ['form'], id: ['id'], class: ['class', 'select'], セレクタ: ['select'],
-    ボックスモデル: ['space', 'width'], Flexbox: ['flex', 'axes'], 基本文法: ['types', 'branch', 'repeat'],
-    関数: ['function'], 配列: ['array', 'push', 'each'], オブジェクト: ['object', 'update', 'render'],
-  })) {
-    for (const id of ids) expect(lessons.find(l => l.id === id), goal).toBeDefined()
-  }
   for (const c of chapters) {
     const base = c.material.sections
     const extra = c.sections.flatMap(s => s.lesson ? [s.lesson] : [])
-    const prose = extra.map(l => [...l.lead ?? [], l.explain, l.explore, l.predict, l.reason, l.quiz[0], ...l.quiz[1], l.quiz[3], l.task, l.result].join('').length)
+    const prose = extra.map(l => [...(l.lead ?? []), l.explain, l.explore, l.predict, l.reason, l.quiz[0], ...l.quiz[1], l.quiz[3], l.task, l.result].join('').length)
     const baseText = base.flatMap(s => [...s.blocks, ...s.answer ?? []]).map(b => {
       if (b.kind === 'paragraph') return b.content
       if (b.kind === 'table') return b.rows.flat().join('')
@@ -83,10 +76,10 @@ function run(l: Lesson, answer?: string) {
 }
 
 const outcomes: Record<string, [string, string]> = {
-  types: ['21', '5'], branch: ['用事を入力', '散歩'], repeat: ['■■■', '■■■■'],
-  function: ['今日：返却', '明日：買い物'], object: ['返却', '散歩'],
-  update: ['前：false 後：true', '未完了'], array: ['掃除／全2件', '読書'],
-  push: ['掃除を取り消し、残り1件', '掃除'], each: ['掃除返却', '散歩洗濯'],
+  types: ['21', '3'], branch: ['散歩', '用事を入力'], repeat: ['■■■', '■■■■'],
+  function: ['今日：返却', '今日：買い物'], object: ['返却', 'false'],
+  update: ['前：false 後：true', '前：false 後：false'], array: ['掃除／全2件', '返却／全2件'],
+  push: ['掃除を取り消し、残り1件', '掃除を取り消し、残り2件'], each: ['掃除返却', '今日明日'],
 }
 
 it.each(lessons)('$id has a worked example, separate question, bounded diagnostic and executable solution', lesson => {
@@ -113,11 +106,23 @@ it.each(lessons)('$id has a worked example, separate question, bounded diagnosti
     expect(rendered).toContain(answer ?? lesson.html)
     const style = (selector: string) => doc.defaultView!.getComputedStyle(doc.querySelector(selector)!)
     switch (lesson.id) {
-      case 'tags': expect(doc.querySelector('h1')?.textContent).toBe(i ? '持ち物' : '週末'); break
-      case 'list': expect(doc.querySelectorAll(i ? 'ul > li' : 'ol > li')).toHaveLength(2); break
-      case 'form': expect(doc.querySelector('form')?.checkValidity()).toBe(false); break
-      case 'id': expect(doc.querySelector('label')?.control).toBe(doc.querySelector('input')); break
-      case 'class': expect(doc.querySelectorAll(i ? 'li.week' : 'li.today')).toHaveLength(i ? 2 : 1); break
+      case 'tags':
+        expect(doc.querySelector('h1')?.textContent).toBe(i ? '週末' : undefined)
+        expect(doc.querySelectorAll('p')).toHaveLength(i ? 1 : 2)
+        break
+      case 'list':
+        expect([...doc.querySelectorAll('ol > li')].map(li => li.textContent))
+          .toEqual(i ? ['本を借りる', '本を読む', '本を返す'] : ['本を借りる', '本を返す'])
+        break
+      case 'form':
+        expect(doc.querySelector('form')?.checkValidity()).toBe(false)
+        expect(doc.querySelector('button')?.type).toBe(i ? 'submit' : 'button')
+        break
+      case 'id': expect(doc.querySelector('label')?.control).toBe(i ? doc.querySelector('input') : null); break
+      case 'class':
+        expect(doc.querySelectorAll('li.today')).toHaveLength(i ? 2 : 1)
+        expect(style('li:last-child').textDecoration === 'underline').toBe(Boolean(i))
+        break
       case 'select': expect([...doc.querySelectorAll('p')].filter(el =>
         doc.defaultView!.getComputedStyle(el).color === 'rgb(0, 0, 128)').map(p => p.textContent))
         .toEqual(i ? ['散歩'] : ['返却', '買い物']); break
@@ -130,7 +135,7 @@ it.each(lessons)('$id has a worked example, separate question, bounded diagnosti
         for (const title of ['散歩', '<b>洗濯</b>', '  ']) {
           input.value = title
           doc.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
-          if (title.trim()) expect(input.value).toBe('')
+          if (title.trim()) expect(input.value).toBe(i ? '' : title)
         }
         expect([...doc.querySelectorAll('li')].map(li => li.textContent)).toEqual(['散歩', '<b>洗濯</b>'])
         expect(doc.querySelector('b')).toBeNull()
@@ -146,7 +151,7 @@ it('returns to a draft after review, supports keyboard submission and clears sta
   history.replaceState(null, '', '#4.2')
   const user = userEvent.setup()
   render(<Course />)
-  expect(screen.getByText('4.2　ラベルのforと入力欄のidをそろえる', { normalizer: s => s })).toBeTruthy()
+  expect(screen.getByText('4.2　ラベルを押して入力欄に移る', { normalizer: s => s })).toBeTruthy()
   await user.click(screen.getByText('見本を実行する'))
   expect(screen.getByTitle('見本の実行結果').getAttribute('sandbox')).toBe('')
   await user.click(screen.getAllByRole('radio')[0])
@@ -155,15 +160,17 @@ it('returns to a draft after review, supports keyboard submission and clears sta
   await user.click(screen.getAllByRole('radio')[2])
   await user.click(screen.getByText('答え合わせ'))
   expect(screen.getByText(/正解です/)).toBeTruthy()
-  await user.type(screen.getByRole('textbox'), 'day{Enter}')
-  expect(screen.getByText(/day は入力値/)).toBeTruthy()
+  await user.selectOptions(screen.getByRole('combobox'), 'day')
+  screen.getByText('判定して実行する').focus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByText(/day は入力した値/)).toBeTruthy()
   await user.click(screen.getByText(/復習する/))
   await user.click(await screen.findByText('元の課題に戻る'))
   const field = await screen.findByDisplayValue('day')
-  await user.clear(field)
-  await user.type(field, 'due{Enter}')
+  await user.selectOptions(field, 'due')
+  await user.click(screen.getByText('判定して実行する'))
   expect(screen.getByTitle('実践の実行結果').getAttribute('srcdoc')).toContain('for="due"')
-  await user.clear(field)
+  await user.selectOptions(field, 'day')
   expect(screen.queryByTitle('実践の実行結果')).toBeNull()
 })
 
@@ -179,14 +186,15 @@ it('opens all eight chapter quizzes and seven existing practice editors from the
 })
 
 it.each(projects)('checks syntax and executes the chapter $chapter transfer example', project => {
-  const code = project.start.replace(project.initialLine ?? /^.*ここに書く.*$/m, project.example)
+  const code = project.start.replace(project.initialLine, project.example)
+  expect(checkPracticeSource(project.start)).toHaveLength(0)
+  expect(project.start.split(project.initialLine)).toHaveLength(2)
   if (project.chapter === 5) {
-    expect(checkPracticeSource(project.start)).toHaveLength(0)
     expect(project.start.split('flex-start')).toHaveLength(2)
     expect(code).toBe(project.start.replace('flex-start', 'center'))
   }
   expect(checkPracticeSource(code)).toHaveLength(0)
-  const broken = code.replace(project.example, project.chapter === 4 ? '<label>期限</p>'
+  const broken = code.replace(project.example, project.chapter === 4 ? 'for="due"></p><label'
     : project.chapter === 5 ? 'justify-content: ;' : 'const tasks = [')
   expect(checkPracticeSource(broken).some(issue => issue.blocksCompletion)).toBe(true)
   const frame = document.createElement('iframe')
@@ -226,7 +234,7 @@ it('shows all readings in the same order as next and previous links, without a s
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   render(<Course />)
   expect(screen.queryByText(/追加演習/)).toBeNull()
-  const links = screen.getAllByRole('link').map(link => link.getAttribute('href'))
+  const links = screen.getAllByRole('link').filter(link => !link.closest('details')).map(link => link.getAttribute('href'))
   expect(links.slice(1)).toEqual(pages.map(p => '#' + p.id))
   for (const [index, page] of pages.entries()) {
     if (!page.reading) continue

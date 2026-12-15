@@ -20,7 +20,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-purpose', title: '5.1　先に取り組む用事に目印を付ける',
       blocks: [
-        paragraph('やることリストに「見本を読む」と「練習を始める」が並んでいます。先に取り組む「見本を読む」だけ、文字を紺色にしてみましょう。'),
+        paragraph('第3章では「掃除」と「読書」に同じ目印を付け、用意してあったCSSで下線を引きました。今度は自分でCSSを指定して、先に取り組む「見本を読む」だけを紺色にしてみましょう。'),
         paragraph('まず、二つの `li` の開始タグを比べてください。一件目だけに `class="task"` と書いてあります。`class` は、同じ扱いにしたい要素に共通の名前を付けるための属性です。引用符で囲んだ `task` が、その名前（クラス名）です。'),
         {
           ...examples.get('11')!, title: '見本11　HTMLだけで作った一覧',
