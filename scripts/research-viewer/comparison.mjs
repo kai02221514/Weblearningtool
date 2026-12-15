@@ -106,6 +106,7 @@ export function comparison(t) {
       状況: !survey ? '未発行' : survey.submitted === 'true' ? '提出済み' : '未提出',
       経験: diagnosis?.programming_experience ?? noDiagnosis, 理解: diagnosis?.rule_confidence ?? noDiagnosis,
       役割: diagnosis?.knowledge_concept ?? noDiagnosis, 開始: visits.length ? 'あり' : 'なし',
+      教材版: [...new Set(visits.map(v => v.material_version).filter(Boolean))].join('、') || unknown,
       完了単元数: new Set(visits.filter(v => v.completed === 'true').map(v => v.node_id)).size,
       履修回数: visits.length, 記録上の最初の候補: initial, 初回単元: first?.node_id ?? unavailable,
       初回入口: first?.entry ?? unavailable, 開始単元の一致: [unknown, noBase].includes(initial) ? unknown : paired(initial, first?.node_id),
