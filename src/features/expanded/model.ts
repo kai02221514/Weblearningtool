@@ -28,28 +28,80 @@ export interface Lesson {
 }
 
 export const lessons = [...markup, ...layout, ...language, ...tasks]
-// Group related tasks into independent stopping points, even in the longer chapters.
-export const groups = [
-  { name: '文章の構造', ids: ['tags'] },
-  { name: '一覧と分類', ids: ['list', 'class'] },
-  { name: '入力欄の設定', ids: ['form', 'id'] },
-  { name: '対象を選ぶ', ids: ['select'] },
-  { name: 'ボックスモデル', ids: ['space', 'width'] },
-  { name: 'Flexbox', ids: ['flex', 'axes'] },
-  { name: '値と条件', ids: ['types', 'branch'] },
-  { name: '繰り返し', ids: ['repeat'] },
-  { name: '関数の入出力', ids: ['function'] },
-  { name: 'オブジェクト', ids: ['object', 'update'] },
-  { name: '配列の基本', ids: ['array', 'push'] },
-  { name: '配列と画面の連携', ids: ['each', 'render'] },
+
+// Positions in v13 stay stable for old bookmarks. The displayed numbers follow
+// the integrated reading order, including exercises embedded in the same page.
+type Topic = [name: string, first: string, ...rest: string[]]
+const outline: [title: string, groups: Topic[]][] = [
+  ['ページの構造と動き', [
+    ['ページが表示されるまで', '1.1', '1.2'],
+    ['三つの言語の役割', '1.3', '1.4', '1.5'],
+  ]],
+  ['HTMLで見出しと段落を書く', [
+    ['文章の役割', '2.1', '2.2'],
+    ['文書の骨組み', '2.3', '2.4'],
+    ['タグの組み合わせ', '2.5', '2.6'],
+  ]],
+  ['用事を一覧にして分類する', [
+    ['一覧の仕組み', '3.1', '3.2', '3.3'],
+    ['項目の追加と分類', '3.4', 'class', '3.5'],
+  ]],
+  ['入力欄とボタンでフォームを作る', [
+    ['ラベルと入力欄', '4.1', '4.2'],
+    ['送信する値', '4.3', '4.4', '4.5'],
+  ]],
+  ['CSSで色・余白・配置を整える', [
+    ['セレクタと宣言', '5.1', '5.2', '5.3'],
+    ['ボックスモデル', 'space', 'width'],
+    ['スタイルの確認と修正', '5.4', '5.5', '5.7'],
+    ['Flexboxとキーボード操作', 'flex', 'axes', '5.6'],
+  ]],
+  ['JavaScriptで入力を読み取り、条件に応じて表示する', [
+    ['画面の要素を探す', '6.1', '6.2', '6.3'],
+    ['入力値と型', '6.4', 'types'],
+    ['空欄の判定と繰り返し', '6.5', 'branch', 'repeat'],
+    ['入力欄の変更', '6.6'],
+  ]],
+  ['イベントと関数で用事の状態を扱う', [
+    ['操作と関数の呼び出し', '7.1', '7.2', '7.3'],
+    ['送信と関数の入出力', '7.4', 'function', '7.5'],
+    ['オブジェクトと状態の更新', 'object', 'update'],
+  ]],
+  ['入力した用事を配列に保存して一覧を作る', [
+    ['送信と入力の確認', '8.1', '8.2', '8.3'],
+    ['一覧と配列の違い', '8.4', 'array', 'push'],
+    ['配列から画面を作る', 'each', 'render', '8.5'],
+  ]],
 ]
 
-export const chapters = EXPERIMENT_NODES.map((node, index) => ({
-  node,
-  number: index + 1,
-  material: resolveLearningMaterial(node.id)!,
-  extra: lessons.filter(lesson => lesson.chapter === index + 1),
-}))
+const embedded = new Map([
+  ['2.2', 'tags'], ['3.3', 'list'], ['4.2', 'id'], ['4.4', 'form'], ['5.2', 'select'],
+])
+
+export const chapters = EXPERIMENT_NODES.map((node, index) => {
+  const [title, topics] = outline[index]
+  const number = index + 1
+  const material = resolveLearningMaterial(node.id)!
+  let position = 0
+  const groups = topics.map(([name, ...keys]) => ({
+    name,
+    sections: keys.map(key => {
+      const original = material.sections.find(section => section.title.startsWith(key + '　'))
+      const lesson = lessons.find(l => l.id === (embedded.get(key) ?? key))
+      if (!original && !lesson) throw new Error('Unknown section ' + key)
+      const label = original ? original.title.slice(original.title.indexOf('　') + 1) : lesson!.title
+      const title = number + '.' + (++position) + '　' + label
+      const blocks = [...(original?.blocks ?? [])]
+      if (key === '8.5') {
+        blocks.unshift({ kind: 'paragraph', content: '画面に用事が現れないときは、まず入力した値が配列に届くまでをたどります。次の例では、値を読み取れなければ配列に加える前に処理を終えます。' })
+      }
+      if (lesson) blocks.push({ kind: 'paragraph', content: lesson.explain })
+      const section = { ...original, title, sectionId: original?.sectionId ?? key, blocks }
+      return { id: lesson?.id ?? key, key, title, section, lesson, topic: name }
+    }),
+  }))
+  return { node, number, title, material, groups, sections: groups.flatMap(group => group.sections) }
+})
 
 export function check(lesson: Lesson, input: string) {
   const token = input.trim()
@@ -75,13 +127,16 @@ export function preview(code: ReturnType<typeof source>) {
 }
 
 export const pages = chapters.flatMap(chapter => {
-  const { number, material, extra } = chapter
-  const page = (id: string, title: string) => ({ id, title, chapter })
+  const { number, sections } = chapter
+  const page = (id: string, title: string, reading?: typeof sections[number]) => ({ id, title, chapter, reading })
   return [
-    ...material.sections.map(section => page(section.title.split('　')[0], section.title)),
-    ...extra.map((lesson, index) => page(lesson.id, number + '.' + (material.sections.length + index + 1) + '　' + lesson.title)),
-    page('quiz-' + number, '基礎の確認テスト'),
-    ...(number === 1 ? [] : [page('practice-' + number, '基礎の実践課題')]),
+    ...sections.map(s => page(s.id, s.title, s)),
+    page('quiz-' + number, '章末の確認テスト'),
+    ...(number === 1 ? [] : [page('practice-' + number, '実践課題')]),
     page('reflect-' + number, '振り返り'),
   ]
 })
+
+export function pageId(hash: string) {
+  return pages.find(page => page.reading?.key === hash)?.id ?? hash
+}

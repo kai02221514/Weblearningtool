@@ -6,7 +6,7 @@ const buttons = '<div class="row">\n  <button>追加</button>\n  <button>取消<
 export const layout: Lesson[] = [
   {
     id: 'select', chapter: 5, title: '複数の用事をまとめて選ぶ', goals: ['セレクタ'],
-    explain: '同じ分類の要素には同じ class を付けられます。CSSで指定の対象を選ぶ部分がセレクタです。先頭の . はクラス名、# は一つの id、記号なしの p はすべての段落を選びます。HTMLの class 属性にはドットを書きません。',
+    explain: '第3章で今日の用事に付けた class を、今度は段落にも使ってみます。先頭の . はクラス名、# は一つの id、記号なしの p はすべての段落を選びます。HTMLの class 属性にはドットを書きません。',
     html: '<p class="today">返却</p>\n<p>散歩</p>\n<p class="today">買い物</p>',
     css: '.today { color: navy; border-left: 4px solid navy; }',
     predict: '左に紺の線が付くのはどの用事ですか。',
@@ -15,11 +15,11 @@ export const layout: Lesson[] = [
     task: '次のHTMLで、今週の二件だけに線を付けます。クラス名で選ぶセレクタを書きます。',
     practiceHtml: '<p class="week">散歩</p>\n<p class="week">掃除</p>\n<p>来月の用事</p>',
     template: '□ { border-left: 4px solid navy; }', accept: ['.week'], mistake: ['#week', '# は id 用です。二つの段落に共通する class を選びましょう。'],
-    result: '散歩と掃除の両方に線が付きます。', review: '5.2',
+    result: '散歩と掃除の両方に線が付きます。', review: 'class',
   },
   {
     id: 'space', chapter: 5, title: '枠の内側と外側の空きを作る', goals: ['padding', 'border', 'margin'],
-    explain: 'CSSでは要素を箱として考えます。div は内容をまとめる箱です。中心の内容（content）を内側の余白（padding）、枠線（border）、外側の余白（margin）の順で囲みます。px は画面上の長さを表す単位です。',
+    explain: '今の padding を大きくすると、用事と用事の間も広がりました。文字の周りと項目の外側を区別するため、枠線を引いてみましょう。CSSでは要素を箱として考えます。div は内容をまとめる箱です。中心の内容（content）を内側の余白（padding）、枠線（border）、外側の余白（margin）の順で囲みます。px は画面上の長さを表す単位です。',
     html: card,
     css: '.card {\n  padding: 12px;\n  border: 2px solid navy;\n  margin: 8px;\n  background: lightblue;\n}',
     predict: '水色の背景が付くのは枠の内側と外側のどちらですか。',
@@ -31,7 +31,7 @@ export const layout: Lesson[] = [
   },
   {
     id: 'width', chapter: 5, title: '枠まで含めた幅を決める', goals: ['content-box', 'border-box'],
-    explain: 'width は幅です。通常の div では box-sizing が content-box なので、指定した幅は内容だけです。左右の余白と枠を含めた幅を指定するには border-box にします。外側の margin はどちらにも入りません。',
+    explain: '同じ幅を指定しても、枠や余白を加えると端がそろわないことがあります。width は幅です。通常の div では box-sizing が content-box なので、指定した幅は内容だけです。左右の余白と枠を含めた幅を指定するには border-box にします。外側の margin はどちらにも入りません。',
     html: '<div>内容が100px</div>\n<div class="fit">枠まで100px</div>',
     css: 'div {\n  width: 100px;\n  padding: 10px;\n  border: 2px solid navy;\n}\n.fit { box-sizing: border-box; }',
     predict: '上の箱の枠の左端から右端までは何pxですか。',
@@ -44,7 +44,7 @@ export const layout: Lesson[] = [
   },
   {
     id: 'flex', chapter: 5, title: 'ボタンの並びと間隔を決める', goals: ['Flexbox', 'gap'],
-    explain: 'Flexbox は親の中で直属の子を一列や一行に並べる仕組みです。親に display: flex を書くと、この横書きの例では左から右に並びます。gap は隣同士の間だけを空けます。',
+    explain: '一覧の上に「追加」と「取消」のボタンを置きます。二つの間だけを空けるには、両方を囲む親要素を使います。Flexbox は親の中で直属の子を一列や一行に並べる仕組みです。親に display: flex を書くと、この横書きの例では左から右に並びます。gap は隣同士の間だけを空けます。',
     html: buttons,
     css: '.row {\n  display: flex;\n  gap: 24px;\n}',
     predict: '24pxの空きは「追加」の左にも付きますか。',
@@ -56,7 +56,7 @@ export const layout: Lesson[] = [
   },
   {
     id: 'axes', chapter: 5, title: '二つの方向に位置をそろえる', goals: ['主軸', '交差軸', 'flex-direction'],
-    explain: '並べる方向が主軸、それに直角な方向が交差軸です。justify-content は主軸の余りを配分し、align-items は交差軸でそろえます。center は中央、space-between は両端に置いて間を均等に空けます。height は高さです。flex-direction: column で縦並びに変えると、主軸は上下、交差軸は左右になります。',
+    explain: '同じ二つのボタンを、今度は左右の端に置きます。並べる方向が主軸、それに直角な方向が交差軸です。justify-content は主軸の余りを配分し、align-items は交差軸でそろえます。center は中央、space-between は両端に置いて間を均等に空けます。height は高さです。flex-direction: column で縦並びに変えると、主軸は上下、交差軸は左右になります。',
     html: buttons,
     css: '.row {\n  display: flex;\n  height: 100px;\n  background: lightblue;\n  justify-content: space-between;\n  align-items: center;\n}',
     predict: 'どの方向で中央にそろいますか。',

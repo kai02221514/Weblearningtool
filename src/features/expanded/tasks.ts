@@ -26,7 +26,7 @@ form.addEventListener("submit", (event) => {
 export const tasks: Lesson[] = [
   {
     id: 'array', chapter: 8, title: '順番で用事を取り出す', goals: ['配列', '添字', 'length'],
-    explain: '順番のある値のまとまりが配列です。角括弧の中に値をコンマで区切って並べます。位置を表す添字は0から始まり、length は件数です。HTMLの一覧とは別に、プログラムが扱うデータを持てます。',
+    explain: 'これまでは用事を受け取るたびに li を作って画面に足しました。後から件数を調べたり、最後の一件を取り消したりできるように、JavaScript側にも用事を残します。順番のある値のまとまりが配列です。角括弧の中に値をコンマで区切って並べます。位置を表す添字は0から始まり、length は件数です。HTMLの一覧とは別に、プログラムが扱うデータを持てます。',
     html: output, js: findOutput + 'const tasks = ["掃除", "洗濯"];\nout.textContent = tasks[0] + "／全" + tasks.length + "件";',
     predict: '先頭の用事と件数を予想してください。',
     reason: '「掃除／全2件」です。先頭は0番、最後は1番です。2番には値がなく、読むと undefined になります。',
@@ -48,7 +48,7 @@ export const tasks: Lesson[] = [
   },
   {
     id: 'each', chapter: 8, title: '一件ずつ取り出して一覧を作る', goals: ['for...of', 'オブジェクトの配列'],
-    explain: 'for (const task of tasks) は配列 tasks の先頭から一件ずつ task に取り出します。添字を自分で増やす必要はありません。一件はオブジェクトなので、task.title で名前を読めます。毎回、新しい li を作って一覧に加えます。',
+    explain: '第7章で作った、名前を持つオブジェクトを配列に入れてみます。for (const task of tasks) は配列 tasks の先頭から一件ずつ task に取り出します。添字を自分で増やす必要はありません。一件はオブジェクトなので、task.title で名前を読めます。毎回、新しい li を作って一覧に加えます。',
     html: list, js: findList + 'const tasks = [{ title: "掃除" }, { title: "返却" }];\nfor (const task of tasks) {\n  const item = document.createElement("li");\n  item.textContent = task.title;\n  list.append(item);\n}',
     predict: 'li はいくつ作られますか。',
     reason: '2個です。配列の一件ごとに波括弧の中が一度動き、「掃除」「返却」の順になります。空の配列なら一度も動きません。',
@@ -59,7 +59,7 @@ export const tasks: Lesson[] = [
   },
   {
     id: 'render', chapter: 8, title: 'フォームから何度追加しても重複させない', goals: ['データからの再描画'],
-    explain: '保存する場所は配列、見える場所は ul です。draw は画面の一覧だけを空にして、配列から全件を並べ直す関数です。送信時は入力値の空白を取り除き、空でなければ一件を配列に追加し、draw を呼びます。欄の名前は task に固定しています。再読み込みすると配列は消えます。',
+    explain: 'フォームで受け取った用事も同じように並べてみましょう。ページを開いている間は用事を配列に持ち、ul に表示します。draw は画面の一覧だけを空にして、配列から全件を並べ直す関数です。送信時は入力値の空白を取り除き、空でなければ一件を配列に追加し、draw を呼びます。欄の名前は task に固定しています。再読み込みすると配列は消えます。',
     html: input, js: findList + 'const tasks = [];\n' + draw + '\n' + submit,
     predict: '「掃除」「返却」の順で追加してください。二回目に掃除が重複しないのはなぜですか。',
     reason: 'draw の最初に list.textContent を空にするためです。配列は残るので、一度消えた掃除も返却と一緒に一件ずつ出ます。空白だけなら追加前に return で終了します。',

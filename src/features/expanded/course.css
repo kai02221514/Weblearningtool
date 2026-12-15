@@ -29,6 +29,8 @@
 .course :is(.lab, .course-intro, .course-chapter) p { margin-bottom: 1em; max-width: 46rem; }
 .course-chapter, .lab section { padding: 1.65rem 0; border-top: 1px solid var(--rule); }
 .course-columns, .lab-grid { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); gap: 2rem; }
+.course-end { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.25rem; padding-top: .7rem; border-top: 1px solid var(--rule); }
+.course-columns { row-gap: .5rem; }
 .course-columns h3 { margin: 1rem 0 .45rem; }
 .course-chapter a { display: block; color: var(--blue); padding: .4em .25em; }
 .course-chapter a:hover { text-decoration: underline; background: #f4f8fc; }
@@ -70,6 +72,7 @@
   .course-nav a { white-space: normal; }
 }
 
+.lab > section:first-child { border-top: 0; padding-top: 1rem; }
 .lab h2 { margin: 0 0 .65rem; font-size: 1.14rem; }
 .lab .lab-note { font-size: .91rem; color: #495f71; }
 .course-pause { padding: 1rem; margin: 0 0 1rem; background: #edf7f6; border-left: 4px solid #126565; }

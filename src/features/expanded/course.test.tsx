@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { projects } from './Transfer'
 import { checkPracticeSource } from '../practice/practiceSourceCheck'
 import { Course } from './Course'
-import { chapters, pages, groups, lessons, check, source, preview, type Lesson } from './model'
+import { chapters, pages, pageId, lessons, check, source, preview, type Lesson } from './model'
 import { EXPERIMENT_MATERIAL_VERSION } from '../material/pilotMaterials'
 
 afterEach(() => {
@@ -15,18 +15,32 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('keeps base lessons separate and provides unique, reachable pages and prior review targets', () => {
+it('integrates all twenty activities in the chapter sequence without changing the v13 sources', () => {
   expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v13')
   expect(chapters.map(c => c.material.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
   expect(new Set(pages.map(p => p.id)).size).toBe(pages.length)
   expect(lessons).toHaveLength(20)
-  expect(groups.flatMap(g => g.ids)).toEqual(lessons.map(l => l.id))
-  for (const group of groups) {
-    const members = lessons.filter(l => group.ids.includes(l.id))
-    expect(members.length).toBeLessThanOrEqual(2)
-    expect(new Set(members.map(l => l.chapter)).size).toBe(1)
-    expect(members.flatMap(l => l.goals).length).toBeLessThanOrEqual(5)
+  const readings = chapters.flatMap(c => c.sections)
+  expect(readings).toHaveLength(59)
+  expect(readings.filter(s => s.lesson).map(s => s.id).sort()).toEqual(lessons.map(l => l.id).sort())
+  for (const c of chapters) {
+    const original = c.material.sections.map(s => s.sectionId)
+    expect(c.sections.filter(s => original.includes(s.section.sectionId)).map(s => s.section.sectionId).sort()).toEqual(original.sort())
+    c.sections.forEach((s, index) => {
+      expect(s.title.startsWith(c.number + '.' + (index + 1) + '　')).toBe(true)
+      expect(pageId(s.key)).toBe(s.id)
+      if (s.lesson) {
+        expect(s.lesson.chapter).toBe(c.number)
+        expect(s.section.blocks.at(-1)).toEqual({ kind: 'paragraph', content: s.lesson.explain })
+      }
+    })
+    for (const group of c.groups) {
+      expect(group.sections.length).toBeLessThanOrEqual(3)
+      expect(group.sections.flatMap(s => s.lesson?.goals ?? []).length).toBeLessThanOrEqual(5)
+    }
   }
+  expect(chapters[4].sections.map(s => s.id)).toEqual(['5.1', 'select', '5.3', 'space', 'width', '5.4', '5.5', '5.7', 'flex', 'axes', '5.6'])
+  expect(chapters[7].sections.map(s => s.id)).toEqual(['8.1', '8.2', '8.3', '8.4', 'array', 'push', 'each', 'render', '8.5'])
   for (const [goal, ids] of Object.entries({
     基本タグ: ['tags', 'list'], フォーム: ['form'], id: ['id'], class: ['class', 'select'], セレクタ: ['select'],
     ボックスモデル: ['space', 'width'], Flexbox: ['flex', 'axes'], 基本文法: ['types', 'branch', 'repeat'],
@@ -36,7 +50,7 @@ it('keeps base lessons separate and provides unique, reachable pages and prior r
   }
   for (const c of chapters) {
     const base = c.material.sections
-    const extra = c.extra
+    const extra = c.sections.flatMap(s => s.lesson ? [s.lesson] : [])
     const prose = extra.map(l => [l.explain, l.predict, l.reason, l.quiz[0], ...l.quiz[1], l.quiz[3], l.task, l.result].join('').length)
     const baseText = base.flatMap(s => [...s.blocks, ...s.answer ?? []]).map(b => {
       if (b.kind === 'paragraph') return b.content
@@ -127,9 +141,10 @@ it.each(lessons)('$id has a worked example, separate question, bounded diagnosti
 
 it('returns to a draft after review, supports keyboard submission and clears stale results', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  location.hash = 'id'
+  history.replaceState(null, '', '#4.2')
   const user = userEvent.setup()
   render(<Course />)
+  expect(screen.getByText('4.2　ラベルのforと入力欄のidをそろえる', { normalizer: s => s })).toBeTruthy()
   await user.click(screen.getByText('見本を実行する'))
   expect(screen.getByTitle('見本の実行結果').getAttribute('sandbox')).toBe('')
   await user.click(screen.getAllByRole('radio')[0])
@@ -153,7 +168,7 @@ it('returns to a draft after review, supports keyboard submission and clears sta
 it('opens all eight chapter quizzes and seven existing practice editors from the index', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   render(<Course />)
-  expect(screen.getAllByText(/基礎の確認テスト/)).toHaveLength(8)
+  expect(screen.getAllByText(/章末の確認テスト/)).toHaveLength(8)
   for (const p of pages.filter(p => /^(quiz|practice)-/.test(p.id))) {
     history.replaceState(null, '', '#' + p.id)
     fireEvent(window, new Event('hashchange'))
@@ -197,5 +212,22 @@ it.each(lessons)('checks both wrong choices and the key in $id', lesson => {
     fireEvent.click(radio)
     fireEvent.click(screen.getByText('答え合わせ'))
     expect(screen.getByText(index === lesson.quiz[2] ? /正解です/ : /もう一度考え/).textContent).toContain(lesson.quiz[3])
+  }
+})
+
+it('shows all readings in the same order as next and previous links, without a second exercise list', () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  render(<Course />)
+  expect(screen.queryByText(/追加演習/)).toBeNull()
+  const links = screen.getAllByRole('link').map(link => link.getAttribute('href'))
+  expect(links.slice(1)).toEqual(pages.map(p => '#' + p.id))
+  for (const [index, page] of pages.entries()) {
+    if (!page.reading) continue
+    history.replaceState(null, '', '#' + page.id)
+    fireEvent(window, new Event('hashchange'))
+    expect(screen.getByRole('heading', { level: 2, name: page.title })).toBeTruthy()
+    const footer = within(screen.getByRole('navigation', { name: '節の移動' }))
+    expect(footer.getByText(/^次へ/).getAttribute('href')).toBe('#' + pages[index + 1].id)
+    if (index) expect(footer.getByText('前へ').getAttribute('href')).toBe('#' + pages[index - 1].id)
   }
 })

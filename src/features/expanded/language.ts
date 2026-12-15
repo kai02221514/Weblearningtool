@@ -6,7 +6,7 @@ export const findOutput = 'const out = document.querySelector("#out");\n'
 export const language: Lesson[] = [
   {
     id: 'types', chapter: 6, title: '入力した数字と数値を区別する', goals: ['文字列と数値', '型変換', '真偽値'],
-    explain: '入力欄の value は文字列です。片方が文字列なら + は文字をつなぎます。数字の文字列を数値にするには Number を使います。=== は型と値が同じかを調べ、結果は true（真）か false（偽）です。out は結果を書く段落です。',
+    explain: '用事の件数を入力するときも、欄の value は文字列です。片方が文字列なら + は文字をつなぎます。数字の文字列を数値にするには Number を使います。=== は型と値が同じかを調べ、結果は true（真）か false（偽）です。out は結果を書く段落です。',
     html: '<input value="2" aria-label="件数">\n' + output,
     js: findOutput + 'const n = document.querySelector("input").value;\nout.textContent = n + 1;',
     predict: '入力欄の下に出るのは 3 と 21 のどちらですか。',
@@ -19,7 +19,7 @@ export const language: Lesson[] = [
   },
   {
     id: 'branch', chapter: 6, title: '空欄のときだけ案内を出す', goals: ['比較', 'if と else'],
-    explain: 'if の丸括弧に条件を書きます。true なら最初の波括弧の中、false なら else 側だけが動きます。= は代入、=== は比較、!== は型か値が異なるかの比較です。ここでは空文字と空白を区別します。',
+    explain: '入力欄は見つかっていても、まだ何も書かれていないことがあります。そんなときだけ案内を出すには、if の丸括弧に条件を書きます。true なら最初の波括弧の中、false なら else 側だけが動きます。= は代入、=== は比較、!== は型か値が異なるかの比較です。ここでは空文字と空白を区別します。',
     html: output,
     js: findOutput + 'const title = "";\nif (title === "") {\n  out.textContent = "用事を入力";\n} else {\n  out.textContent = title;\n}',
     predict: 'title が空文字のとき、段落には何が入りますか。',
@@ -31,7 +31,7 @@ export const language: Lesson[] = [
   },
   {
     id: 'repeat', chapter: 6, title: '同じ処理を指定した回数だけ行う', goals: ['let', 'for', '加算代入'],
-    explain: '値を入れ直す変数は let で作ります。for の中は初期値、続ける条件、毎回の更新の順です。i < 3 は i が3未満、i += 1 は1を足して入れ直す操作です。文字列に += を使うと末尾に文字を足します。',
+    explain: '条件を使うと、処理を続ける回数も決められます。用事の件数を四角の数で表してみましょう。値を入れ直す変数は let で作ります。for の中は初期値、続ける条件、毎回の更新の順です。i < 3 は i が3未満、i += 1 は1を足して入れ直す操作です。文字列に += を使うと末尾に文字を足します。',
     html: output, js: findOutput + 'for (let i = 0; i < 3; i += 1) {\n  out.textContent += "■";\n}',
     predict: 'i がいくつのときに四角が増えますか。',
     reason: '0、1、2 の3回です。3になると条件が偽になり、次の一個は増えません。',
@@ -42,7 +42,7 @@ export const language: Lesson[] = [
   },
   {
     id: 'function', chapter: 7, title: '用事を受け取り表示用の文字を返す', goals: ['引数', '戻り値'],
-    explain: '呼び出す側から関数へ渡す値が引数です。関数は丸括弧内の名前で値を受け取ります。return は値を呼び出し元に返して関数を終えます。ここでは呼び出し元が結果を段落に写します。',
+    explain: '送信時の関数は、ブラウザーから event を受け取っていました。自分で関数を呼ぶときも、用事の名前などを渡せます。呼び出す側から関数へ渡す値が引数です。関数は丸括弧内の名前で値を受け取ります。return は値を呼び出し元に返して関数を終えます。ここでは呼び出し元が結果を段落に写します。',
     html: output, js: findOutput + 'function label(title) {\n  return "今日：" + title;\n}\nout.textContent = label("返却");',
     predict: 'label の中で画面を操作していないのに何が表示されますか。',
     reason: '「今日：返却」です。title に「返却」が入り、返した文字列が textContent に代入されます。',
@@ -53,7 +53,7 @@ export const language: Lesson[] = [
   },
   {
     id: 'object', chapter: 7, title: '一件の用事に名前と状態を持たせる', goals: ['オブジェクト', 'プロパティの参照'],
-    explain: '関連する値を一つにまとめたものがオブジェクトです。波括弧の中に「名前: 値」の組をコンマで区切って書きます。この組をプロパティと呼びます。入力欄の field.value と同様、ドットの右に読みたい名前を書きます。',
+    explain: 'これまでは用事の名前だけを表示しました。済んだ用事を見分けるには、名前と完了状態を一緒に扱うと便利です。関連する値を一つにまとめたものがオブジェクトです。波括弧の中に「名前: 値」の組をコンマで区切って書きます。この組をプロパティと呼びます。入力欄の field.value と同様、ドットの右に読みたい名前を書きます。',
     html: output, js: findOutput + 'const task = { title: "返却", done: false };\nout.textContent = task.title;',
     predict: '画面には完了状態も表示されますか。',
     reason: '「返却」だけです。done は完了したかどうかを持っていますが、表示に選んだのは title です。',

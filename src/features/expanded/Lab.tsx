@@ -32,14 +32,12 @@ export function Lab({ lesson, draft, save, review }: {
   const sample = source(lesson)
   const practice = source(lesson, lesson.template)
   const goBack = <div className="lab-actions">
-    <button type="button" onClick={() => document.getElementById('lab-intro')?.focus()}>この節の説明を読み直す</button>
+    <button type="button" onClick={() => document.getElementById('course-heading')?.focus()}>この節の説明を読み直す</button>
     <button type="button" onClick={() => review(lesson.review)}>復習する {pages.find(p => p.id === lesson.review)?.title}</button>
   </div>
 
   return <div className="lab">
-    <section id="lab-intro" tabIndex={-1}>
-      <h2>仕組み</h2>
-      <p>{lesson.explain}</p>
+    <section>
       <div className="lab-grid">
         <div><Code code={sample} /></div>
         <div>
@@ -56,7 +54,7 @@ export function Lab({ lesson, draft, save, review }: {
       </div>
     </section>
     <section>
-      <h2>確認テスト</h2>
+      <h2>理解を確かめる</h2>
       <fieldset><legend>{question}</legend>
         {choices.map((value, i) => <label key={value} className="lab-choice">
           <input type="radio" name="answer" checked={draft.choice === i}
@@ -68,7 +66,7 @@ export function Lab({ lesson, draft, save, review }: {
       {draft.graded && draft.choice !== key && goBack}
     </section>
     <section id="lab-practice" tabIndex={-1}>
-      <h2>実践 コードを完成させる</h2>
+      <h2>コードを書いて試す</h2>
       <p>{lesson.task}</p>
       <p className="lab-note">見本と同じ表記で、□ の部分だけを書きます。指定の形に合ったら下に結果が出ます。</p>
       <div className="lab-grid">
