@@ -2,7 +2,7 @@
 
 2026-12-15（JST）｜[実行した依頼と受入条件](../operations/expanded-lessons-prompt.md)｜[教材の入口](../../expanded.html)
 
-> これは第5章を試作し直す前の記録です。現在の第5章の本文、問題、検証結果は[CSS教材の試作と監査記録](css-pilot-audit.md)を参照してください。
+> これは改稿前の記録です。以降の変更は[第5章の試作](css-pilot-audit.md)と[全8章と必修11項目の監査](all-chapters-audit.md)にまとめました。
 
 ## 判定
 
