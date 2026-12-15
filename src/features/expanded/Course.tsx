@@ -1,17 +1,16 @@
+import { tenPracticeKind } from '../../domain/tenCurriculum'
 import { useEffect, useState } from 'react'
 import { BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
-import { MaterialSection } from '../../components/LearningModule'
+import { TenLesson } from './TenLesson'
 import { ExperimentPractice } from '../../components/ExperimentPractice'
 import { chapterPractice, practiceExamples, practiceReview } from './practice'
 import { FocusedPractice } from './FocusedPractice'
 import { chapters, check, pageId, pages } from './model'
 import { projects, Transfer } from './Transfer'
 import { ChapterQuiz, type ChapterQuizDraft } from './ChapterQuiz'
-import { ReadingCheck, readingChecks } from './ReadingCheck'
 import { TopicIndex } from './TopicIndex'
-import { pauses, reflections } from './reflections'
-import { CssRepair } from './CssRepair'
-import { Lab, type Draft } from './Lab'
+import { reflections } from './reflections'
+import type { Draft } from './Lab'
 
 function go(id: string) {
   window.location.hash = id
@@ -60,7 +59,7 @@ export function Course() {
       <div className="course-intro">
         <h1 id="course-heading" tabIndex={-1}>やることリストを作る</h1>
         <p>用事を入力して「追加」を押すと、一覧が一件増えます。この仕組みを、ページの骨組みから順に全{chapters.length}章で学びます。</p>
-        <p>まずは見本を読んで、画面がどう変わるか予想してみましょう。各章の最後に3問の確認テストと、コードを一か所直して試す実践課題があります。</p>
+        <p>まずは見本を読んで、画面がどう変わるか予想してみましょう。各章に3問の確認テストがあります。第2章からは、コードを直して結果を確かめる実践課題にも取り組みます。</p>
         <p>続きは各節のURLから開けます。回答と編集内容は再読み込みで消えます。</p>
         <a className="solid" href="#1.1">第1章から始める <ArrowRight size={18} /></a>
       </div>
@@ -81,16 +80,15 @@ export function Course() {
         </div>
         <nav className="course-end" aria-label={'第' + number + '章のまとめ'}>
           <a href={'#quiz-' + number}>章末の確認テスト（3問）</a>
-          <a href={'#practice-' + number}>実践課題</a>
+          {tenPracticeKind(number) !== 'none' && <a href={'#practice-' + number}>実践課題</a>}
           <a href={'#reflect-' + number}>{projects.some(p => p.chapter === number) ? '振り返りと応用課題' : '振り返り'}</a>
         </nav>
       </section>)}
     </main>
   </>
 
-  const { sources, number, title, goal, sections } = page.chapter
+  const { number, title, sections } = page.chapter
   const reflection = reflections[number]
-  const { lesson, section, topic } = page.reading ?? {}
   const project = projects.find(item => item.chapter === number)
   const toMaterial = (nodeId: string) => review(practiceReview(nodeId, number))
   const advance = () => go(next?.id ?? 'index')
@@ -117,20 +115,21 @@ export function Course() {
           save={saveDraft} review={review} onComplete={advance} />}
     </>
   }
+  const footer = (
+      <nav className="course-nav" aria-label="節の移動">
+        {previous && <a href={'#' + previous.id}><ArrowLeft size={17} /> 前へ</a>}
+        <a className="solid" href={'#' + (next?.id ?? 'index')}>{!next ? '目次へ戻る' : next.chapter.number === number ? '次へ　' + next.title : '第' + next.chapter.number + '章へ　' + next.chapter.title} <ArrowRight size={17} /></a>
+      </nav>
+  )
+  if (page.reading) return <>{header}
+    <TenLesson number={number} section={id} onDashboard={home} onComplete={() => go('quiz-' + number)}
+      preview={{ drafts, save: (key, value) => setDrafts(old => ({ ...old, [key]: value })), go, review, footer }} />
+  </>
   return <>
     {header}
     <main className="course" key={id}>
-      <small>第 {number} 章 · {topic ?? '章末'}</small>
-      <h1 id="course-heading" tabIndex={-1}>{section ? title : page.title}</h1>
-      {id === sections[0].id && <p className="chapter-goal"><strong>この章の目標</strong>{goal}</p>}
-      {section && <MaterialSection sources={sources} section={section} />}
-      {readingChecks[id] && <ReadingCheck item={readingChecks[id]} draft={drafts[id]} review={review}
-        save={draft => setDrafts(old => ({ ...old, [id]: draft }))} />}
-      {id === '5.7' && <CssRepair draft={drafts[id]} review={review}
-        save={draft => setDrafts(old => ({ ...old, [id]: draft }))} />}
-      {lesson && <Lab lesson={lesson} draft={drafts[id] ?? { input: '' }} review={review}
-        save={saveDraft} />}
-      {!section && <section className="course-chapter">
+      <h1 id="course-heading" tabIndex={-1}>{page.title}</h1>
+      <section className="course-chapter">
         <h2>{title}</h2>
         <p>{reflection.question}</p>
         <details className="material-details">
@@ -148,16 +147,8 @@ export function Course() {
           {sections.map(s => <a key={s.id} href={'#' + s.id}>{s.title}</a>)}
         </details>
         <a href={'#' + sections[0].id}>章の初めに戻る</a>
-      </section>}
-      {topic && next?.reading && next.reading.topic !== topic && <aside className="course-pause">
-        <strong>ここまでの振り返り</strong>
-        <p>{pauses[id]}</p>
-        <a href="#index">目次から別の節を選ぶ</a>
-      </aside>}
-      <nav className="course-nav" aria-label="節の移動">
-        {previous && <a href={'#' + previous.id}><ArrowLeft size={17} /> 前へ</a>}
-        <a className="solid" href={'#' + (next?.id ?? 'index')}>{!next ? '目次へ戻る' : next.chapter.number === number ? '次へ　' + next.title : '第' + next.chapter.number + '章へ　' + next.chapter.title} <ArrowRight size={17} /></a>
-      </nav>
+      </section>
+      {footer}
     </main>
   </>
 }

@@ -13,12 +13,17 @@ it('10章の完了を独立して数え、再訪と選択式の記録対象外�
     node_id, visit_id: 'V' + (i+1), participant_id: who, visit_sequence: String(i+1),
     entry: 'list', material_version: edition, completed: 'true',
   }))
+  t.visit_stages = []
   t.events = []
   t.activity = []
   expect(comparison(t).people[0]).toMatchObject({
     教材版: edition, 初回開始順: TEN_NODE_IDS.join(' → '), 再訪数: 2, 完了単元数: 10,
   })
   const rows = reports(t).find(table => table.id === 'units').rows
-  expect(rows.filter(r => r.includes('選択式・判定収集なし'))).toHaveLength(3)
+  expect(rows.filter(r => r.includes('選択式・判定収集なし'))).toHaveLength(2)
+  expect(rows.filter(r => r.includes('実践なし')).map(row => row[1])).toEqual(['html-900 第1章 三言語の役割'])
+  t.visit_stages = [{ participant_id: who, visit_id: 'V1', stage: 'practice' }]
+  const historical = reports(t).find(table => table.id === 'units').rows
+  expect(historical.filter(r => r.includes('選択式・判定収集なし'))).toHaveLength(3)
   for (const [i, id] of TEN_NODE_IDS.entries()) expect(units.get(id)).toContain('第' + (i + 1) + '章')
 })

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { MaterialText } from '../../components/MaterialText'
 import { introChecks } from './introReading'
 import { formChecks } from './formReading'
@@ -25,13 +26,14 @@ export function ReadingCheck({ item, draft, save, review }: {
   save: (draft: Draft) => void
   review: (id: string) => void
 }) {
+  const groupName = useId()
   const correct = draft?.choice === item.key
   return <div className="lab">
     <section>
       <fieldset>
         <legend><MaterialText>{item.prompt}</MaterialText></legend>
         {item.choices.map((label, choice) => <label className="lab-choice" key={label}>
-          <input type="radio" name="reading" checked={draft?.choice === choice}
+          <input type="radio" name={groupName} checked={draft?.choice === choice}
             onChange={() => save({ input: '', choice })} />
           <span><MaterialText>{label}</MaterialText></span>
         </label>)}

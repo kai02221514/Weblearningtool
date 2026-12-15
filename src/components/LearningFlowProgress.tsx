@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle, RotateCcw } from 'lucide-react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
+import { isIntroWithoutPractice } from '../domain/tenCurriculum'
 import './learning-navigation.css'
 
 const steps = [
@@ -22,7 +22,7 @@ export function LearningFlowProgress({
 }: { currentStep: LearningFlowStep; nodeId?: string; includeReflection?: boolean; disabled?: boolean }) {
   const visibleSteps = steps.filter(step =>
     (step.id !== 'reflection' || includeReflection)
-    && (step.id !== 'practice' || nodeId !== EXPERIMENT_INTRO_ID),
+    && (step.id !== 'practice' || !isIntroWithoutPractice(nodeId)),
   )
   const currentIndex = visibleSteps.findIndex(step => step.id === currentStep)
   const renderReview = useContext(LearningReviewContext)

@@ -1,12 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
-import { ArrowLeft, ArrowRight, Home } from 'lucide-react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { ExperimentPractice } from '../../components/ExperimentPractice'
 import { PracticeEditSteps, PracticePreviewSteps } from '../../components/ExperimentPracticeSteps'
 import { LearningFlowProgress } from '../../components/LearningFlowProgress'
-import { MaterialSection } from '../../components/LearningModule'
+import { LearningModule } from '../../components/LearningModule'
 import { Button } from '../../components/ui/button'
 import { isExperimentNodeId } from '../../domain/experimentCurriculum'
-import { TEN_NODE_IDS, tenLearningNodes, toTenNodeId } from '../../domain/tenCurriculum'
+import { TEN_NODE_IDS, tenLearningNodes, tenPracticeKind, toTenNodeId } from '../../domain/tenCurriculum'
 import { chapters, pages } from './model'
 import { chapterPractice, practiceExamples, practiceReview } from './practice'
 import { pauses, reflections } from './reflections'
@@ -42,105 +41,82 @@ type LessonProps = Access & {
   onComplete: () => void
   onDashboard: () => void
   onReturnToPractice?: () => void
-  onReturnToQuiz?: () => void
+  preview?: {
+    drafts: Record<string, Draft>
+    save: (id: string, value: Draft) => void
+    go: (id: string) => void
+    review: (id: string) => void
+    footer: ReactNode
+  }
   onReview?: Review
   reviewReturnLabel?: string
 }
 
 export function TenLesson(props: LessonProps) {
-  return <ChapterReading key={props.number + '/' + (props.section ?? '')} {...props} />
+  const key = props.preview ? props.number : props.number + '/' + (props.section ?? '')
+  return <ChapterReading key={key} {...props} />
 }
 
 function ChapterReading({
-  number, section, onComplete, onDashboard, onReturnToPractice, onReturnToQuiz,
-  canStartLearning, onReview, reviewReturnLabel,
+  number, section, onComplete, onDashboard, onReturnToPractice,
+  canStartLearning, onReview, reviewReturnLabel, preview,
 }: LessonProps) {
-  const chapter = chapters[number - 1]
-  const { sections, title, goal, sources } = chapter
-  const [position, setPosition] = useState(() => Math.max(0, sections.findIndex(s => s.id === section || s.key === section)))
+  const { sections, goal, title, sources, material } = chapters[number - 1]
+  const start = Math.max(0, sections.findIndex(s => s.id === section || s.key === section))
+  const [position, setPosition] = useState(start)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
-  const [back, setBack] = useState<number>()
-  const heading = useRef<HTMLHeadingElement>(null)
-  const start = useRef<HTMLDivElement>(null)
-  const current = sections[position]
-  const { id, topic, lesson } = current
-  const next = sections[position + 1]
-  const draft = drafts[id]
-  const inDialog = !!reviewReturnLabel
-  const Container = inDialog ? 'div' : 'main'
-
-  function focusReading() {
-    heading.current?.focus({ preventScroll: true })
-    start.current?.scrollIntoView?.({ block: 'start' })
-  }
-  useLayoutEffect(focusReading, [position])
+  const [back, setBack] = useState<{ from: number; to: number }>()
 
   function move(index: number) {
-    if (!sections[index]) return
-    setBack(undefined)
-    setPosition(index)
+    if (preview) preview.go(sections[index].id)
+    else setPosition(index)
   }
-  const links = reviewLinks({ number, canStartLearning: inDialog || !onReview ? undefined : canStartLearning },
-    (target, destination) => {
-      if (destination !== number) {
-        onReview?.(target, destination)
-        return
-      }
-      const index = sections.findIndex(item => item.id === target)
-      if (index === position) return focusReading()
-      setBack(back ?? position)
-      setPosition(index)
-    })
-  function save(value: Draft) {
-    setDrafts(previous => ({ ...previous, [id]: value }))
-  }
-  const returnToStep = !inDialog && (onReturnToPractice || onReturnToQuiz) && (
-    <Button type="button" onClick={onReturnToPractice ?? onReturnToQuiz}>
-      {onReturnToPractice ? '元の実践課題に戻る' : '確認テストに戻る'}
-    </Button>
-  )
 
-  return <div className="expanded-course" ref={start}>
-    <Container className={'course ten-reading' + (inDialog ? ' ten-review' : '')}>
-      {!inDialog && <>
-        <nav className="ten-controls" aria-label="教材の移動">
-          <Button type="button" variant="outline" onClick={onDashboard}><Home />ダッシュボード</Button>
-          {next && returnToStep}
-        </nav>
-        <LearningFlowProgress currentStep="learning" nodeId={TEN_NODE_IDS[number - 1]} />
-      </>}
-      <header>
-        <h1 ref={heading} tabIndex={-1}>第{number}章 {title}</h1>
-        {position === 0 && <p className="chapter-goal"><strong>この章の目標</strong>{goal}</p>}
-        <label className="ten-section-picker">
-          <span aria-live="polite">節を選ぶ（{position + 1} / {sections.length}）</span>
-          <select value={position} onChange={event => move(Number(event.currentTarget.value))}>
-            {chapter.groups.map(group => <optgroup key={group.name} label={group.name}>
-              {group.sections.map(item => <option key={item.id} value={sections.indexOf(item)}>{item.title}</option>)}
-            </optgroup>)}
-          </select>
-        </label>
-        {back !== undefined && <Button type="button" variant="outline" onClick={() => move(back)}>元の練習に戻る</Button>}
-      </header>
-      <div key={id}>
-        <MaterialSection sources={sources} section={current.section} />
+  function renderActivity(index: number, navigate: (target: number) => void, format: 'text' | 'slides') {
+    const { id, lesson, topic } = sections[index]
+    const next = sections[index + 1]
+    const draft = (preview?.drafts ?? drafts)[id]
+    function save(value: Draft) {
+      if (preview) preview.save(id, value)
+      else setDrafts(previous => ({ ...previous, [id]: value }))
+    }
+    const links = reviewLinks({
+      number, canStartLearning: preview ? () => true : reviewReturnLabel || !onReview ? undefined : canStartLearning,
+    }, (target, destination) => {
+      if (preview && (format === 'slides' || destination !== number)) return preview.review(target)
+      if (destination !== number) return onReview?.(target, destination)
+      const to = sections.findIndex(item => item.id === target)
+      if (to !== index) setBack({ from: back?.to === index ? back.from : index, to })
+      navigate(to)
+    })
+    const pause = next && topic !== next.topic
+    if (!pause && back?.to !== index && !readingChecks[id] && id !== '5.7' && !lesson) return null
+    return <div className="expanded-course">
+      <div className="course ten-activity">
+        {back?.to === index && <Button variant="outline" type="button" onClick={() => {
+          navigate(back.from)
+          setBack(undefined)
+        }}>元の練習に戻る</Button>}
         {readingChecks[id] && <ReadingCheck item={readingChecks[id]} draft={draft} save={save} review={links.review} />}
         {id === '5.7' && <CssRepair draft={draft} save={save} {...links} />}
-        {lesson && <Lab lesson={lesson} draft={draft ?? { input: '' }} onReread={focusReading}
+        {lesson && <Lab lesson={lesson} draft={draft ?? { input: '' }} onReread={() => navigate(index)}
           save={patch => save({ input: '', ...draft, ...patch })} {...links} />}
+        {pause && <aside className="course-pause">
+          <strong>ここまでの振り返り</strong>
+          <p>{pauses[id]}</p>
+        </aside>}
       </div>
-      {next && topic !== next.topic && <aside className="course-pause">
-        <strong>ここまでの振り返り</strong>
-        <p>{pauses[id]}</p>
-      </aside>}
-      <nav className="ten-controls" aria-label="節の移動">
-        {position > 0 && <Button type="button" variant="outline" onClick={() => move(position - 1)}><ArrowLeft />前へ</Button>}
-        {next && <Button type="button" onClick={() => move(position + 1)}>次へ {next.title}<ArrowRight /></Button>}
-        {inDialog ? <Button type="button" variant="outline" onClick={onComplete}>{reviewReturnLabel}</Button>
-          : !next && (returnToStep || <Button type="button" onClick={onComplete}>教材を完了して確認テストへ<ArrowRight /></Button>)}
-      </nav>
-    </Container>
-  </div>
+    </div>
+  }
+
+  return <LearningModule currentNodeId={TEN_NODE_IDS[number - 1]} currentNodeName={title}
+    onComplete={onComplete} onDashboard={onDashboard} onReturnToPractice={onReturnToPractice}
+    reviewReturnLabel={reviewReturnLabel}
+    chapter={{
+      material: { ...material, title: '第' + number + '章 ' + title, sections: sections.map(s => s.section) },
+      sources, goal, index: preview ? start : position, onMove: move, renderActivity,
+      openAtSection: !!section, previewFooter: preview?.footer,
+    }} />
 }
 
 type PracticeProps = Access & Pick<ComponentProps<typeof ExperimentPractice>,
@@ -171,6 +147,7 @@ function GuidedPractice({ number, draftCode, onDraftChange, onDashboard, onCompl
 
 export function TenPractice(props: PracticeProps) {
   const { number, onReview, onExample, canStartLearning } = props
+  if (tenPracticeKind(number) === 'none') return null
   const challenge = chapterPractice(number)
   if (!challenge) return <GuidedPractice key={number} {...props} />
 
@@ -204,6 +181,7 @@ export function TenPractice(props: PracticeProps) {
 }
 
 export function TenPracticeSummary({ number, code }: { number: number; code?: string }) {
+  if (tenPracticeKind(number) === 'none') return null
   const challenge = chapterPractice(number)
   if (!challenge) return <FocusedPracticeSummary number={number} code={code} />
   return <>

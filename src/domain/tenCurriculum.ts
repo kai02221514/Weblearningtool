@@ -1,4 +1,4 @@
-import type { ExperimentNodeId } from './experimentCurriculum'
+import { EXPERIMENT_INTRO_ID, type ExperimentNodeId } from './experimentCurriculum'
 import type { LearningNode } from './mvpScope'
 
 export const TEN_CURRICULUM = 'experiment-ten'
@@ -11,6 +11,15 @@ export const TEN_NODE_IDS = [
 ] as const
 export type TenNodeId = typeof TEN_NODE_IDS[number]
 export const TEN_INTRO_ID = TEN_NODE_IDS[0]
+export function isIntroWithoutPractice(nodeId?: string) {
+  return nodeId === TEN_INTRO_ID || nodeId === EXPERIMENT_INTRO_ID
+}
+
+export function tenPracticeKind(chapter: number) {
+  if (chapter === 1) return 'none'
+  return chapter === 6 || chapter === 10 ? 'guided' : 'editor'
+}
+
 const ids = new Set<string>(TEN_NODE_IDS)
 
 export function isTenNodeId(id: string): id is TenNodeId {

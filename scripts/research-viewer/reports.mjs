@@ -22,7 +22,7 @@ export const units = new Map(Object.entries({
   'js-910': '第7章 表示の変更', 'js-920': '第8章 イベントと関数',
   'js-930': '第9章 入力処理', 'js-940': '第10章 配列と一覧',
 }))
-const guidedUnits = new Set(['html-900', 'css-912', 'js-940'])
+const guidedUnits = new Set(['css-912', 'js-940'])
 const names = {
   yes: 'あり', no: 'なし', confident: '概ね理解している', partial: '一部は理解している',
   low: 'あまり自信がない', none: 'ほとんど分からない', roles_correct: 'CSS → JavaScript → HTML（正解）',
@@ -100,7 +100,8 @@ function referenceRows(t, questions, questionKey, errors, visits, quizzes, activ
     else if (error) context = label(error.origin) + 'のエラー'
     else if (visit) context = label(visit.entry)
     if (visit && target?.startsWith('practice_') && visit.material_version === 'experiment-lessons/ten-v1') {
-      context += guidedUnits.has(node) ? '（選択式）' : '（コード編集）'
+      // Only the former introduction could have an explicit practice reference.
+      context += node === 'html-900' || guidedUnits.has(node) ? '（選択式）' : '（コード編集）'
     }
     let comparison = ''
     if (node && survey.node_id && !recommendation) {
@@ -179,15 +180,19 @@ export function reports(t) {
 
   if (t.events || t.activity || t.visits) {
     const groups = groupRows([...visits, ...quizzes, ...attempts, ...hints, ...activity], row => key(row, 'node_id'))
+    const pastIntroPractice = new Set((t.visit_stages ?? []).filter(r => r.stage === 'practice')
+      .map(r => key(r, 'visit_id')))
     add('units', '単元別の結果', '同じ参加者・単元の再履修を含めて集計します。学習時間は負担・計測品質の確認用です。',
       ['単元', '完了履修', '受験回数', '合格回数', '実践判定', 'ヒント', '学習秒数'],
       Array.from(groups.values(), rows => {
         const tests = rows.filter(r => r.kind === 'quiz')
         const study = rows.filter(r => 'completed' in r)
+        const intro = rows[0].node_id === 'html-900'
+        const guided = guidedUnits.has(rows[0].node_id) || (intro && study.some(v => pastIntroPractice.has(key(v, 'visit_id'))))
         return [rows[0].participant_id, unit(rows[0].node_id), study.length ? study.filter(r => r.completed === 'true').length : '',
           count(tests), pass(tests),
-          guidedUnits.has(rows[0].node_id) ? '選択式・判定収集なし' : count(rows.filter(r => r.kind === 'practice')),
-          guidedUnits.has(rows[0].node_id) ? '' : count(rows.filter(r => r.kind === 'hint')),
+          guided ? '選択式・判定収集なし' : intro ? '実践なし' : count(rows.filter(r => r.kind === 'practice')),
+          intro || guided ? '' : count(rows.filter(r => r.kind === 'hint')),
           duration(rows.filter(r => 'seconds' in r))]
       }))
   }

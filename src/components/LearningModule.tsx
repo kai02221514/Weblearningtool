@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { EXPERIMENT_INTRO_ID, isExperimentNodeId } from '../domain/experimentCurriculum'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { isIntroWithoutPractice } from '../domain/tenCurriculum'
+import { isExperimentNodeId } from '../domain/experimentCurriculum'
 import {
   ArrowRight,
   BookOpen,
@@ -18,6 +19,7 @@ import {
 import type {
   LearningMaterialBlock,
   LearningMaterialSection,
+  LearningMaterialDefinition,
 } from '../features/material/types'
 import { Alert, AlertDescription } from './ui/alert'
 import { Button } from './ui/button'
@@ -37,12 +39,36 @@ interface LearningModuleProps {
   currentNodeName: string
   includeReflection?: boolean
   reviewReturnLabel?: string
+  chapter?: {
+    material: LearningMaterialDefinition
+    sources: ReturnType<typeof exampleSources>
+    goal: string
+    index: number
+    onMove: (index: number) => void
+    renderActivity: (index: number, navigate: (position: number) => void, format: LearningFormat) => ReactNode
+    openAtSection: boolean
+    previewFooter?: ReactNode
+  }
 }
 
 type LearningFormat = 'slides' | 'text'
 
 function isLearningFormat(value: string): value is LearningFormat {
   return value === 'slides' || value === 'text'
+}
+
+// Keep the tab targets available to assistive technology. Mount only the
+// selected content, synchronously, so a keyboard switch can focus it on commit.
+function ReadingPanel({ format, active, className, children }: {
+  format: LearningFormat
+  active: LearningFormat
+  className: string
+  children: ReactNode
+}) {
+  return <TabsContent value={format} forceMount hidden={active !== format} className={className}
+    aria-keyshortcuts="ArrowLeft ArrowRight Enter">
+    {active === format && children}
+  </TabsContent>
 }
 
 function MaterialBlock({ block }: { block: Exclude<LearningMaterialBlock, { kind: 'example' | 'exampleRef' | 'comparison' }> }) {
@@ -100,7 +126,8 @@ function MaterialBlock({ block }: { block: Exclude<LearningMaterialBlock, { kind
   )
 }
 
-export function MaterialSection({ section, anchor, sources }: {
+export function MaterialSection({ section, anchor, sources, children }: {
+  children?: ReactNode
   section: LearningMaterialSection
   anchor?: string
   sources: ReturnType<typeof exampleSources>
@@ -153,8 +180,14 @@ export function MaterialSection({ section, anchor, sources }: {
           </div>
         </details>
       )}
+      {children}
     </section>
   )
+}
+
+function focusSection(target?: HTMLElement) {
+  target?.querySelector('h2')?.focus({ preventScroll: true })
+  target?.scrollIntoView?.({ block: 'start' })
 }
 
 function readingIndex(sections: HTMLElement[]) {
@@ -183,15 +216,22 @@ export function LearningModule({
   currentNodeName,
   includeReflection,
   reviewReturnLabel,
+  chapter,
 }: LearningModuleProps) {
-  const material = resolveLearningMaterial(currentNodeId)
-  const experimentLesson = isExperimentNodeId(currentNodeId)
-  const [activeTab, setActiveTab] = useState<LearningFormat>(experimentLesson ? 'text' : 'slides')
-  const [slideIndex, setSlideIndex] = useState(0)
+  const material = chapter?.material ?? resolveLearningMaterial(currentNodeId)
+  const experimentLesson = !!chapter || isExperimentNodeId(currentNodeId)
+  const [activeTab, setActiveTab] = useState<LearningFormat>(experimentLesson && !chapter?.openAtSection ? 'text' : 'slides')
+  const [page, setPage] = useState(0)
+  const slideIndex = chapter?.index ?? page
+  const setSlideIndex = chapter?.onMove ?? setPage
+  const heading = useRef<HTMLHeadingElement>(null)
   const slideControls = useRef<HTMLDivElement>(null)
   const textPanel = useRef<HTMLDivElement>(null)
   const formatChange = useRef(false)
-  const destination = reviewReturnLabel ?? '確認テストへ'
+  const destination = reviewReturnLabel ?? (chapter && onReturnToPractice ? '元の実践課題へ' : '確認テストへ')
+  const finish = chapter && onReturnToPractice ? onReturnToPractice : onComplete
+  const hasChapter = !!chapter
+  const isPreview = !!chapter?.previewFooter
   const nextLabel = reviewReturnLabel ?? '教材を完了して確認テストへ'
 
   const practiceReturn = onReturnToPractice && (
@@ -200,6 +240,25 @@ export function LearningModule({
       <ArrowRight className="ml-2 h-4 w-4" />
     </Button>
   )
+
+  // Use the rendered section, including its exercise, after manual scrolling.
+  function textSections() {
+    return Array.from(textPanel.current?.querySelectorAll<HTMLElement>('[data-material-section]') ?? [])
+  }
+
+  function changeFormat(format: LearningFormat) {
+    if (chapter && format === 'slides' && activeTab === 'text') {
+      const sections = textSections()
+      const current = sections.length ? readingIndex(sections) : -1
+      if (current >= 0 && current !== slideIndex) setSlideIndex(current)
+    }
+    setActiveTab(format)
+  }
+
+  const focusText = () => {
+    if (chapter && slideIndex > 0) focusSection(textSections()[slideIndex])
+    else textPanel.current?.closest<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true })
+  }
 
   const focusSlides = () => {
     slideControls.current?.closest<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true })
@@ -214,15 +273,25 @@ export function LearningModule({
   useLayoutEffect(() => {
     if (!formatChange.current) return
     formatChange.current = false
+    if (hasChapter && activeTab === 'text' && slideIndex > 0) {
+      focusSection(textSections()[slideIndex])
+      return
+    }
     const panel = (activeTab === 'text' ? textPanel : slideControls).current?.closest<HTMLElement>('[role="tabpanel"]')
     panel?.focus({ preventScroll: true })
     panel?.closest('[data-slot="tabs"]')?.scrollIntoView?.({ block: 'start' })
-  }, [activeTab])
+  }, [activeTab, hasChapter, slideIndex])
+
+  useLayoutEffect(() => {
+    if (!hasChapter || reviewReturnLabel) return
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.closest('header')?.scrollIntoView?.({ block: 'start' })
+  }, [currentNodeId, reviewReturnLabel, hasChapter])
 
   useLayoutEffect(() => {
     const controls = slideControls.current
     if (controls && controls.getBoundingClientRect().top < 0) {
-      controls.scrollIntoView({ block: 'start' })
+      controls.scrollIntoView?.({ block: 'start' })
     }
   }, [slideIndex])
 
@@ -238,22 +307,21 @@ export function LearningModule({
       if (event.key === '1' || event.key === '2') {
         const format = event.key === '1' ? 'slides' : 'text'
         formatChange.current = format !== activeTab
-        setActiveTab(format)
+        changeFormat(format)
         event.preventDefault()
         return
       }
 
       if (activeTab === 'text') {
         if (!['ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) return
-        const sections = Array.from(textPanel.current?.querySelectorAll<HTMLElement>('[data-material-section]') ?? [])
+        const sections = textSections()
         if (!sections.length) return
         const current = readingIndex(sections)
         if (event.key === 'Enter' && current === sections.length - 1) {
-          onComplete()
+          finish()
         } else {
           const index = Math.max(0, Math.min(sections.length - 1, current + (event.key === 'ArrowLeft' ? -1 : 1)))
-          sections[index].querySelector('h2')?.focus({ preventScroll: true })
-          sections[index].scrollIntoView?.({ block: 'start' })
+          focusSection(sections[index])
         }
         event.preventDefault()
         return
@@ -267,26 +335,26 @@ export function LearningModule({
       })
 
       if (action === 'previous') {
-        setSlideIndex(current => Math.max(0, current - 1))
+        setSlideIndex(Math.max(0, slideIndex - 1))
         event.preventDefault()
         return
       }
 
       if (action === 'next') {
-        setSlideIndex(current => Math.min(material.sections.length - 1, current + 1))
+        setSlideIndex(Math.min(material.sections.length - 1, slideIndex + 1))
         event.preventDefault()
         return
       }
 
       if (action === 'complete') {
-        onComplete()
+        finish()
         event.preventDefault()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [activeTab, material, onComplete, slideIndex])
+  })
 
   if (!material) {
     return (
@@ -314,15 +382,36 @@ export function LearningModule({
     )
   }
 
-  const sources = exampleSources(material)
-  const currentSection = material.sections[slideIndex]
+  const sources = chapter?.sources ?? exampleSources(material)
+  const showSection = (index: number) => {
+    if (activeTab === 'text') return focusSection(textSections()[index])
+    setSlideIndex(index)
+    focusSlides()
+    slideControls.current?.scrollIntoView?.({ block: 'start' })
+  }
+  const renderSection = (section: LearningMaterialSection, index: number) => (
+    <MaterialSection key={section.sectionId} sources={sources} section={section}
+      anchor={activeTab === 'text' ? 'material-' + section.sectionId : undefined}>
+      {chapter?.renderActivity(index, showSection, activeTab)}
+    </MaterialSection>
+  )
+  const linkTo = (sectionId: string, title: string) => (
+    <a href={'#material-' + sectionId} onClick={chapter ? event => {
+      event.preventDefault()
+      focusSection(textSections().find(s => s.dataset.materialSection === sectionId))
+    } : undefined}>{title}</a>
+  )
+  const showCompletion = (hasChapter && !!reviewReturnLabel) || slideIndex === material.sections.length - 1
+  const completeButton = !(chapter && onReturnToPractice) && <div className="text-center">
+    <Button onClick={onComplete}>{nextLabel}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+  </div>
   const hints = material.sections.flatMap(section => section.troubleshooting
     ? [{ sectionId: section.sectionId, title: section.title, ...section.troubleshooting }]
     : [])
 
   return (
     <div className={reviewReturnLabel ? 'material-review' : 'min-h-screen bg-gray-50'} data-experiment-lesson={experimentLesson || undefined}>
-      {!reviewReturnLabel && <header className="border-b bg-white">
+      {!reviewReturnLabel && !isPreview && <header className="border-b bg-white">
         <div className="mx-auto max-w-4xl px-4 py-4">
           <div className="learning-header-layout flex gap-4">
             <Button onClick={onDashboard} variant="outline" size="sm">
@@ -330,17 +419,19 @@ export function LearningModule({
               ダッシュボード
             </Button>
             <div className="learning-header-copy">
-              <h1 className="text-xl">{material.title}</h1>
+              <h1 className="text-xl" ref={heading} tabIndex={chapter ? -1 : undefined}>{material.title}</h1>
             </div>
           </div>
         </div>
       </header>}
 
       <main className={reviewReturnLabel ? undefined : 'mx-auto max-w-4xl px-4 py-8'}>
-        {!reviewReturnLabel && <div className="mb-6">
+        {!reviewReturnLabel && !isPreview && <div className="mb-6">
           <LearningFlowProgress currentStep="learning" nodeId={currentNodeId} includeReflection={includeReflection} />
         </div>}
+        {isPreview && <h1 className="text-xl" id="course-heading" tabIndex={-1}>{material.title}</h1>}
         {practiceReturn}
+        {chapter && <p className="ten-chapter-goal"><strong>この章の目標</strong>{chapter.goal}</p>}
         <Card>
           {!experimentLesson && (
             <CardHeader>
@@ -354,7 +445,7 @@ export function LearningModule({
             <Tabs
               value={activeTab}
               onValueChange={value => {
-                if (isLearningFormat(value)) setActiveTab(value)
+                if (isLearningFormat(value)) changeFormat(value)
               }}
             >
               <TabsList className="material-formats grid w-full grid-cols-2">
@@ -363,7 +454,7 @@ export function LearningModule({
                   スライド形式
                   <kbd aria-hidden="true">1</kbd>
                 </TabsTrigger>
-                <TabsTrigger value="text" aria-keyshortcuts="2" className="flex items-center gap-2" onClick={() => textPanel.current?.closest<HTMLElement>('[role="tabpanel"]')?.focus({ preventScroll: true })}>
+                <TabsTrigger value="text" aria-keyshortcuts="2" className="flex items-center gap-2" onClick={focusText}>
                   <FileText className="h-4 w-4" />
                   テキスト形式
                   <kbd aria-hidden="true">2</kbd>
@@ -376,19 +467,26 @@ export function LearningModule({
               </p>
               {experimentLesson && (
                 <p className="material-example-guide">
-                  {currentNodeId === EXPERIMENT_INTRO_ID
+                  {isIntroWithoutPractice(currentNodeId)
                     ? 'まずは見本の「追加」を押してみましょう。コードを書くのは次の単元からです。'
+                    : chapter ? 'コードと実行結果を見比べ、見本を操作しながら読み進めましょう。'
                     : 'コードと「表示・動作」の枠を見比べてみましょう。見本は操作できます。コードの編集は実践課題で行います。'}
                   {activeTab === 'slides' && 'スライドを移ると見本は初めの状態に戻ります。'}
                 </p>
               )}
 
-              <TabsContent value="slides" className="material-slides mt-6" aria-keyshortcuts="ArrowLeft ArrowRight Enter">
+              <ReadingPanel format="slides" active={activeTab} className="material-slides mt-6">
                 <Card>
                   <CardHeader>
                     <div ref={slideControls} className="material-slide-controls flex flex-wrap items-center justify-between gap-3">
                       <span className="text-sm text-muted-foreground">教材のページ</span>
-                      <div className="flex items-center gap-2">
+                      {chapter && !isPreview && (
+                        <select className="ten-section-picker" aria-label="節を選ぶ" value={slideIndex}
+                          onChange={event => setSlideIndex(Number(event.currentTarget.value))}>
+                          {material.sections.map((section, i) => <option key={section.sectionId} value={i}>{section.title}</option>)}
+                        </select>
+                      )}
+                      <div className="flex items-center gap-2" role="group" aria-label="ページの移動">
                         <Button
                           variant="outline"
                           size="sm"
@@ -412,27 +510,20 @@ export function LearningModule({
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    <MaterialSection sources={sources} key={currentSection.sectionId} section={currentSection} />
-                    {slideIndex === material.sections.length - 1 && (
-                      <div className="text-center">
-                        <Button onClick={onComplete}>
-                          {nextLabel}
-                          <ArrowRight className="ml-2 h-4 w-4" />
-                        </Button>
-                      </div>
-                    )}
+                    {renderSection(material.sections[slideIndex], slideIndex)}
+                    {chapter?.previewFooter ?? (showCompletion && completeButton)}
                   </CardContent>
                 </Card>
-              </TabsContent>
+              </ReadingPanel>
 
-              <TabsContent value="text" className="mt-6" aria-keyshortcuts="ArrowLeft ArrowRight Enter">
+              <ReadingPanel format="text" active={activeTab} className="mt-6">
                 <div ref={textPanel} className="material-text" style={{ '--lesson-rows': material.sections.length + 1 } as CSSProperties}>
                   {experimentLesson && (
                     <nav className="material-text-nav" aria-label="教材の目次">
                       <p>この単元の内容</p>
                       <ul>
                         {material.sections.map(section => (
-                          <li key={section.sectionId}><a href={`#material-${section.sectionId}`}>{section.title}</a></li>
+                          <li key={section.sectionId}>{linkTo(section.sectionId, section.title)}</li>
                         ))}
                       </ul>
                       {hints.length > 0 && (
@@ -442,7 +533,7 @@ export function LearningModule({
                             {hints.map(({ sectionId, title, symptom, hint }) => (
                               <div key={sectionId}>
                                 <dt>{symptom}</dt>
-                                <dd><MaterialText>{hint}</MaterialText> <a href={`#material-${sectionId}`}>{title}</a></dd>
+                                <dd><MaterialText>{hint}</MaterialText> {linkTo(sectionId, title)}</dd>
                               </div>
                             ))}
                           </dl>
@@ -450,17 +541,10 @@ export function LearningModule({
                       )}
                     </nav>
                   )}
-                  {material.sections.map(section => (
-                    <MaterialSection sources={sources} key={section.sectionId} section={section} anchor={`material-${section.sectionId}`} />
-                  ))}
-                  <div className="text-center">
-                    <Button onClick={onComplete}>
-                      {nextLabel}
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </Button>
-                  </div>
+                  {material.sections.map(renderSection)}
+                  {completeButton}
                 </div>
-              </TabsContent>
+              </ReadingPanel>
             </Tabs>
             {material.references?.length ? (
               <details className="mt-5 text-sm">
@@ -478,7 +562,7 @@ export function LearningModule({
             ) : null}
           </CardContent>
         </Card>
-        {practiceReturn}
+        {!chapter && practiceReturn}
       </main>
     </div>
   )

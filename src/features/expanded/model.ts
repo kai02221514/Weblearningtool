@@ -1,3 +1,4 @@
+import { tenPracticeKind } from '../../domain/tenCurriculum'
 import { exampleSources } from '../material/exampleSources'
 import { EXPERIMENT_NODES, type ExperimentNodeId } from '../../domain/experimentCurriculum'
 import { resolveLearningMaterial } from '../material/pilotMaterials'
@@ -213,7 +214,7 @@ export const pages = chapters.flatMap(chapter => {
   return [
     ...sections.map(s => page(s.id, s.title, s)),
     page('quiz-' + number, '章末の確認テスト'),
-    page('practice-' + number, '実践課題'),
+    ...(tenPracticeKind(number) === 'none' ? [] : [page('practice-' + number, '実践課題')]),
     page('reflect-' + number, '振り返り'),
   ]
 })

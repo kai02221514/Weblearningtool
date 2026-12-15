@@ -5,7 +5,7 @@ import { ArrowRight, CheckCircle, Home } from 'lucide-react'
 import { Button } from './ui/button'
 import { Card, CardContent, CardHeader } from './ui/card'
 import { Textarea } from './ui/textarea'
-import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
+import { isIntroWithoutPractice } from '../domain/tenCurriculum'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import type { LearningNodeId } from '../domain/mvpScope'
 import {
@@ -268,7 +268,7 @@ export function LearningReflectionForm({
                       <Textarea id="metacognition-note" aria-keyshortcuts="0" maxLength={MAX_METACOGNITION_NOTE_LENGTH}
                         aria-describedby="metacognition-note-hint" value={note} disabled={isSaving}
                         onChange={event => setNote(event.target.value)}
-                        placeholder={metacognition.nodeId === EXPERIMENT_INTRO_ID
+                        placeholder={isIntroWithoutPractice(metacognition.nodeId)
                           ? 'たとえば「ボタンの見た目と、押した後の動きをどの言語が担当するか、もう一度確かめたい。」'
                           : 'たとえば「実践では正しく書けた。理由を説明するために、教材の例をもう一度見比べたい。」'}
                       />

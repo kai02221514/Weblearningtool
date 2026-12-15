@@ -108,8 +108,8 @@ it('keeps a passing attempt across the actual review and return links in the int
   reviewAndReturn(screen.getAllByRole('button', { name: /復習する/ })[2], 'quiz-1', '1.4')
   expect(screen.getByRole('status').textContent).toContain('3問中2問正解。合格です。')
   for (const name of selected) expect(screen.getByRole('radio', { name, checked: true })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '実践課題へ進む' }))
-  expect(location.hash).toBe('#practice-1')
+  fireEvent.click(screen.getByRole('button', { name: '振り返りへ進む' }))
+  expect(location.hash).toBe('#reflect-1')
 })
 
 it.each([[5, 6], [9, 10]])('keeps separate answers for chapters %i and %i that share a source node', (left, right) => {
