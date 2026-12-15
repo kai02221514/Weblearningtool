@@ -13,3 +13,12 @@
 対象は研究者用閲覧ページ、関連テスト、手順書。[D-061・D-063・D-064・D-067・D-070](../research/09-decision-log.md) と [評価計画](../research/05-evaluation-plan.md) の区分を保つ。推薦の説明文は新たに保存しない。既存の記録を記述的に整理し、主要評価・集計基準・推薦ロジック・同意・保存期間・学習者画面・DBを変更しない。本番公開と実参加者データの操作は対象外とする。
 
 合成データで旧版、二択回答、複数候補、未照合、部分読込、除外・解除・消去を確認し、画面の件数とCSV・図表の整合をテストする。対象テスト、`npm run verify`、配布ビルド、`npm run research:viewer` のサンプルで検証する。
+
+## 検証記録（2026-12-15）
+
+- プロジェクト指定のNode.js 24で `npm run test -- scripts/research-viewer --reporter=dot` は129件成功。参加者別ページのテストでアンケート設問IDまで経路名として検査していたため、対象を履修表に限定して再検証した。
+- `npm run verify` で型検査・Lint・1,046件のテスト・ビルドが成功した。別の実行で端末のNode.js 20.10が使われ、CRC32のAPI不足、タイムアウト、モックサーバー応答の不一致が発生した。上記結果は指定版での再実行による。
+- 通常実行で省略された4件は専用のローカルSupabase 2環境で `npm run test -- scripts/research-viewer/integration.test.mjs scripts/research-viewer/ten-integration.test.mjs src/App.ten.integration.test.tsx` を実行し、全件成功。10章版のローカル接続設定で `npm run build:release -- --ten` が成功。学習者側のチャンクサイズの警告あり。検証専用環境は停止・削除した。
+- `npm run research:viewer` のサンプルで集計から候補詳細への往復、個人別表示、学習ルートと集計図のPNG、時間分布のSVG、CSV一括ZIPの保存、表示データの消去を確認した。公開先と実参加者データは使用していない。
+
+操作手順は[研究者用の評価データ閲覧ページ](research-analysis-viewer.md)を参照。切り戻す場合はTEN-11の変更一式を戻し、従来の研究者画面をビルドする。DB変更はなく、取得済みデータの変換も不要。
