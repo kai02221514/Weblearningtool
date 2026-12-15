@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import App from './App'
 import { TEN_CURRICULUM, TEN_NODE_IDS } from './domain/tenCurriculum'
 import { chapterQuestions } from './features/expanded/chapterQuestions'
-import { chapterPractice } from './features/expanded/practice'
+import { completePractice, passQuiz, visitOrder } from './App.ten.steps'
 import { chapters } from './features/expanded/model'
 import { completeUnitWithMetacognition } from './utils/metacognition'
 import { TenEditionGate } from './components/TenEditionGate'
@@ -80,44 +80,16 @@ async function login(skip: boolean, completed: readonly string[]) {
   return { user, events }
 }
 
-const solution = new Map<number, string>([
-  [2, '<p>教室に集まります。</p>'], [3, '<li>本を返す</li>'],
-  [4, 'id="task-text" name="task"'], [5, 'color: navy;'], [7, '#task-text'],
-  [8, 'event.preventDefault();'], [9, 'get("task")'],
-])
-
 it('requires both branches even when the array chapter is finished first', async () => {
   const { user, events } = await login(false, [])
-  const visitOrder = [1, 2, 4, 7, 8, 3, 9, 10, 5, 6]
   for (const number of visitOrder) {
     const row = await screen.findByTestId('learning-node-' + TEN_NODE_IDS[number - 1])
     const start = within(row).getByRole('button')
     expect(screen.queryByRole('button', { name: '学習を終えてアンケートへ' })).toBeNull()
     if (number === 3) expect(within(screen.getByTestId('learning-node-js-930')).queryByRole('button')).toBeNull()
     fireEvent.click(start)
-    const select = await screen.findByRole('combobox', { name: /節を選ぶ/ })
-    fireEvent.change(select, { target: { value: String(chapters[number - 1].sections.length - 1) } })
-    fireEvent.click(screen.getByRole('button', { name: '教材を完了して確認テストへ' }))
-    for (const [index, question] of chapterQuestions[number].entries()) {
-      const group = within(screen.getByRole('radiogroup'))
-      await user.click(group.getAllByRole('radio')[question.key])
-      fireEvent.click(screen.getByRole('button', { name: index === 2 ? '結果を見る' : '次の問題' }))
-    }
-    expect(screen.getAllByRole('button', { name: /^復習する/ })).toHaveLength(3)
-    fireEvent.click(screen.getByRole('button', { name: /実践課題へ進む/ }))
-    const exercise = chapterPractice(number)
-    if (exercise) {
-      const edited = exercise.initialCode.replace(exercise.editSteps[0].target, solution.get(number)!)
-      fireEvent.change(screen.getByRole('textbox'), { target: { value: edited } })
-      fireEvent.click(screen.getByRole('button', { name: '条件を確認' }))
-      fireEvent.click(screen.getByRole('button', { name: 'プレビューを実行' }))
-      for (const box of screen.getAllByRole('checkbox', { name: /^プレビューを目視確認/ })) fireEvent.click(box)
-      fireEvent.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
-    } else {
-      fireEvent.click(screen.getAllByRole('radio')[number === 1 ? 1 : number === 6 ? 2 : 0])
-      fireEvent.click(screen.getByRole('button', { name: '判定して実行する' }))
-      fireEvent.click(screen.getByRole('button', { name: '振り返りへ進む' }))
-    }
+    await passQuiz(number, user)
+    completePractice(number)
     fireEvent.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
     fireEvent.click(await screen.findByRole('button', { name: /ホームでアンケートの案内を見る|学習一覧で次の推薦を見る/ }))
   }
