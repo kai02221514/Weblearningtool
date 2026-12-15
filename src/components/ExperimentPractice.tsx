@@ -33,7 +33,8 @@ interface Props {
   onDashboard: () => void
   onComplete: () => void
   onStartLearning: (nodeId: string) => void
-  onErrorReview?: (nodeId: string) => void
+  onErrorReview?: (targetId: string) => void
+  reviewTarget?: (nodeId: string, errorId?: ExperimentPracticeErrorId) => { id: string; label: string }
   canStartLearning: (nodeId: string) => boolean
   onPracticeCheck?: (checks: readonly ExperimentPracticeErrorCheck[]) => void
   onHint?: () => void
@@ -43,7 +44,7 @@ interface Props {
 
 export function ExperimentPractice({
   challenge, draftCode, navigationPending = false, surveyError, onDraftChange,
-  onDashboard, onComplete, onStartLearning, onErrorReview = onStartLearning, canStartLearning,
+  onDashboard, onComplete, onStartLearning, onErrorReview = onStartLearning, reviewTarget, canStartLearning,
   onErrorCheck, onErrorDisplay, onHint, onPracticeCheck,
 }: Props) {
   const [code, setCode] = useState(draftCode ?? challenge.initialCode)
@@ -235,12 +236,13 @@ export function ExperimentPractice({
     )
   }
 
-  function reviewLink(nodeId: string) {
+  function reviewLink(nodeId: string, errorId?: ExperimentPracticeErrorId) {
     const node = experimentLearningNodes.find(item => item.id === nodeId)
     if (!node || !canStartLearning(node.id)) return null
+    const target = reviewTarget?.(node.id, errorId)
     return (
-      <Button key={node.id} type="button" variant="outline" size="sm" disabled={navigationPending} onClick={() => onErrorReview(node.id)}>
-        {node.title}を復習
+      <Button key={node.id} type="button" variant="outline" size="sm" disabled={navigationPending} onClick={() => onErrorReview(target?.id ?? node.id)}>
+        {target?.label ?? node.title + 'を復習'}
       </Button>
     )
   }
@@ -374,7 +376,7 @@ export function ExperimentPractice({
                               </li>
                             ))}
                           </ul>
-                          {related.length > 0 && <div className="practice-actions">{related.map(reviewLink)}</div>}
+                          {related.length > 0 && <div className="practice-actions">{related.map(id => reviewLink(id))}</div>}
                         </div>
                       )
                     })
@@ -404,7 +406,7 @@ export function ExperimentPractice({
                 <p className="text-muted-foreground">自動チェックで判定できない項目があります。{previewPrompt}</p>
               )}
               {detected.map(error => {
-                const direct = reviewLink(error.directNodeId)
+                const direct = reviewLink(error.directNodeId, error.errorId)
                 const auxiliaries = visibleReviewLinks(error.auxiliaryNodeIds).filter(id => id !== error.directNodeId)
                 return (
                   <section key={error.errorId} className="space-y-2 rounded border border-orange-200 bg-orange-50 p-3">
@@ -419,7 +421,7 @@ export function ExperimentPractice({
                     {auxiliaries.length > 0 && (
                       <div className="practice-actions">
                         <span className="text-sm">関連する復習先</span>
-                        {auxiliaries.map(reviewLink)}
+                        {auxiliaries.map(id => reviewLink(id))}
                       </div>
                     )}
                   </section>
