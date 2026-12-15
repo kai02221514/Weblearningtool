@@ -8,16 +8,27 @@ select is(public.experiment_catalog_version(), 'experiment-ten/v1', 'anonymous e
 select throws_ok('select public.get_experiment_progress()', '42501', null, 'no anonymous progress');
 reset role;
 
-create function pg_temp.enroll(n int, consent text, reflections boolean) returns void language sql as $$
+create function pg_temp.enroll(n int, choice jsonb) returns void language sql as $$
   insert into auth.users(id,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
   values (('da100000-0000-4000-8000-00000000000'||n)::uuid,'ten-'||n||'@example.invalid',
-    'synthetic','{"provider":"email"}',jsonb_build_object('display_name','Synthetic','signup_research_consent',
-      jsonb_build_object('version',consent,'reflections',reflections)));
+    'synthetic','{"provider":"email"}',jsonb_build_object('display_name','Synthetic','signup_research_consent',choice));
 $$;
-select throws_ok($$select pg_temp.enroll(1,'follow-up-consent/5',true)$$,'55000',null,'no legacy enrollment');
-select pg_temp.enroll(1,'follow-up-consent/6',true);
-select pg_temp.enroll(2,'follow-up-consent/6',false);
-select pg_temp.enroll(3,'follow-up-consent/6',false);
+select throws_ok($$select pg_temp.enroll(1,'{"version":"follow-up-consent/5","reflections":true}')$$,
+  '22023',null,'reject legacy /5');
+select throws_ok($$select pg_temp.enroll(1,'{"version":"follow-up-consent/6","reflections":false}')$$,
+  '22023',null,'reject /6 from an open eight-unit tab');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-todo/v2"}')$$,
+  '22023',null,'reject a different catalog');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":"false","catalog":"experiment-ten/v1"}')$$,
+  '22023',null,'require a boolean reflection choice');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","extra":true}')$$,
+  '22023',null,'reject additional fields');
+select pg_temp.enroll(1,'{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1"}');
+select pg_temp.enroll(2,'{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1"}');
+select pg_temp.enroll(3,'{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1"}');
 insert into auth.users(id,email,raw_user_meta_data) values
   ('da100000-0000-4000-8000-000000000004','private@example.invalid','{"display_name":"Private"}'),
   ('da100000-0000-4000-8000-000000000005','operator@example.invalid','{"display_name":"Researcher"}');

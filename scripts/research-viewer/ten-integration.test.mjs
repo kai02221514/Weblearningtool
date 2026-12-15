@@ -52,15 +52,20 @@ async function session({ origin, key }, { login, id }, callback) {
   }
 }
 
-async function register({ origin, key }, reflections) {
-  const login = loginDetails()
-  const displayName = '藤色のペンギン'
-  const researchConsent = reflections === undefined ? undefined : { version: 'follow-up-consent/6', reflections }
-  const response = await fetch(origin + '/functions/v1/make-server-f3d88633/signup', {
+const displayName = '藤色のペンギン'
+
+function postSignup({ origin, key }, login, researchConsent) {
+  return fetch(origin + '/functions/v1/make-server-f3d88633/signup', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
     headers: { apikey: key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...login, displayName, researchConsent }),
   })
+}
+
+async function register(config, reflections, login = loginDetails()) {
+  const researchConsent = reflections === undefined ? undefined
+    : { version: 'follow-up-consent/6', reflections, catalog: 'experiment-ten/v1' }
+  const response = await postSignup(config, login, researchConsent)
   expect(response.status).toBe(200)
   const { userId: id, emailConfirmationRequired } = await response.json()
   if (!/^[0-9a-f-]{36}$/.test(id) || emailConfirmationRequired !== false) throw new Error('Signup not confirmed')
@@ -187,7 +192,20 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
   expect(await rpc(anonymous, 'experiment_catalog_version')).toBe('experiment-ten/v1')
   await rpc(anonymous, 'get_experiment_progress', {}, '42501')
 
-  const personal = await register(config)
+  // An older open tab still sends /6 without the catalog. This valid legacy
+  // shape reaches Auth but its insert must roll back on the ten-chapter DB.
+  const login = loginDetails()
+  const old = { version: 'follow-up-consent/6', reflections: true }
+  const current = { ...old, catalog: 'experiment-ten/v1' }
+  for (const invalid of [
+    { ...current, version: 'follow-up-consent/5' }, { ...current, catalog: 'experiment-ten/v0' },
+    { ...current, extra: true }, { ...old, other: true },
+  ]) {
+    expect((await postSignup(config, login, invalid)).status).toBe(400)
+  }
+  expect((await postSignup(config, login, old)).status).toBe(500)
+  // Reusing the same address proves no account was left behind.
+  const personal = await register(config, undefined, login)
   await session(config, personal, async client => {
     await rpc(client, 'get_experiment_progress', {}, '42501')
     await saveNote(client, personal.note)

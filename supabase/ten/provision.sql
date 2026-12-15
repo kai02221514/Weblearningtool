@@ -378,6 +378,57 @@ begin
 end;
 $$;
 
+-- The existing trigger runs only for an explicit signup_research_consent marker.
+create or replace function experiment_private.capture_signup_consent() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  choice jsonb := new.raw_user_meta_data -> 'signup_research_consent';
+  accepted_at timestamptz;
+  share_reflections boolean;
+begin
+  if new.invited_at is not null or new.is_anonymous or new.is_sso_user
+    or nullif(btrim(new.email), '') is null or nullif(new.encrypted_password, '') is null
+    or coalesce(new.raw_app_meta_data->>'provider', 'email') <> 'email' then
+    raise exception using errcode = '22023', message = 'Email signup required for research consent';
+  end if;
+  -- The prior eight-unit client also sends /6. Require the precise marker
+  -- from the ten-chapter consent screen, including a boolean second choice.
+  if choice is null or choice not in (
+    '{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1"}'::jsonb,
+    '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1"}'::jsonb
+  ) then
+    raise exception using errcode = '22023', message = 'Invalid signup consent';
+  end if;
+
+  -- Avoid accepting consent for an inactive instrument or silently skipping the
+  -- initial assessment. A failure rolls back the entire signup transaction.
+  perform 1 from experiment_private.survey_versions
+    where active and version = 'follow-up/5' and required_consent_version = choice->>'version'
+    for share;
+  if not found then
+    raise exception using errcode = '55000', message = 'Research enrollment is unavailable';
+  end if;
+
+  accepted_at := clock_timestamp();
+  share_reflections := (choice->>'reflections')::boolean;
+  insert into experiment_private.participants (
+    user_id, consent_version, consented_at, reflection_consent_version, reflection_consented_at
+  ) values (
+    new.id, choice->>'version', accepted_at,
+    case when share_reflections then 'metacognition-consent/1' end,
+    case when share_reflections then accepted_at end
+  );
+  if not exists (
+    select 1 from experiment_private.participants p
+      join experiment_private.research_participant_ids i using (user_id)
+      where p.user_id = new.id and p.metrics_scope is not null
+  ) then
+    raise exception using errcode = '55000', message = 'Incomplete research enrollment';
+  end if;
+  return new;
+end;
+$$;
+
 -- Use the existing signup consent trigger and unchanged 19-question instrument.
 update experiment_private.survey_versions set active = false where active;
 update experiment_private.survey_versions set active = true where version = 'follow-up/5';
