@@ -18,7 +18,7 @@
 
 ## 検証と適用手順
 
-1. [TEN-02](experiment-ten-integration.md) の隔離したローカル環境を準備する。空の10章版では共通マイグレーションの後に `supabase/ten/` の `provision.sql`、`code-practice.sql`、`participant-signup.sql`、[list-recommendation.sql](../../supabase/ten/list-recommendation.sql)、[app-survey.sql](../../supabase/ten/app-survey.sql) の順に適用する。TEN-06・08設定済みの10章版に対する差分は最後の2本。先に一覧の回答記録を追加し、その後に新票を有効化する。旧8単元版には適用しない。
+1. [TEN-02](experiment-ten-integration.md) の隔離したローカル環境を準備する。空の10章版では共通マイグレーションの後に `supabase/ten/` の `provision.sql`、`code-practice.sql`、`participant-signup.sql`、[list-recommendation.sql](../../supabase/ten/list-recommendation.sql)、[app-survey.sql](../../supabase/ten/app-survey.sql)、[initial-diagnosis.sql](../../supabase/ten/initial-diagnosis.sql) の順に適用する。TEN-06・08設定済みの10章版に対する差分は最後の3本。一覧の回答記録を追加し、新票を有効化してから [D-073](../research/09-decision-log.md#d-073) の診断の固定を適用する。旧8単元版には適用しない。
 2. 10章版のテストは `supabase/ten/tests` を専用環境の `supabase/tests` として使用する。空の状態でDB試験を実行し、認証と画面の統合試験には別の合成データ専用環境を指定する。旧8単元版は共通マイグレーションの状態でDB試験を行い、統合試験の前に票 /5 を有効にする。
 3. 公開する場合は事前説明、学内要件、対象者の開始状況を確認する。本評価の途中で版を混在させない。受付を止め、10章版専用SQL・認証Edge・両画面をそろえ、古いタブを再読み込みする。[D-072](../research/09-decision-log.md#d-072) に従い、同意 /7 にだけ二択が有効なこと、旧同意と履歴を維持したこと、配信内容を確認して受付を再開する。
 4. 公開前の切り戻しは作業ブランチの変更を戻す。新規登録を開始した後はまず受付を停止し、新旧両方を読み出せる状態で記録を保全する。旧制約の再適用、同意や回答の付け替え、旧画面だけへの切り戻しは行わない。
