@@ -8,6 +8,9 @@ import type { QuizAttemptResult } from '../quiz/attempts'
 import { exampleSources } from '../material/exampleSources'
 import { chapters, check, pageId, pages } from './model'
 import { projects, Transfer } from './Transfer'
+import { CssQuiz, type CssQuizDraft } from './CssQuiz'
+import { cssPauses } from './cssReading'
+import { CssRepair } from './CssRepair'
 import { Lab, type Draft } from './Lab'
 
 function go(id: string) {
@@ -18,6 +21,7 @@ export function Course() {
   const [id, setId] = useState(pageId(location.hash.slice(1)))
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [attempts, setAttempts] = useState<QuizAttemptResult[]>([])
+  const [cssDraft, setCssDraft] = useState<CssQuizDraft>()
   const [code, setCode] = useState<Record<string, string>>({})
   const [back, setBack] = useState('')
   const index = pages.findIndex(p => p.id === id)
@@ -44,7 +48,7 @@ export function Course() {
 
   const header = <header className="course-bar">
     <button onClick={home}><BookOpen size={19} /> Web制作の基礎 目次</button>
-    {back && back !== id && <button className="solid" onClick={() => { go(back); setBack('') }}>元の課題に戻る</button>}
+    {back && back !== id && <button className="solid" onClick={() => { go(back); setBack('') }}>{back === 'quiz-5' ? '確認テストに戻る' : '元の課題に戻る'}</button>}
     <span>拡充版 v2 · 研究記録なし</span>
   </header>
 
@@ -84,8 +88,12 @@ export function Course() {
   const { lesson, section, topic } = page.reading ?? {}
   const project = projects.find(item => item.chapter === number)
   const challenge = getExperimentPracticeChallenge(node.id)
-  const toMaterial = (nodeId: string) => review(chapters.find(c => c.node.id === nodeId)!.number + '.1')
+  const toMaterial = (nodeId: string) => review(number === 5 && nodeId === 'css-811'
+    ? '5.5' : chapters.find(c => c.node.id === nodeId)!.number + '.1')
   const advance = () => go(next?.id ?? 'index')
+  if (id === 'quiz-5') return <>{header}
+    <CssQuiz draft={cssDraft} onDraft={setCssDraft} onComplete={advance} onDashboard={home} review={review} />
+  </>
   if (id.startsWith('quiz-')) return <>{header}
     <Quiz key={id} nodeId={node.id} nodeName={title} onComplete={advance} onDashboard={home}
       onReturnToLearning={() => go(number + '.1')} attemptHistory={attempts}
@@ -102,6 +110,8 @@ export function Course() {
       <small>第 {number} 章 · {topic ?? '章末'}</small>
       <h1 id="course-heading" tabIndex={-1}>{section ? title : page.title}</h1>
       {section && <MaterialSection sources={exampleSources(material)} section={section} />}
+      {id === '5.7' && <CssRepair draft={drafts[id]} review={review}
+        save={draft => setDrafts(old => ({ ...old, [id]: draft }))} />}
       {lesson && <Lab lesson={lesson} draft={drafts[id] ?? { input: '' }} review={review}
         save={patch => setDrafts(old => ({ ...old, [id]: { input: '', ...old[id], ...patch } }))} />}
       {!section && <section className="course-chapter">
@@ -115,8 +125,8 @@ export function Course() {
         <a href={'#' + number + '.1'}>章の初めに戻る</a>
       </section>}
       {topic && next?.reading && next.reading.topic !== topic && <aside className="course-pause">
-        <strong>ここで一区切りです</strong>
-        <p>「{topic}」で扱ったコードの動きを説明できたら、次に進みましょう。</p>
+        <strong>{number === 5 ? 'ここまでの振り返り' : 'ここで一区切りです'}</strong>
+        <p>{cssPauses[id] ?? <>「{topic}」で扱ったコードの動きを説明できたら、次に進みましょう。</>}</p>
         <a href="#index">目次から別の節を選ぶ</a>
       </aside>}
       <nav className="course-nav" aria-label="節の移動">

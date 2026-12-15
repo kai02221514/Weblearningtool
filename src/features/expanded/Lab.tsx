@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { MaterialCode } from '../../components/MaterialText'
+import { MaterialCode, MaterialText } from '../../components/MaterialText'
+import { CssDiagram } from './CssDiagram'
 import { check, pages, preview, source, type Lesson } from './model'
 
 function Code({ code }: { code: ReturnType<typeof source> }) {
@@ -41,7 +42,7 @@ export function Lab({ lesson, draft, save, review }: {
       <div className="lab-grid">
         <div><Code code={sample} /></div>
         <div>
-          <h3>練習 結果を予想する</h3>
+          <h3>{lesson.edit ? '実行する前に考えてみよう' : '練習 結果を予想する'}</h3>
           <p>{lesson.predict}</p>
           {draft.seen ? <>
             <div id="sample-result" tabIndex={-1}><Output title="見本の実行結果" code={sample} /></div>
@@ -52,6 +53,8 @@ export function Lab({ lesson, draft, save, review }: {
           }}>見本を実行する</button>}
         </div>
       </div>
+      {lesson.explore && <p><MaterialText>{lesson.explore}</MaterialText></p>}
+      {(draft.seen || lesson.id === 'axes') && <CssDiagram id={lesson.id} />}
     </section>
     <section>
       <h2>理解を確かめる</h2>
@@ -61,14 +64,17 @@ export function Lab({ lesson, draft, save, review }: {
             onChange={() => save({ choice: i, graded: false })} /> <code>{value}</code>
         </label>)}
       </fieldset>
+      {lesson.edit && <details className="material-details"><summary>考え方のヒント</summary><p>{lesson.edit.quizHint}</p></details>}
       <button disabled={draft.choice === undefined} onClick={() => save({ graded: true })}>答え合わせ</button>
       <div role="status">{draft.graded && <p>{draft.choice === key ? '正解です。' : 'もう一度考えましょう。'}{why}</p>}</div>
       {draft.graded && draft.choice !== key && goBack}
     </section>
     <section id="lab-practice" tabIndex={-1}>
-      <h2>コードを書いて試す</h2>
+      <h2>{lesson.edit ? '一か所変えて試す' : 'コードを書いて試す'}</h2>
       <p>{lesson.task}</p>
-      <p className="lab-note">見本と同じ表記で、□ の部分だけを書きます。指定の形に合ったら下に結果が出ます。</p>
+      {lesson.edit
+        ? <details className="material-details"><summary>ヒントを読む</summary><p>{lesson.edit.hint}</p></details>
+        : <p className="lab-note">見本と同じ表記で、□ の部分だけを書きます。指定の形に合ったら下に結果が出ます。</p>}
       <div className="lab-grid">
         <div>{lesson.id === 'render'
           ? <><MaterialCode language="JavaScript" excerpt>{lesson.template.slice(lesson.template.indexOf('form.addEventListener'))}</MaterialCode>
@@ -77,11 +83,15 @@ export function Lab({ lesson, draft, save, review }: {
         <div>
           <form onSubmit={event => { event.preventDefault(); save({ checked: true }) }}>
             <label htmlFor="token">□ に入れるコード</label>
-            <input id="token" type="text" maxLength={80} autoComplete="off" spellCheck={false} value={draft.input}
-              onChange={event => save({ input: event.target.value, checked: false })} />
+            {lesson.edit ? <select id="token" value={draft.input}
+              onChange={event => save({ input: event.target.value, checked: false })}>
+              <option value="">選んでください</option>
+              {lesson.edit.choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
+            </select> : <input id="token" type="text" maxLength={80} autoComplete="off" spellCheck={false} value={draft.input}
+              onChange={event => save({ input: event.target.value, checked: false })} />}
             <button className="solid">判定して実行する</button>
           </form>
-          <div role="status">{feedback && <p>{feedback.state === 'correct' && '指定のコードが完成しました。確認する結果　'}{feedback.hint}</p>}</div>
+          <div role="status">{feedback && <p>{feedback.state === 'correct' && (lesson.edit ? '正解です。' : '指定のコードが完成しました。確認する結果　')}{feedback.hint}</p>}</div>
           {feedback?.state === 'correct' && <>
             <Output title="実践の実行結果" code={source(lesson, feedback.code)} />
             <details className="material-details"><summary>完成したコード</summary><Code code={source(lesson, feedback.code)} /></details>

@@ -15,12 +15,30 @@ export const projects = [
     review: ['tags', 'form', 'id'],
   },
   {
-    chapter: 5, title: '操作ボタンを枠の中央に置く',
-    task: 'tools クラスに対するCSSルールを一つ書きます。枠までの幅は200px、内側の余白は8px、枠線は2pxの紺の実線です。Flexboxで二つのボタンを横一列にし、間を12px空けて左右中央に寄せます。',
-    start: '<div class="tools">\n  <button>保存</button>\n  <button>取消</button>\n</div>\n<style>\n  /* ここに書く */\n  div { background: lightblue; }\n</style>\n<div style="width:200px">幅の目印</div>',
-    example: '.tools {\n  box-sizing: border-box;\n  width: 200px;\n  padding: 8px;\n  border: 2px solid navy;\n  display: flex;\n  gap: 12px;\n  justify-content: center;\n}',
-    why: 'border-box なら余白と枠も指定幅に収まります。並べる設定はボタンの親に書きます。',
-    observe: '枠の両端が下の水色の目印とそろい、中央に二つのボタンが並びます。間隔は指定値も確認します。',
+    chapter: 5, title: '「保存」と「取消」をまとめて中央に寄せる',
+    task: 'まず、コードを変えずに「書き方を調べて実行する」を押して、ボタンの位置を確かめましょう。flex-start は主軸の始まりに寄せる指定で、この例では左端です。次に、二つのボタンの間隔を12pxに保ったまま、両方をまとめて枠の中央に寄せます。',
+    start: `<div class="tools">
+  <button>保存</button>
+  <button>取消</button>
+</div>
+<style>
+  .tools {
+    box-sizing: border-box;
+    width: 200px;
+    padding: 8px;
+    border: 2px solid navy;
+    display: flex;
+    gap: 12px;
+    justify-content: flex-start;
+    align-items: center;
+  }
+</style>`,
+    editLabel: 'justify-content の値だけを変更して、もう一度実行してください。',
+    initialLine: 'justify-content: flex-start;',
+    hint: 'この見本では、ボタンが並ぶ左右の方向が主軸です。上下の位置は、交差軸に沿ってボタンをそろえる align-items で決まります。今回は主軸に沿って動かすので、align-items は変えません。',
+    example: 'justify-content: center;',
+    why: 'flex-start のときは、ボタンが左に寄り、余った幅は右に残ります。center にすると余った幅が左右に等しく分かれます。ボタン同士の間隔は gap で決まるので、12px のままです。',
+    observe: '「保存」の左と「取消」の右に同じだけ空きがありますか。枠線の太さと内側の余白を変えずに、二つのボタンが中央に移ったかを見比べましょう。',
     review: ['class', 'select', 'width', 'flex', 'axes'],
   },
   {
@@ -72,7 +90,11 @@ export function Transfer({ project, value, save, review }: {
   return <details className="material-details transfer" open={value !== undefined}>
     <summary>応用課題（任意） · {project.title}</summary>
     <p>{project.task}</p>
-    <label htmlFor="project">「ここに書く」の行を置き換えます</label>
+    {project.hint && <details className="material-details">
+      <summary>ヒントを読む</summary>
+      <p>{project.hint}</p>
+    </details>}
+    <label htmlFor="project">{project.editLabel ?? '「ここに書く」の行を置き換えます'}</label>
     <textarea id="project" rows={Math.min(18, code.split('\n').length + 4)} spellCheck={false} maxLength={12000}
       value={code} onChange={e => { save(e.target.value); setRun(undefined); setRuntime('') }} />
     <button type="button" disabled={!code.trim()} onClick={() => {

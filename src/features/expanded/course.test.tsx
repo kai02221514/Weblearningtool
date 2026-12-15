@@ -51,7 +51,7 @@ it('integrates all twenty activities in the chapter sequence without changing th
   for (const c of chapters) {
     const base = c.material.sections
     const extra = c.sections.flatMap(s => s.lesson ? [s.lesson] : [])
-    const prose = extra.map(l => [l.explain, l.predict, l.reason, l.quiz[0], ...l.quiz[1], l.quiz[3], l.task, l.result].join('').length)
+    const prose = extra.map(l => [...l.lead ?? [], l.explain, l.explore, l.predict, l.reason, l.quiz[0], ...l.quiz[1], l.quiz[3], l.task, l.result].join('').length)
     const baseText = base.flatMap(s => [...s.blocks, ...s.answer ?? []]).map(b => {
       if (b.kind === 'paragraph') return b.content
       if (b.kind === 'table') return b.rows.flat().join('')
@@ -118,9 +118,11 @@ it.each(lessons)('$id has a worked example, separate question, bounded diagnosti
       case 'form': expect(doc.querySelector('form')?.checkValidity()).toBe(false); break
       case 'id': expect(doc.querySelector('label')?.control).toBe(doc.querySelector('input')); break
       case 'class': expect(doc.querySelectorAll(i ? 'li.week' : 'li.today')).toHaveLength(i ? 2 : 1); break
-      case 'select': expect([...doc.querySelectorAll('p')].filter(el => doc.defaultView!.getComputedStyle(el).borderLeftWidth === '4px')).toHaveLength(2); break
+      case 'select': expect([...doc.querySelectorAll('p')].filter(el =>
+        doc.defaultView!.getComputedStyle(el).color === 'rgb(0, 0, 128)').map(p => p.textContent))
+        .toEqual(i ? ['散歩'] : ['返却', '買い物']); break
       case 'space': expect(style('.card').margin).toBe(i ? '20px' : '8px'); break
-      case 'width': expect(style('.fit').boxSizing).toBe('border-box'); break
+      case 'width': expect(style('.fit').boxSizing).toBe(i ? 'content-box' : 'border-box'); break
       case 'flex': expect(style('.row').display).toBe('flex'); expect(style('.row').gap).toBe(i ? '40px' : '24px'); break
       case 'axes': expect(style('.row').justifyContent).toBe(i ? 'center' : 'space-between'); expect(style('.row').alignItems).toBe('center'); break
       case 'render': {
@@ -177,10 +179,15 @@ it('opens all eight chapter quizzes and seven existing practice editors from the
 })
 
 it.each(projects)('checks syntax and executes the chapter $chapter transfer example', project => {
-  const code = project.start.replace(/^.*ここに書く.*$/m, project.example)
+  const code = project.start.replace(project.initialLine ?? /^.*ここに書く.*$/m, project.example)
+  if (project.chapter === 5) {
+    expect(checkPracticeSource(project.start)).toHaveLength(0)
+    expect(project.start.split('flex-start')).toHaveLength(2)
+    expect(code).toBe(project.start.replace('flex-start', 'center'))
+  }
   expect(checkPracticeSource(code)).toHaveLength(0)
   const broken = code.replace(project.example, project.chapter === 4 ? '<label>期限</p>'
-    : project.chapter === 5 ? '.tools { width: 100px;' : 'const tasks = [')
+    : project.chapter === 5 ? 'justify-content: ;' : 'const tasks = [')
   expect(checkPracticeSource(broken).some(issue => issue.blocksCompletion)).toBe(true)
   const frame = document.createElement('iframe')
   document.body.append(frame)

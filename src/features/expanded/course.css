@@ -62,7 +62,11 @@
 .lab-output iframe { width: 100%; min-height: 10rem; margin-bottom: .5rem; border: 1px solid var(--rule); }
 .lab-choice { display: flex; gap: .7em; align-items: center; padding: .46rem .3rem; cursor: pointer; }
 .lab input[type=radio] { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
-.lab input[type=text] { display: block; width: 100%; font-family: monospace; padding: .65rem; margin: .4rem 0 1rem; border: 1px solid #7792aa; border-radius: 6px; }
+.lab input[type=text], .lab select { display: block; width: 100%; font-family: monospace; padding: .65rem; margin: .4rem 0 1rem; border: 1px solid #7792aa; border-radius: 6px; }
+.lab select { color: var(--ink); background-color: white; }
+.course .lab .css-diagram { margin: 1rem auto; }
+.course .lab .material-details + :is(button, .lab-grid) { margin-top: 1rem; }
+.course .lab .lab-grid > div { min-width: 0; }
 .lab fieldset { margin-bottom: .6rem; min-width: 0; }
 .lab [role=status] p { margin: .8rem 0; background: #eef6fa; padding: .8rem; border-left: 4px solid var(--blue); }
 .lab-actions { margin-bottom: .8rem; }
