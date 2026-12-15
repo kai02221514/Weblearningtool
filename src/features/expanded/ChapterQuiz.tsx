@@ -1,3 +1,4 @@
+import { tenPracticeKind } from '../../domain/tenCurriculum'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { MaterialText } from '../../components/MaterialText'
 import { QuizChoiceText, QuizPrompt } from '../../components/QuizContent'
@@ -80,7 +81,7 @@ export function ChapterQuiz({ number, onComplete, onDashboard, review, draft, on
       <button type="button" onClick={onDashboard}>目次に戻る</button>
       {result
         ? result.passed
-          ? <button className="solid" type="button" onClick={onComplete}>実践課題へ進む</button>
+          ? <button className="solid" type="button" onClick={onComplete}>{tenPracticeKind(number) === 'none' ? '振り返りへ進む' : '実践課題へ進む'}</button>
           : <button className="solid" type="button" onClick={() => save(initial)}>もう一度解く</button>
         : <button className="solid" type="button" disabled={!isQuizReadyToSubmit(quiz, answers)}
           onClick={() => save({ answers, graded: true })}>結果を見る</button>}

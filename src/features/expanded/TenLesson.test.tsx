@@ -80,7 +80,7 @@ it('preserves answers across a local review and delegates only accessible prereq
 })
 
 it.each([
-  [1, '<button>下書きを保存</button>'], [6, '.tools'], [10, 'list.textContent = "";'],
+  [6, '.tools'], [10, 'list.textContent = "";'],
 ] as const)('keeps chapter %i choices local and separates them from the editor checks', (number, choice) => {
   const props = practiceProps()
   const view = render(<TenPractice number={number} {...props} />)

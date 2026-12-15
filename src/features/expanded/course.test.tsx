@@ -20,7 +20,7 @@ it('integrates all twenty activities in the chapter sequence without changing th
   expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v13')
   expect(chapters.map(c => c.material.sections.length)).toEqual([5, 6, 5, 5, 3, 4, 6, 5, 4, 1])
   expect(chapters.map(c => c.sections.length)).toEqual([5, 6, 6, 5, 5, 6, 9, 8, 4, 5])
-  expect(pages).toHaveLength(89)
+  expect(pages).toHaveLength(88)
   expect(new Set(pages.map(p => p.id)).size).toBe(pages.length)
   expect(lessons).toHaveLength(20)
   const readings = chapters.flatMap(c => c.sections)
@@ -166,7 +166,7 @@ it.each(chapters)('keeps chapter $number goals, closure and return links aligned
   const start = pages.findIndex(page => page.id === first)
   const end = pages.findIndex(page => page.id === 'reflect-' + number)
   expect(pages.slice(start, end + 1).map(page => page.id)).toEqual([
-    ...sections.map(s => s.id), 'quiz-' + number, 'practice-' + number, 'reflect-' + number,
+    ...sections.map(s => s.id), 'quiz-' + number, ...(number === 1 ? [] : ['practice-' + number]), 'reflect-' + number,
   ])
   visit('reflect-' + number)
   expect(screen.getByText(reflection.question)).toBeTruthy()
@@ -212,18 +212,19 @@ it('returns to a draft after review, supports keyboard submission and clears sta
   expect(screen.queryByTitle('実践の実行結果')).toBeNull()
 })
 
-it('opens ten quizzes, seven editors and three guided repairs from the index', async () => {
+it('opens ten quizzes, seven editors and two guided repairs from the index', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   render(<Course />)
   expect(screen.getAllByText(/章末の確認テスト/)).toHaveLength(10)
-  expect(screen.getAllByRole('link', { name: '実践課題' })).toHaveLength(10)
+  expect(screen.getAllByRole('link', { name: '実践課題' })).toHaveLength(9)
+  expect(document.querySelector('a[href="#practice-1"]')).toBeNull()
   for (const c of chapters) expect(screen.getByText(c.goal)).toBeTruthy()
   for (const p of pages.filter(p => /^(quiz|practice)-/.test(p.id))) {
     history.replaceState(null, '', '#' + p.id)
     fireEvent(window, new Event('hashchange'))
     if (p.id.startsWith('quiz')) expect(screen.getByRole('heading', { name: '第' + p.chapter.number + '章の確認テスト' })).toBeTruthy()
     else {
-      const name = [1, 6, 10].includes(p.chapter.number) ? '判定して実行する' : '条件を確認'
+      const name = [6, 10].includes(p.chapter.number) ? '判定して実行する' : '条件を確認'
       expect(screen.getByRole('button', { name })).toBeTruthy()
     }
   }

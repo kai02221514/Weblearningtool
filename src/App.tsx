@@ -11,8 +11,8 @@ import { LearningReview } from './components/LearningReview'
 import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
 import { ExperimentPractice } from './components/ExperimentPractice'
-import { EXPERIMENT_CURRICULUM, EXPERIMENT_INTRO_ID, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
-import { TEN_CURRICULUM, TEN_NODE_IDS, isTenNodeId, tenLearningNodes } from './domain/tenCurriculum'
+import { EXPERIMENT_CURRICULUM, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
+import { TEN_CURRICULUM, TEN_NODE_IDS, isIntroWithoutPractice, isTenNodeId, tenPracticeKind, tenLearningNodes } from './domain/tenCurriculum'
 import { TenLesson, TenPractice, TenReflectionPrompt } from './features/expanded/TenLesson'
 import { chapters } from './features/expanded/model'
 import { TenReviewDialog } from './components/TenReviewDialog'
@@ -316,7 +316,7 @@ export default function App({
         if (survey) removeLearningCheckpoint(resumeScope(userId, false))
         const checkpoint = readLearningCheckpoint(scope)
         if (checkpoint && activeNodeIds.has(checkpoint.nodeId) && !completed.includes(checkpoint.nodeId)
-          && !(checkpoint.nodeId === EXPERIMENT_INTRO_ID && checkpoint.stage === 'practice')) {
+          && !(isIntroWithoutPractice(checkpoint.nodeId) && checkpoint.stage === 'practice')) {
           setResumeCheckpoint({ ...checkpoint, currentSession: false })
         } else if (checkpoint) {
           removeLearningCheckpoint(scope, checkpoint.nodeId)
@@ -554,7 +554,7 @@ export default function App({
     } : undefined
 
   const handleQuizComplete = () => advanceLearningStage(
-    progress.currentNodeId === EXPERIMENT_INTRO_ID ? 'reflection' : 'practice',
+    isIntroWithoutPractice(progress.currentNodeId) ? 'reflection' : 'practice',
   )
 
   const handleQuizAttemptFinalized = (attempt: QuizAttemptResult) => {
@@ -965,7 +965,7 @@ export default function App({
           onExample={reviewSection}
           onReview={(section, number) => {
             // Guided choices are local exercises. Only an editor error opens a support visit.
-            if ([1, 6, 10].includes(chapter.number)) reviewSection(section, number)
+            if (tenPracticeKind(chapter.number) === 'guided') reviewSection(section, number)
             else handleStartLearning(TEN_NODE_IDS[number - 1], 'support', true, section)
           }}
           canStartLearning={canStartLearning}
@@ -1038,7 +1038,7 @@ export default function App({
           currentNodeName={progress.currentNodeName}
           prompt={chapter && <TenReflectionPrompt number={chapter.number} onReview={reviewSection}
             canStartLearning={canStartLearning} />}
-          learningObjective={chapter ? chapter.goal : progress.currentNodeId === EXPERIMENT_INTRO_ID
+          learningObjective={chapter ? chapter.goal : isIntroWithoutPractice(progress.currentNodeId)
             ? '一つの画面を見て、HTML・CSS・JavaScriptがそれぞれ担当することを説明できます。'
             : (isExperimentNodeId(progress.currentNodeId)
               ? getExperimentPracticeChallenge(progress.currentNodeId)

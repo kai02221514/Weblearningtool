@@ -101,7 +101,7 @@ it('requires both branches even when the array chapter is finished first', async
   expect(JSON.stringify(events)).not.toContain('教室に集まります')
 }, 45000)
 
-it.each([1, 6, 10])('keeps chapter %i separate through quiz review, guided practice and completion', async number => {
+it.each([1, 6, 10])('keeps chapter %i separate through quiz review and completion', async number => {
   const id = TEN_NODE_IDS[number - 1]
   const skip = number !== 1
   const { user, events } = await login(skip, skip ? TEN_NODE_IDS.slice(1).filter(node => node !== id) : [])
@@ -123,10 +123,19 @@ it.each([1, 6, 10])('keeps chapter %i separate through quiz review, guided pract
   const dialog = within(await screen.findByRole('dialog'))
   expect(dialog.getByRole('combobox', { name: /節を選ぶ/ })).toBeTruthy()
   await user.keyboard('{Escape}')
-  await user.click(screen.getByRole('button', { name: /実践課題へ進む/ }))
-  await user.click(screen.getAllByRole('radio')[number === 1 ? 1 : number === 6 ? 2 : 0])
-  await user.click(screen.getByRole('button', { name: '判定して実行する' }))
-  await user.click(screen.getByRole('button', { name: '振り返りへ進む' }))
+  if (number === 1) {
+    expect(screen.queryByRole('button', { name: /実践課題へ進む/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /振り返りへ進む/ }))
+    expect(screen.queryByRole('button', { name: '実践課題を見返す' })).toBeNull()
+    await user.keyboard('{Shift>}{ArrowLeft}{/Shift}')
+    expect(within(await screen.findByRole('dialog')).getByText(/合格時の回答と解説/)).toBeTruthy()
+    await user.keyboard('{Escape}')
+  } else {
+    await user.click(screen.getByRole('button', { name: /実践課題へ進む/ }))
+    await user.click(screen.getAllByRole('radio')[number === 6 ? 2 : 0])
+    await user.click(screen.getByRole('button', { name: '判定して実行する' }))
+    await user.click(screen.getByRole('button', { name: '振り返りへ進む' }))
+  }
   if (number === 1) await user.click(screen.getByRole('checkbox', { name: /CSSでボタンの色や余白/ }))
   await user.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
   await waitFor(() => expect(completeUnitWithMetacognition).toHaveBeenCalledWith(
@@ -137,7 +146,7 @@ it.each([1, 6, 10])('keeps chapter %i separate through quiz review, guided pract
     expect.objectContaining({ node_id: id, material_version: 'experiment-lessons/ten-v1', question_set_version: 'quiz-' + id + '/v1.0' }),
   ])
   expect(events.filter(e => e.p_kind === 'quiz').map(e => e.p_data)).toEqual([{ score: 2, passed: true, max_score: 3, pass_score: 2 }])
-  expect(events.filter(e => e.p_kind === 'stage').map(e => e.p_data.stage)).toEqual(['quiz', 'practice', 'reflection'])
+  expect(events.filter(e => e.p_kind === 'stage').map(e => e.p_data.stage)).toEqual(number === 1 ? ['quiz', 'reflection'] : ['quiz', 'practice', 'reflection'])
   expect(events.some(e => ['practice', 'error'].includes(e.p_kind))).toBe(false)
   expect(events.filter(e => e.p_kind === 'complete')).toHaveLength(1)
   if (number === 1) {

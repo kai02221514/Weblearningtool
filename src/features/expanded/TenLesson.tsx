@@ -6,7 +6,7 @@ import { LearningFlowProgress } from '../../components/LearningFlowProgress'
 import { MaterialSection } from '../../components/LearningModule'
 import { Button } from '../../components/ui/button'
 import { isExperimentNodeId } from '../../domain/experimentCurriculum'
-import { TEN_NODE_IDS, tenLearningNodes, toTenNodeId } from '../../domain/tenCurriculum'
+import { TEN_NODE_IDS, tenLearningNodes, tenPracticeKind, toTenNodeId } from '../../domain/tenCurriculum'
 import { chapters, pages } from './model'
 import { chapterPractice, practiceExamples, practiceReview } from './practice'
 import { pauses, reflections } from './reflections'
@@ -171,6 +171,7 @@ function GuidedPractice({ number, draftCode, onDraftChange, onDashboard, onCompl
 
 export function TenPractice(props: PracticeProps) {
   const { number, onReview, onExample, canStartLearning } = props
+  if (tenPracticeKind(number) === 'none') return null
   const challenge = chapterPractice(number)
   if (!challenge) return <GuidedPractice key={number} {...props} />
 
@@ -204,6 +205,7 @@ export function TenPractice(props: PracticeProps) {
 }
 
 export function TenPracticeSummary({ number, code }: { number: number; code?: string }) {
+  if (tenPracticeKind(number) === 'none') return null
   const challenge = chapterPractice(number)
   if (!challenge) return <FocusedPracticeSummary number={number} code={code} />
   return <>

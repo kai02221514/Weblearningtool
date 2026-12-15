@@ -1,3 +1,4 @@
+import { tenPracticeKind } from '../../domain/tenCurriculum'
 import type { ExperimentPracticeErrorId } from '../practice/experimentErrorChecks'
 import { chapters } from './model'
 import { getExperimentPracticeChallenge, type ExperimentPracticeChallengeDefinition } from '../practice/experimentPracticeChallenges'
@@ -5,8 +6,7 @@ import { getExperimentPracticeChallenge, type ExperimentPracticeChallengeDefinit
 // Start from the same complete page as the editor's diagnostics. Prefill all
 // but the one change the learner is practising, without mutating the catalog.
 export function chapterPractice(number: number): ExperimentPracticeChallengeDefinition | undefined {
-  // These chapters have their own guided repair, even when the source is shared.
-  if (number === 1 || number === 6 || number === 10) return
+  if (tenPracticeKind(number) !== 'editor') return
   const id = chapters[number - 1].node.id
   const original = getExperimentPracticeChallenge(id)
   if (!original) throw new Error('Missing practice for chapter ' + number)

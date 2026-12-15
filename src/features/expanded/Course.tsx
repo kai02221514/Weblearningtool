@@ -1,3 +1,4 @@
+import { tenPracticeKind } from '../../domain/tenCurriculum'
 import { useEffect, useState } from 'react'
 import { BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
 import { MaterialSection } from '../../components/LearningModule'
@@ -60,7 +61,7 @@ export function Course() {
       <div className="course-intro">
         <h1 id="course-heading" tabIndex={-1}>やることリストを作る</h1>
         <p>用事を入力して「追加」を押すと、一覧が一件増えます。この仕組みを、ページの骨組みから順に全{chapters.length}章で学びます。</p>
-        <p>まずは見本を読んで、画面がどう変わるか予想してみましょう。各章の最後に3問の確認テストと、コードを一か所直して試す実践課題があります。</p>
+        <p>まずは見本を読んで、画面がどう変わるか予想してみましょう。各章に3問の確認テストがあります。第2章からは、コードを直して結果を確かめる実践課題にも取り組みます。</p>
         <p>続きは各節のURLから開けます。回答と編集内容は再読み込みで消えます。</p>
         <a className="solid" href="#1.1">第1章から始める <ArrowRight size={18} /></a>
       </div>
@@ -81,7 +82,7 @@ export function Course() {
         </div>
         <nav className="course-end" aria-label={'第' + number + '章のまとめ'}>
           <a href={'#quiz-' + number}>章末の確認テスト（3問）</a>
-          <a href={'#practice-' + number}>実践課題</a>
+          {tenPracticeKind(number) !== 'none' && <a href={'#practice-' + number}>実践課題</a>}
           <a href={'#reflect-' + number}>{projects.some(p => p.chapter === number) ? '振り返りと応用課題' : '振り返り'}</a>
         </nav>
       </section>)}

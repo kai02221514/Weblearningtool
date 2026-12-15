@@ -40,7 +40,6 @@ function inspect(frame: HTMLIFrameElement, check: (doc: Document) => void) {
 }
 
 it.each([
-  { number: 1, answer: '<button>下書きを保存</button>', targets: ['1.2'] },
   { number: 6, answer: '.tools', targets: ['flex', 'select', 'axes'] },
   { number: 10, answer: 'list.textContent = "";', targets: ['render', 'each', 'push', 'array'] },
 ])('chapter $number checks each option and previews exactly one edit', ({ number, answer, targets }) => {
@@ -81,10 +80,7 @@ it.each([
   expect(screen.getByRole('status').textContent).toContain('正解です')
   expect(output().getAttribute('sandbox')).toBe(sample().getAttribute('sandbox'))
   const changed = output().getAttribute('srcdoc')!
-  if (number === 1) {
-    expect(changed).toBe(initial.replace('保存', '下書きを保存'))
-    inspect(output(), doc => expect(doc.querySelector('button')?.textContent).toBe('下書きを保存'))
-  } else if (number === 6) {
+  if (number === 6) {
     expect(changed).toBe(initial.replace('button { gap:', '.tools { gap:'))
     inspect(output(), doc => {
       const row = doc.defaultView!.getComputedStyle(doc.querySelector('.tools')!)

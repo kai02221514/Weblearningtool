@@ -1,4 +1,4 @@
-import { isTenNodeId, TEN_NODE_IDS } from '../domain/tenCurriculum'
+import { isTenNodeId, TEN_NODE_IDS, tenPracticeKind } from '../domain/tenCurriculum'
 import { EXPERIMENT_PRACTICE_ERRORS } from '../features/practice/experimentErrorChecks'
 import { useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { getLearningNodes } from '../domain/mvpScope'
@@ -54,7 +54,8 @@ function SurveyQuestionField({ question, sequence, scale, answer, saving, saved,
   const unit = question.reference_node_id ? nodeTitles.get(question.reference_node_id) : undefined
   const ref = question.reference_node_id
   const format = ref && isTenNodeId(ref) && question.id.startsWith('practice_difficulty_')
-    ? ([1, 6, 10].includes(TEN_NODE_IDS.indexOf(ref) + 1) ? '選択式' : 'コード編集') : undefined
+    // A previously issued survey can still reference the former introductory exercise.
+    ? (tenPracticeKind(TEN_NODE_IDS.indexOf(ref) + 1) === 'editor' ? 'コード編集' : '選択式') : undefined
   const groupScale = question.scale ?? scale
 
   return (

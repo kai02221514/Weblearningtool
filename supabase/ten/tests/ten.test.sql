@@ -113,7 +113,9 @@ begin
       then 'recommendation' else 'list' end);
     perform public.log_experiment_survey_event('stage',visit,'{"stage":"quiz"}');
     perform pg_temp.metric(visit,'quiz','{"score":2,"passed":true,"max_score":3,"pass_score":2}');
-    perform public.log_experiment_survey_event('stage',visit,'{"stage":"practice"}');
+    if item.unit <> 'html-900' then
+      perform public.log_experiment_survey_event('stage',visit,'{"stage":"practice"}');
+    end if;
     if item.errors is not null then
       perform pg_temp.metric(visit,'hint','{}');
       perform pg_temp.metric(visit,'practice',coalesce((
@@ -197,7 +199,7 @@ select throws_ok('select public.finish_experiment_learning()','PT409',null,'late
 select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
   'yes','confident','roles_correct');
 select throws_ok(format('select pg_temp.metric(pg_temp.visit(%L),%L,%L)',u,'practice','{}'),
-  '22023',null,'no guided practice metric on '||u) from unnest(array['html-900','css-912','js-940']) u;
+  '22023',null,'no editor practice metric on '||u) from unnest(array['html-900','css-912','js-940']) u;
 select throws_ok($$select pg_temp.metric(pg_temp.visit('css-912'),'hint','{}')$$,'22023',null,'no guided hint');
 select throws_ok($$select pg_temp.metric(pg_temp.visit('js-930'),'preference','{"action":"select","target":"js-910"}')$$,
   '22023',null,'wrong preference rejected');

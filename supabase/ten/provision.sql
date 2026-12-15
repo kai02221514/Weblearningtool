@@ -36,7 +36,7 @@ end;
 $guard$;
 
 -- The same catalog drives constraints, review options, metrics and issuance.
--- NULL errors = guided practice, stage only. Empty array = editable practice
+-- NULL errors = no editor (introduction or guided practice). Empty array = editable practice
 -- with a check button, but no individual error categories.
 create function experiment_private.ten_catalog()
 returns table (node_id text, concepts text[], errors text[], preference text)

@@ -26,7 +26,7 @@ import {
   type QuizUiAnswerState,
 } from '../features/quiz/quizUiModel'
 import type { QuizId } from '../features/quiz/types'
-import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
+import { isIntroWithoutPractice } from '../domain/tenCurriculum'
 import { LearningFlowProgress } from './LearningFlowProgress'
 import { QuizAnswers } from './QuizAnswers'
 import { QuizChoiceText, QuizPrompt } from './QuizContent'
@@ -62,7 +62,7 @@ export function Quiz({
   includeReflection,
 }: QuizProps) {
   const quiz = resolveQuizByNodeId(nodeId)
-  const nextStepLabel = nodeId === EXPERIMENT_INTRO_ID ? '振り返りへ進む' : '実践課題へ進む'
+  const nextStepLabel = isIntroWithoutPractice(nodeId) ? '振り返りへ進む' : '実践課題へ進む'
   const continueLabel = `合格済み：${nextStepLabel}`
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [answers, setAnswers] = useState<QuizUiAnswerState>(() =>
