@@ -1,4 +1,4 @@
-import { label, units } from './reports.mjs'
+import { influenceLabel, label, units } from './reports.mjs'
 import { groupRows } from './summary.mjs'
 
 function node(tag, className, text) {
@@ -20,7 +20,7 @@ function connect(chart, links) {
   const draw = () => {
     const bounds = chart.getBoundingClientRect()
     const paths = document.createDocumentFragment()
-    for (const [from, to] of links) {
+    for (const [from, to, reported] of links) {
       const a = from.getBoundingClientRect()
       const b = to.getBoundingClientRect()
       const x = a.right - bounds.left
@@ -28,8 +28,9 @@ function connect(chart, links) {
       const end = b.left - bounds.left
       const target = b.top + b.height / 2 - bounds.top
       const middle = (x + end) / 2
-      paths.append(svgNode('path', { d: `M${x} ${y} C${middle} ${y} ${middle} ${target} ${end} ${target}` }),
-        svgNode('circle', { cx: x, cy: y, r: 3 }), svgNode('circle', { cx: end, cy: target, r: 3 }))
+      const style = reported ? { class: 'route-reported' } : {}
+      paths.append(svgNode('path', { ...style, d: `M${x} ${y} C${middle} ${y} ${middle} ${target} ${end} ${target}` }),
+        svgNode('circle', { ...style, cx: x, cy: y, r: 3 }), svgNode('circle', { ...style, cx: end, cy: target, r: 3 }))
     }
     svg.replaceChildren(paths)
   }
@@ -103,19 +104,25 @@ export function renderRouteMap(parent, rows, participant) {
     const revisit = seen.has(v.node_id)
     heading.append(node('span', revisit ? 'route-revisit' : '', revisit ? '再訪' : '初回'))
     seen.add(v.node_id)
-    const source = v.entry === 'recommendation' && sources.get(v.display_id)?.get(v.node_id)
+    const direct = v.entry === 'recommendation'
+    const answer = v.entry === 'list' && v.recommendation_influence
+    const source = sources.get(direct ? v.display_id : v.list_display_id)?.get(v.node_id)
     let entry = label(v.entry) + 'から'
-    if (source) {
-      entry = '提示 ' + source.display.display_sequence + ' の' + source.rank + '位から'
-      if (!source.item.classList.contains('route-chosen')) {
-        source.item.classList.add('route-chosen')
-        source.item.append(node('span', 'route-tag', '選択'))
+    const position = source ? '提示 ' + source.display.display_sequence + ' の' + source.rank + '位' : '照合不可'
+    if (direct) entry = source ? position + 'から' : '推薦から（照合不可）'
+    if (answer) entry += '（' + position + '）'
+    if (source && (direct || answer === 'yes')) {
+      const mark = direct ? 'route-chosen' : 'route-reported'
+      if (!source.item.classList.contains(mark)) {
+        source.item.classList.add(mark)
+        source.item.append(node('span', direct ? 'route-tag' : 'route-tag route-reported', direct ? '選択' : '一覧・本人申告'))
       }
-      links.push([source.item, card])
-    } else if (v.entry === 'recommendation') entry = '推薦から（照合不可）'
+      links.push([source.item, card, !direct])
+    }
     const foot = node('div', 'route-meta', entry)
     foot.append(node('span', v.completed === 'true' ? 'badge positive' : 'badge', v.completed === 'true' ? '完了' : '未完了'))
     card.append(heading, unitName(v.node_id), foot)
+    if (answer) card.append(node('div', 'route-meta', '推薦が選択理由（本人申告）　' + influenceLabel(answer)))
   }
   parent.append(node('h3', 'route-person', participant), chart)
   if (links.length) return connect(chart, links)

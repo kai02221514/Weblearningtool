@@ -40,6 +40,8 @@ const names = {
   natural: '自発', seeded: '教材由来', unknown: '由来不明',
 }
 export const label = key => Object.hasOwn(names, key) ? names[key] : key
+const influence = new Map([['yes', 'はい'], ['no', 'いいえ']])
+export const influenceLabel = answer => influence.get(answer) ?? ''
 const unit = id => units.has(id) ? id + ' ' + units.get(id) : id
 const flag = value => value === 'true' ? 'あり' : 'なし'
 const by = field => (a, b) => a.participant_id.localeCompare(b.participant_id) || Number(a[field]) - Number(b[field])
@@ -47,6 +49,23 @@ const key = (row, field) => JSON.stringify([row.participant_id, row[field]])
 const duration = rows => rows.length ? rows.reduce((sum, row) => sum + Math.round(+row.seconds * 1000), 0) / 1000 : ''
 const pass = rows => rows.length ? rows.filter(row => row.passed === 'true').length : ''
 const surveyState = row => !row ? '未発行' : row.submitted === 'true' ? '提出済み' : '未提出'
+
+// The list answer belongs to one visit, independent of direct recommendation clicks.
+function listChoices(t) {
+  if (!t.visits?.some(v => v.recommendation_influence !== undefined)) return { fields: [], values: () => [] }
+  const fields = ['推薦が選択理由（本人申告）', '一覧選択時の提示順', '一覧選択時の順位', '一覧選択時の表示ID']
+  const choices = new Map()
+  const displays = new Map(t.displays.map(d => [key(d, 'display_id'), d.display_sequence]))
+  const candidates = groupRows(t.candidates, c => key(c, 'display_id'))
+  for (const v of t.visits) {
+    if (v.entry !== 'list' || !v.list_display_id) continue
+    const display = key(v, 'list_display_id')
+    const rank = candidates.get(display)?.find(c => c.node_id === v.node_id && c.startable === 'true')?.position
+    choices.set(key(v, 'visit_id'), [influenceLabel(v.recommendation_influence), displays.get(display), rank, v.list_display_id])
+  }
+  const empty = fields.map(() => '')
+  return { fields, values: (id, visit) => choices.get(JSON.stringify([id, visit])) ?? empty }
+}
 
 export function scope(tables, filters, participant) {
   const normalized = { ...tables, displays: tables.displays ?? [], surveys: tables.surveys ?? [], visits: [], errors: [], questions: [], answers: [] }
@@ -161,6 +180,11 @@ export function reports(t) {
     columns.map(([title]) => title), t.participants.map(({ participant_id: id }) => [id, ...columns.map(([, , get]) => get(id))]))
 
   const { people, displays, history } = comparison(t)
+  const choices = listChoices(t)
+  for (const row of history) {
+    const values = choices.values(row.参加者ID, row.履修ID)
+    choices.fields.forEach((name, i) => { row[name] = values[i] })
+  }
   if (t.visits) add('route-map', '学習ルート比較',
     '参加者IDを選ぶと、推薦された候補と実際に開いた単元を図で比較できます。',
     ['推薦の表示回数', '履修回数', '再訪数', '推薦経由', '一覧経由', '支援経由'],
@@ -174,7 +198,7 @@ export function reports(t) {
   addRecords('comparison', '参加者別の比較',
     '1人1行。参加者IDから履修明細を確認できます。開始位置と順序は発行時の参照を使います。修正の主集計と補足は合算しません。希望一致の分母は直後の履修がある明示的な選択です。', people)
   addRecords('route-displays', '推薦の選択機会',
-    '1表示1行。開始可能な候補に限ります。開始との紐付けがない表示を拒否とは扱いません。', displays)
+    '1表示1行。開始可能な候補のうち、推薦欄から直接開いた記録を集計します。紐付けがなくても拒否を意味しません。一覧での回答は「初回と再訪の明細」で確認できます。', displays)
   addRecords('route-history', '初回と再訪の明細',
     '1履修1行。表示順と履修順は独立です。初回得点と計測時間はこの履修の記録だけを使います。', history)
   if (t.route_references?.length) add('route-references', '発行時の学習経路',
@@ -217,10 +241,13 @@ export function reports(t) {
           c.reason_codes && JSON.parse(c.reason_codes).join('、'), r.display_id, r.route_version, r.catalog_version, r.data_version,
         ])))
     const stages = groupRows(t.visit_stages ?? [], r => key(r, 'visit_id'))
-    add('visits', '履修と到達', '到達記録のない旧版を含みます。空欄から未実施とは判断できません。',
-      ['履修順', '単元', '入口', '状態', '到達段階', '履修ID', '表示ID', '教材版', '問題集合版'],
+    const note = choices.fields.length ? '選択理由は単元一覧から開いたときの本人申告です。空欄には記録対象外の履修や旧版を含みます。'
+      : '到達記録のない旧版を含みます。空欄から未実施とは判断できません。'
+    add('visits', '履修と到達', note,
+      ['履修順', '単元', '入口', '状態', '到達段階', '履修ID', '表示ID', '教材版', '問題集合版', ...choices.fields],
       visits.map(v => [v.participant_id, v.visit_sequence, unit(v.node_id), label(v.entry), v.completed === 'true' ? '完了' : '未完了',
-        stages.get(key(v, 'visit_id'))?.map(r => label(r.stage)).join('、'), v.visit_id, v.display_id, v.material_version, v.question_set_version]))
+        stages.get(key(v, 'visit_id'))?.map(r => label(r.stage)).join('、'), v.visit_id, v.display_id, v.material_version, v.question_set_version,
+        ...choices.values(v.participant_id, v.visit_id)]))
   }
   if (t.events) {
     add('quiz', '確認テスト', '受験ごとの結果です。回数は参加者・単元ごとの通算です。',

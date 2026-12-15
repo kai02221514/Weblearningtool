@@ -141,6 +141,8 @@ input[type=checkbox] { accent-color: var(--accent); height: 16px; width: 16px; f
 }
 .route-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: #087563; }
 .route-chart path { fill: none; stroke: #087563; stroke-width: 2; }
+.route-chart path.route-reported { stroke: #75459e; stroke-dasharray: 5 4; }
+.route-chart circle.route-reported { fill: #75459e; }
 .route-offered { --ink: #27589b; --tint: #ecf3ff; --edge: #c9dafa; }
 .route-actual { --ink: #086858; --tint: #e5f6f0; --edge: #b6e2d5; }
 .route-lane h3, .route-caption, .route-meta { display: flex; align-items: center; gap: 5px 10px; flex-wrap: wrap; }
@@ -164,6 +166,7 @@ input[type=checkbox] { accent-color: var(--accent); height: 16px; width: 16px; f
 .route-rank, .route-tag, .route-meta { font-size: 13px; color: var(--muted); }
 .route-tag { margin-left: auto; }
 .route-chosen .route-tag { color: var(--accent); font-weight: 700; }
+.route-tag.route-reported { color: #75459e; font-weight: 700; }
 .route-unit { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
 .route-unit code { font-size: 12px; font-weight: 400; color: var(--muted); }
 .route-meta { padding-top: 0; }

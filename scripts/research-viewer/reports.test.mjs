@@ -236,3 +236,26 @@ it('新版サンプルの参照先、順番、点数を比較表に反映する'
   expect(view.rows[0][view.fields.indexOf('発行時の初回開始順')]).toBe('css-811 → html-880 → js-810')
   expect(report(tables, 'route-references').rows).toHaveLength(4)
 })
+
+it('一覧の申告は当該履修の明細とCSVに限り、推薦経由の集計や発行済みの参照先に加えない', async () => {
+  const { tables } = combine((await loadSelection(sampleFiles(true), true)).bundles)
+  const result = () => reports(tables)
+  const before = result()
+  const list = tables.visits.find(v => v.visit_id === 'V2')
+  expect(list.entry).toBe('list')
+  list.recommendation_influence = 'no'
+  const after = result()
+  for (const id of ['visits', 'route-history']) {
+    const rows = view => view.find(r => r.id === id)
+    const at = (view, visit) => rows(view).rows.find(row => row[rows(view).fields.indexOf('履修ID')] === visit)
+    expect(at(before, 'V2').slice(-4)).toEqual(['はい', '2', '1', 'D2'])
+    expect(at(after, 'V2').slice(-4)).toEqual(['いいえ', '2', '1', 'D2'])
+    expect(at(after, 'V1').slice(-4)).toEqual(['', '', '', ''])
+    expect(toCsv(rows(after))).toContain('"いいえ","2","1","D2"')
+    expect(report((await sample()).tables, id).fields).not.toContain('一覧選択時の順位')
+  }
+  for (const id of ['route-map', 'comparison', 'route-displays', 'route-references', 'references']) {
+    expect(before.find(r => r.id === id)).toEqual(after.find(r => r.id === id))
+  }
+  expect(before.find(r => r.id === 'route-map').rows[0].slice(-3)).toEqual([2, 1, 1])
+})

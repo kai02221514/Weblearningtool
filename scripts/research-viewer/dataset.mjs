@@ -168,6 +168,13 @@ function inspectLearningRecords(tables, participants) {
     check(record, node_id.trim() !== '' && ['recommendation', 'list', 'support'].includes(entry)
       && booleanField(completed) && (entry === 'recommendation') === (display_id !== ''), '履修の入口または完了状態が不正です。')
     if (display_id) reference(record, candidates, participant_id, display_id, node_id)
+    const { list_display_id, recommendation_influence } = record.data
+    if (list_display_id || recommendation_influence) {
+      check(record, entry === 'list' && list_display_id && ['yes', 'no'].includes(recommendation_influence),
+        '一覧からの選択理由と提示の記録が不正です。')
+      const candidate = reference(record, candidates, participant_id, list_display_id, node_id)
+      check(record, candidate.data.startable === 'true', '一覧から選んだ単元が開始可能な候補に含まれていません。')
+    }
     // Match finish_survey_learning: each target uses the last eligible visit, regardless of CSV row order.
     if (visit_sequence === undefined) continue
     const language = node_id.split('-')[0]

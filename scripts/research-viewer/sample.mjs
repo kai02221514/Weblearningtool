@@ -29,20 +29,24 @@ export function sampleFiles(route = false) {
   const cssQuestion = position => ['material_difficulty_css', position, 'CSSの教材の難しさはどうでしたか？', 'material_css', scale, '教材の難しさ']
   const recommendation = '推薦について'
   const reflection = '振り返り・今後の学習'
-  folder('export', route ? 'analysis/4' : 'analysis/3', {
+  const listAnswers = { V2: ['D2', 'yes'], V4: ['D4', 'no'] }
+  folder('export', route ? 'analysis/5' : 'analysis/3', {
     route_references: [[a, 'S1', 'initial_recommendation_fit', 1, css, 'D1', ''],
       [a, 'S1', 'learning_sequence_fit', 1, css, '', 'V1'], [a, 'S1', 'learning_sequence_fit', 2, form, '', 'V2'],
       [a, 'S1', 'learning_sequence_fit', 3, js, '', 'V3']],
     participants: [[a], [b], [c]],
     displays: [[a, 'D1', 'demo', 'demo', 'demo', 1],
-      ...(route ? [[a, 'D2', 'demo', 'demo', 'demo', 2], [a, 'D3', 'demo', 'demo', 'demo', 3]] : [])],
+      ...(route ? [[a, 'D2', 'demo', 'demo', 'demo', 2], [a, 'D3', 'demo', 'demo', 'demo', 3],
+        [b, 'D4', 'demo', 'demo', 'demo', 1]] : [])],
     candidates: [[a, 'D1', css, 1, true, '["DIAGNOSIS_START"]'],
       ...(route ? [[a, 'D1', form, 2, true, '[]'], [a, 'D1', js, 3, false, '[]'],
-        [a, 'D2', form, 1, true, '[]'], [a, 'D3', 'html-840', 1, true, '[]'], [a, 'D3', js, 2, true, '[]']] : [])],
+        [a, 'D2', form, 1, true, '[]'], [a, 'D3', 'html-840', 1, true, '[]'], [a, 'D3', js, 2, true, '[]'],
+        [b, 'D4', css, 1, true, '["DIAGNOSIS_START"]']] : [])],
     visits: [[a, 'V1', css, 'recommendation', 'D1', true, 1, 'demo', 'demo'],
       [a, 'V2', form, 'list', '', true, 2, 'demo', 'demo'], [a, 'V3', js, route ? 'recommendation' : 'list', route ? 'D3' : '', true, 3, 'demo', 'demo'],
       ...(route ? [[a, 'V6', css, 'support', '', false, 4, 'demo', 'demo']] : []),
-      [b, 'V4', css, 'list', '', true, 1, 'demo', 'demo'], [c, 'V5', css, 'list', '', false, 1, 'demo', 'demo']],
+      [b, 'V4', css, 'list', '', true, 1, 'demo', 'demo'], [c, 'V5', css, 'list', '', false, 1, 'demo', 'demo']]
+      .map(row => route ? row.concat(listAnswers[row[1]] ?? ['', '']) : row),
     visit_stages: [[a, 'V1', 'quiz'], [a, 'V1', 'practice'], [a, 'V2', 'reflection'], [b, 'V4', 'quiz']],
     errors: [[a, 'E1', 'V1', code, 'seeded', true, true]],
     surveys: [[a, 'S1', version, route ? 'D3' : 'D1', route ? js : css, route ? 'V3' : 'V1', 'E1', true], [b, 'S2', 'follow-up/2', '', '', '', '', false]],
