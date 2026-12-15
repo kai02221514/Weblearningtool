@@ -62,6 +62,7 @@ export function practiceReview(nodeId: string, from: number, errorId?: Experimen
   // When the element is missing, the editor reports both the null lookup
   // and the more specific selector mismatch. Each has its own explanation.
   if (from === 7 && nodeId === 'js-810' && !errorId) return '6.5'
+  if (errorId === 'E_EXP_JS_EVENT_BINDING') return '7.2'
   if (errorId === 'E_EXP_JS_HTML_OUTPUT') return '8.4'
   if (from === 7 && nodeId === 'html-880') return 'id'
   if (from === 8 && nodeId === 'html-880') return 'form'

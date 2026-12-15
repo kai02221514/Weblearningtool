@@ -47,7 +47,7 @@ function handleReflectionKey(event: KeyboardEvent, page: HTMLDivElement) {
     return
   }
   if (event.key === 'Enter') {
-    if (target.closest('button')) return
+    if (target.closest('button, summary')) return
     const submit = page.querySelector<HTMLButtonElement>('button[type="submit"]:enabled')
     if (!submit) return
     event.preventDefault()

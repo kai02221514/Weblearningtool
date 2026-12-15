@@ -5,6 +5,7 @@ import { TEN_CATALOG_VERSION, TEN_CURRICULUM, TEN_ERROR_DATA_VERSION, TEN_INTRO_
 import { validateCatalog } from '../../domain/routeGeneratorSupport'
 import { tenReviewSection } from './tenReviewSection'
 import { chapters } from '../expanded/model'
+import { practiceReview } from '../expanded/practice'
 import { chapterQuestions } from '../expanded/chapterQuestions'
 import { METACOGNITION_CONCEPTS, getConceptReviewTargets } from '../learning/metacognition'
 import { getPracticeErrorMappings } from '../learning/learningRecords'
@@ -94,10 +95,13 @@ describe('ten-chapter recommendation reading links', () => {
   it.each(EXPERIMENT_PRACTICE_ERRORS)('resolves each active target of $errorId and clears after correction', error => {
     const state = recordPracticeErrorCheck(completed(...TEN_NODE_IDS), error.errorId, 'detected', now)
     const corrected = recordPracticeErrorCheck(state, error.errorId, 'corrected', later)
+    const chapter = TEN_NODE_IDS.indexOf(toTenNodeId(error.directNodeId)) + 1
     for (const source of [error.directNodeId, ...error.auxiliaryNodeIds]) {
       const nodeId = toTenNodeId(source)
       const readings = chapters[TEN_NODE_IDS.indexOf(nodeId)].sections.map(section => section.id)
-      expect(readings).toContain(tenReviewSection(nodeId, state))
+      const section = tenReviewSection(nodeId, state)
+      expect(readings).toContain(section)
+      expect(section).toBe(practiceReview(source, chapter, source === error.directNodeId ? error.errorId : undefined))
       expect(tenReviewSection(nodeId, corrected)).toBeUndefined()
     }
   })

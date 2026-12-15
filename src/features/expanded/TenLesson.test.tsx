@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { LearningReflectionForm } from '../../components/LearningReflectionForm'
 import { TEN_NODE_IDS } from '../../domain/tenCurriculum'
 import { TenLesson, TenPractice, TenPracticeSummary, TenReflectionPrompt } from './TenLesson'
 import { chapters } from './model'
@@ -113,6 +114,35 @@ it.each([2, 3, 4, 5, 7, 8, 9])('keeps the chapter %i editor and example separate
     expect(props.onErrorDisplay).toHaveBeenCalledWith(expect.objectContaining({ origin: 'seeded', review_shown: true }))
   }
   for (const [node] of props.canStartLearning.mock.calls) expect(TEN_NODE_IDS).toContain(node)
+})
+
+it('distinguishes the chapter 8 submit listener from cancelling the default action', () => {
+  const props = practiceProps()
+  render(<TenPractice number={8} {...props} />)
+  fireEvent.click(screen.getByText('条件を確認'))
+  fireEvent.click(screen.getByRole('button', { name: '8.4を復習する' }))
+  expect(props.onReview).toHaveBeenLastCalledWith('7.4', 8)
+
+  const draft = chapterPractice(8)!.initialCode.replace('taskForm.addEventListener("submit"', 'submitButton.addEventListener("click"')
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: draft } })
+  fireEvent.click(screen.getByText('条件を確認'))
+  expect(props.onErrorCheck).toHaveBeenCalledWith('E_EXP_JS_EVENT_BINDING', 'detected')
+  fireEvent.click(screen.getByRole('button', { name: '8.2を復習する' }))
+  expect(props.onReview).toHaveBeenLastCalledWith('7.2', 8)
+})
+
+it('leaves Enter on a disclosure to the browser instead of focusing the reflection submit button', () => {
+  const onComplete = vi.fn()
+  render(<LearningReflectionForm currentNodeName={chapters[5].title} learningObjective={chapters[5].goal}
+    showPersonalReflection={false} metacognition={{ nodeId: 'css-912' }} onComplete={onComplete} onDashboard={vi.fn()}
+    prompt={<TenReflectionPrompt number={6} onReview={vi.fn()} />} />)
+  for (const summary of [screen.getByText('説明の例を読む'), screen.getByText(/^応用課題（任意）/)]) {
+    summary.focus()
+    // jsdom has no native keyboard activation for summary. Check the event is not cancelled.
+    expect(fireEvent.keyDown(summary, { key: 'Enter' })).toBe(true)
+    expect(document.activeElement).toBe(summary)
+  }
+  expect(onComplete).not.toHaveBeenCalled()
 })
 
 it('routes the section, chapter and edited code through support without collecting a second attempt', () => {
