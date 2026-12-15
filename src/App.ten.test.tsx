@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
-import { TEN_CURRICULUM, TEN_NODE_IDS } from './domain/tenCurriculum'
+import { TEN_CURRICULUM, TEN_NODE_IDS, tenLearningNodes } from './domain/tenCurriculum'
 import { chapterQuestions } from './features/expanded/chapterQuestions'
 import { completePractice, passQuiz, visitOrder } from './App.ten.steps'
 import { chapters } from './features/expanded/model'
@@ -84,12 +84,16 @@ it('requires both branches even when the array chapter is finished first', async
   const { user, events } = await login(false, [])
   for (const number of visitOrder) {
     const row = await screen.findByTestId('learning-node-' + TEN_NODE_IDS[number - 1])
+    const { goal, title } = chapters[number - 1]
+    expect(tenLearningNodes[number - 1]).toMatchObject({ title, summary: goal })
+    expect(within(row).getByText(goal)).toBeTruthy()
     const start = within(row).getByRole('button')
     expect(screen.queryByRole('button', { name: '学習を終えてアンケートへ' })).toBeNull()
     if (number === 3) expect(within(screen.getByTestId('learning-node-js-930')).queryByRole('button')).toBeNull()
     fireEvent.click(start)
     await passQuiz(number, user)
     completePractice(number)
+    expect(screen.getByText(goal)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '振り返りを確定して単元を完了する' }))
     fireEvent.click(await screen.findByRole('button', { name: /ホームでアンケートの案内を見る|学習一覧で次の推薦を見る/ }))
   }
