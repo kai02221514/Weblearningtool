@@ -63,17 +63,21 @@ it('identifies both formats on the last subject-specific practice without changi
   expect(screen.getByText(/入力フォーム.*（コード編集）/)).toBeTruthy()
 })
 
-async function login(skip: boolean, completed: readonly string[]) {
-  const events: { p_kind: string; p_data: Record<string, unknown> }[] = []
+async function login(skip: boolean, completed: readonly string[], options: { ask?: boolean; failStart?: boolean } = {}) {
+  const events: { p_kind: string; p_id: string; p_data: Record<string, unknown> }[] = []
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     const operation = String(url).split('/').at(-1)
     if (operation === 'get_experiment_survey') return Response.json(null)
     if (operation === 'get_experiment_progress') return Response.json({
       diagnosis: { programming_experience: skip ? 'yes' : 'no', rule_confidence: 'partial', knowledge_concept: 'roles_correct' },
       completed_node_ids: completed, survey_stage_tracking: true, metrics_scope: 'scope',
+      list_recommendation_question: options.ask,
     })
     if (operation === 'log_experiment_survey_event' || operation === 'record_learning_metric') {
       events.push(JSON.parse(String(init?.body)))
+      if (options.failStart && events.at(-1)?.p_kind === 'start' && events.filter(e => e.p_kind === 'start').length === 1) {
+        return new Response(null, { status: 503 })
+      }
       return new Response(null, { status: 204 })
     }
     throw Error('Unexpected request ' + operation)
@@ -85,6 +89,76 @@ async function login(skip: boolean, completed: readonly string[]) {
   await user.click(screen.getByRole('button', { name: 'ログインする' }))
   return { user, events }
 }
+
+it.each([['はい', 'yes'], ['いいえ', 'no']])('records %s against the current recommendation without changing the list entry', async (label, answer) => {
+  const { user, events } = await login(false, ['html-900', 'html-910'], { ask: true })
+  const row = within(await screen.findByTestId('learning-node-html-980'))
+  const display = events.find(e => e.p_kind === 'display')!
+  expect(display.p_data.candidates).toContainEqual(expect.objectContaining({
+    node_id: 'html-980', startable: true, position: 2,
+  }))
+  await user.click(row.getByRole('button'))
+  const prompt = within(screen.getByRole('alertdialog', { name: /第4章/ }))
+  prompt.getByText('この単元を選んだのは、おすすめに表示されていたからですか？')
+  expect(prompt.getAllByRole('button').map(button => button.textContent)).toEqual(['', 'はい', 'いいえ'])
+  await user.keyboard('1')
+  expect(events.some(e => e.p_kind === 'start')).toBe(false)
+  await user.click(prompt.getByRole('button', { name: label }))
+  await screen.findByRole('navigation', { name: '教材の目次' })
+  const starts = events.filter(e => e.p_kind === 'start')
+  expect(starts).toHaveLength(1)
+  expect(starts[0].p_data).toEqual({
+    node_id: 'html-980', entry: 'list', list_display_id: display.p_id, recommendation_influence: answer,
+    material_version: 'experiment-lessons/ten-v1', question_set_version: 'quiz-html-980/v1.0',
+  })
+})
+
+it('cancels without a visit and leaves direct recommendations, resume and non-candidates unchanged', async () => {
+  const { user, events } = await login(true, [], { ask: true })
+  const start = within(await screen.findByTestId('learning-node-html-910')).getByRole('button')
+  await user.click(start)
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(document.activeElement).toBe(start))
+  await user.click(start)
+  await user.click(screen.getByRole('button', { name: '閉じて一覧に戻る' }))
+  expect(events.some(e => e.p_kind === 'start')).toBe(false)
+  await user.click(within(screen.getByTestId('route-recommendation-html-910')).getByRole('button'))
+  const dashboard = async () => user.click(await screen.findByRole('button', { name: 'ダッシュボード' }))
+  await dashboard()
+  await user.click(screen.getByRole('button', { name: '続きから再開' }))
+  await dashboard()
+  await user.click(within(screen.getByTestId('learning-node-html-900')).getByRole('button'))
+  await screen.findByRole('navigation', { name: '教材の目次' })
+  const visits = events.filter(e => e.p_kind === 'start').map(e => e.p_data)
+  expect(visits.map(visit => visit.entry)).toEqual(['recommendation', 'list'])
+  expect(visits[0].display_id).toBe(events[0].p_id)
+  for (const visit of visits) {
+    expect(visit).not.toHaveProperty('list_display_id')
+    expect(visit).not.toHaveProperty('recommendation_influence')
+  }
+})
+
+it('keeps the same answer and visit on retry and links a later list choice to the new display', async () => {
+  const { user, events } = await login(false, [], { ask: true, failStart: true })
+  const open = async (label: string) => {
+    await user.click(within(await screen.findByTestId('learning-node-html-900')).getByRole('button'))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: label }))
+  }
+  await open('いいえ')
+  await user.click(await screen.findByRole('button', { name: 'もう一度開く' }))
+  await user.click(await screen.findByRole('button', { name: 'ダッシュボード' }))
+  await open('はい')
+  await screen.findByRole('navigation', { name: '教材の目次' })
+  const displays = events.filter(e => e.p_kind === 'display')
+  const visits = events.filter(e => e.p_kind === 'start')
+  expect(displays).toHaveLength(2)
+  expect(displays[1].p_id).not.toBe(displays[0].p_id)
+  expect(visits).toHaveLength(3)
+  expect(visits[0].p_data).toMatchObject({ list_display_id: displays[0].p_id, recommendation_influence: 'no' })
+  expect(visits[1]).toEqual(visits[0])
+  expect(visits[2].p_id).not.toBe(visits[0].p_id)
+  expect(visits[2].p_data).toMatchObject({ list_display_id: displays[1].p_id, recommendation_influence: 'yes' })
+})
 
 it('requires both branches even when the array chapter is finished first', async () => {
   const { user, events } = await login(false, [])

@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react'
-import type { RecommendationDisplay } from '../utils/experimentSurvey'
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import type { RecommendationDisplay, RecommendationInfluence } from '../utils/experimentSurvey'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -19,6 +19,7 @@ import {
   ArrowRight,
   Lightbulb,
   Lock,
+  X,
 } from 'lucide-react'
 import { TEN_INTRO_ID, TEN_NODE_IDS, isTenNodeId } from '../domain/tenCurriculum'
 import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
@@ -36,6 +37,10 @@ interface DashboardProps {
   onStartLearning: (module: string) => void
   onRecommendationStart?: (nodeId: string) => void
   onRecommendationDisplay?: (display: RecommendationDisplay) => void
+  listRecommendationQuestion?: {
+    displayId: string
+    onAnswer: (nodeId: string, answer: RecommendationInfluence) => void
+  }
   onFinishLearning?: () => void
   onViewSurvey?: () => void
   surveySubmitted?: boolean
@@ -68,10 +73,66 @@ interface DashboardProps {
 
 const defaultNodes = getMvpLearningNodes()
 
+function ListUnitStart({ title, label, current, busy, error, onStart, onAnswer }: {
+  title: string
+  label: string
+  current: boolean
+  busy: boolean
+  error?: string
+  onStart: () => void
+  onAnswer?: (answer: RecommendationInfluence) => void
+}) {
+  const [answer, setAnswer] = useState<RecommendationInfluence>()
+  const variant = current ? 'default' : 'outline'
+  if (!onAnswer) return <Button onClick={onStart} disabled={busy} variant={variant}>{label}</Button>
+
+  const submit = (choice: RecommendationInfluence) => {
+    setAnswer(choice)
+    onAnswer(choice)
+  }
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger type="button" className={buttonVariants({ variant })} disabled={busy}>
+        {label}
+      </AlertDialogTrigger>
+      <AlertDialogContent className="list-recommendation-question" onEscapeKeyDown={event => {
+        if (busy) event.preventDefault()
+      }}>
+        <AlertDialogHeader>
+          <div className="flex items-center justify-between gap-2">
+            <AlertDialogTitle>{title}</AlertDialogTitle>
+            <AlertDialogCancel disabled={busy} aria-label="閉じて一覧に戻る" className="border-0 p-2">
+              <X aria-hidden="true" />
+            </AlertDialogCancel>
+          </div>
+          <AlertDialogDescription>
+            この単元を選んだのは、おすすめに表示されていたからですか？
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <p className="text-center text-sm text-muted-foreground">
+          どちらでも教材を開けます。回答は研究用に記録します。
+        </p>
+        {answer ? <>
+          {busy ? <p role="status">単元を開いています…</p> : <>
+            <p role="alert">{error}</p>
+            <Button onClick={() => onAnswer(answer)}>もう一度開く</Button>
+          </>}
+        </> :
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" onClick={() => submit('yes')}>はい</Button>
+            <Button variant="outline" onClick={() => submit('no')}>いいえ</Button>
+          </div>
+        }
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 export function Dashboard({
   onStartLearning,
   onRecommendationStart = onStartLearning,
   onRecommendationDisplay,
+  listRecommendationQuestion,
   onFinishLearning,
   onViewSurvey,
   surveySubmitted = false,
@@ -419,10 +480,12 @@ export function Dashboard({
                   const status = !prereqCheck.met ? 'locked'
                     : isCompleted ? 'completed'
                                 : node.id === progress.inProgressNodeId ? 'current' : 'available'
-                  return { node, status, prereqCheck }
+                  const question = recommendations.some(item => item.node.id === node.id && !item.missing.length)
+                    ? listRecommendationQuestion : undefined
+                  return { node, status, prereqCheck, question }
                 })
 
-                return displayNodes.map(({ node, status, prereqCheck }) => (
+                return displayNodes.map(({ node, status, prereqCheck, question }) => (
                   <div
                     key={node.id}
                     data-testid={`learning-node-${node.id}`}
@@ -459,15 +522,16 @@ export function Dashboard({
                         </div>
                       </div>
                     </div>
-                    {status !== 'locked' && <Button
-                      onClick={() => onStartLearning(node.id)}
-                      disabled={surveyBusy}
-                      variant={status === 'current' ? 'default' : 'outline'}
-                    >
-                      {status === 'completed' ? '復習する' :
-                       status === 'current' ? '教材から開く' :
-                       '開始'}
-                    </Button>}
+                    {status !== 'locked' && <ListUnitStart
+                      key={question?.displayId}
+                      title={displayTitle(node)}
+                      label={status === 'completed' ? '復習する' : status === 'current' ? '教材から開く' : '開始'}
+                      current={status === 'current'}
+                      busy={surveyBusy}
+                      error={surveyError}
+                      onStart={() => onStartLearning(node.id)}
+                      onAnswer={question ? answer => question.onAnswer(node.id, answer) : undefined}
+                    />}
                   </div>
                 ))
               })()}

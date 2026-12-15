@@ -7,6 +7,7 @@ import { requestExperimentProgress } from './experimentProgress'
 export type SurveyAnswer = number | 'unseen' | 'unanswered'
 export type SurveyAnswers = Record<string, SurveyAnswer>
 export type SurveyLearningStage = 'quiz' | 'practice' | 'reflection'
+export type RecommendationInfluence = 'yes' | 'no'
 
 interface SurveyScaleOption {
   value: number
@@ -76,6 +77,8 @@ type SurveyEvent =
     node_id: string
     entry: 'list' | 'recommendation' | 'support'
     display_id?: string
+    list_display_id?: string
+    recommendation_influence?: RecommendationInfluence
     material_version?: string
     question_set_version?: string
   } }

@@ -50,7 +50,7 @@ import {
 } from './utils/experimentProgress'
 import {
   finishExperimentLearning, loadExperimentSurvey, logSurveyEvent, submitExperimentSurvey, SurveyEventQueue,
-  type LearningMetric, type TimerAction, type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type SurveyAnswers, type SurveyLearningStage,
+  type LearningMetric, type TimerAction, type ExperimentSurvey, type PracticeErrorDisplay, type RecommendationDisplay, type RecommendationInfluence, type SurveyAnswers, type SurveyLearningStage,
 } from './utils/experimentSurvey'
 import { learningProgressEnabled, loadCompletedNodes } from './utils/learningProgress'
 import {
@@ -100,6 +100,7 @@ interface Progress {
 
 type DashboardNotice = 'diagnosis-saved' | 'diagnosis-restored' | 'unit-completed' | null
 type LearningEntry = 'list' | 'recommendation' | 'support'
+type ListRecommendationAnswer = { list_display_id: string; recommendation_influence: RecommendationInfluence }
 type SurveyOperation =
   | { kind: 'start'; nodeId: string; entry: LearningEntry }
   | { kind: 'finish' }
@@ -168,7 +169,8 @@ export default function App({
   const [logoutSaveFailed, setLogoutSaveFailed] = useState(false)
   const surveyTransition = useRef(false)
   const surveyEvents = useRef<SurveyEventQueue | null>(null)
-  const recommendationDisplayId = useRef<string | null>(null)
+  const [recommendationDisplayId, setRecommendationDisplayId] = useState<string | null>(null)
+  const [listRecommendationQuestion, setListRecommendationQuestion] = useState(false)
   const surveyVisit = useRef<{ id: string; nodeId: string; stages: Set<SurveyLearningStage> } | null>(null)
   const surveyStageTracking = useRef(false)
   const pendingVisit = useRef<{ key: string; id: string } | null>(null)
@@ -217,7 +219,8 @@ export default function App({
     setSurveyDraftAnswers({})
     surveyEvents.current = null
     setCompletionResearchSave(null)
-    recommendationDisplayId.current = null
+    setRecommendationDisplayId(null)
+    setListRecommendationQuestion(false)
     pendingVisit.current = null
     surveyVisit.current = null
     surveyStageTracking.current = false
@@ -324,6 +327,7 @@ export default function App({
       }
       const researchOpen = studyProgress !== null && !surveyIssued
       setResearchActive(researchOpen)
+      setListRecommendationQuestion(ten && researchOpen && studyProgress.listRecommendationQuestion === true)
       setMetricsScope(researchOpen ? scope : undefined)
       setSurveyError(studyUnavailable
         ? '研究用の記録を確認できませんでした。学習は続けられます。再ログインすると研究への参加状況を再確認できます。'
@@ -451,9 +455,10 @@ export default function App({
   const recordRecommendationDisplay = useCallback((display: RecommendationDisplay) => {
     const queue = surveyEvents.current
     const session = activeSession.current
-    recommendationDisplayId.current = display.candidates.length > 0 ? crypto.randomUUID() : null
-    if (!queue || !recommendationDisplayId.current) return
-    void queue.enqueue({ kind: 'display', id: recommendationDisplayId.current, data: display })
+    const id = display.candidates.length > 0 ? crypto.randomUUID() : null
+    setRecommendationDisplayId(id)
+    if (!queue || !id) return
+    void queue.enqueue({ kind: 'display', id, data: display })
       .catch(error => reportSurveyLogError(error, session))
   }, [reportSurveyLogError])
 
@@ -492,7 +497,9 @@ export default function App({
     }
   }
 
-  const handleStartLearning = (nodeId: string, entry: LearningEntry = 'list', errorReview = false, section?: string) => {
+  const handleStartLearning = (nodeId: string, source: LearningEntry | ListRecommendationAnswer = 'list', errorReview = false, section?: string) => {
+    const entry = typeof source === 'string' ? source : 'list'
+    const listAnswer = typeof source === 'object' ? source : undefined
     const samePractice = errorReview && phase === 'practice' && nodeId === progress.currentNodeId
     const enterLesson = () => {
       setStartSection(section ?? (ten && entry === 'recommendation' ? tenReviewSection(nodeId, routeState) : undefined))
@@ -504,16 +511,16 @@ export default function App({
       return
     }
     if (!isLearningNodeId(nodeId) || !canStartLearning(nodeId)) return
-    const displayId = entry === 'recommendation' ? recommendationDisplayId.current : undefined
+    const displayId = entry === 'recommendation' ? recommendationDisplayId : undefined
     if (displayId === null) return
     void withSurveyEvents({ kind: 'start', nodeId, entry }, async session => {
       const materialVersion = isTenNodeId(nodeId) ? tenMaterialVersion(nodeId) : resolveLearningMaterialWithVersion(nodeId)?.version
       const questionSetVersion = resolveQuizByNodeId(nodeId)?.questionSetVersion
-      const key = JSON.stringify([nodeId, entry, displayId, materialVersion, questionSetVersion])
+      const key = JSON.stringify([nodeId, source, displayId, materialVersion, questionSetVersion])
       const visit = pendingVisit.current?.key === key ? pendingVisit.current : { key, id: crypto.randomUUID() }
       pendingVisit.current = visit
       await logSurveyEvent(session, { kind: 'start', id: visit.id, data: {
-        node_id: nodeId, entry, display_id: displayId,
+        node_id: nodeId, entry, display_id: displayId, ...listAnswer,
         material_version: materialVersion, question_set_version: questionSetVersion,
       } })
       if (activeSession.current !== session) return
@@ -882,6 +889,12 @@ export default function App({
           )}
           onRecommendationStart={evaluateExperience || ten ? nodeId => handleStartLearning(nodeId, 'recommendation') : undefined}
           onRecommendationDisplay={evaluateExperience ? recordRecommendationDisplay : undefined}
+          listRecommendationQuestion={evaluateExperience && listRecommendationQuestion && recommendationDisplayId ? {
+            displayId: recommendationDisplayId,
+            onAnswer: (nodeId, answer) => handleStartLearning(nodeId, {
+              list_display_id: recommendationDisplayId, recommendation_influence: answer,
+            }),
+          } : undefined}
           onFinishLearning={surveyReady && evaluateExperience ? handleFinishLearning : undefined}
           surveySubmitted={evaluationSurvey?.answers != null}
           onViewSurvey={surveyReady && evaluationSurvey ? () => setPhase('post-learning-survey') : undefined}

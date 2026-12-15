@@ -63,6 +63,7 @@ function SignupConsent({ ten, choice, onChange, disabled }: {
           <ul className="space-y-2 pl-4" style={{ listStyleType: 'disc' }}>
             {ten ? <li>初回診断の回答、おすすめの単元、実際に学習した順番と進み具合、関連単元の希望と選択</li>
               : <li>初回診断の回答、推薦された単元、学習の進み具合、関連単元の希望と選択</li>}
+            {ten && <li>一覧からおすすめの単元を開くときは、おすすめに表示されたことが選択の理由かどうかを伺い、「はい」「いいえ」の回答を記録します。</li>}
             <li>確認テストの得点・合否・受験回数</li>
             {import.meta.env.VITE_LEARNING_CURRICULUM === 'experiment-ten' ? (
               <li>実践課題での取り組み</li>
