@@ -65,8 +65,8 @@ function roles(base: LearningMaterialDefinition): LearningMaterialSection[] {
           task: '「本を返す」を「花を買う」に書き換えた直後と、「追加」を押した直後で、一覧はそれぞれ何件でしょうか。',
           observe: '書き換えただけなら「水をやる」の一件です。「追加」を押すと、その時点の入力を読み取って「花を買う」を末尾に加えるので、二件になります。',
         },
-        paragraph('抜粋の最後の二行を読みましょう。`list.append(item);` は「一覧 `list` の末尾に新しい一件 `item` を加える」という処理です。次の行で入力欄の値 `field.value` を空の文字列 `\'\'` にします。'),
-        note('ボタンを押したことは、どこで分かる？', '「コード全体を見る」を開き、JavaScriptの最後の行を見ます。`click` はボタンを押した合図で、`addTask` はそのときに呼び出す関数です。操作と関数の結び付け方は第8章で扱います。'),
+        paragraph('抜粋の最後の二行を読みましょう。`list.append(item);` は「一覧 `list` の末尾に新しい一件 `item` を加える」という処理です。次の行の `field.value = \'\';` で入力欄を空にします。`\'\'` は、文字が一つもない **空文字列** を表します。'),
+        note('ボタンを押したことは、どこで分かる？', 'ボタンを押した合図も確かめたいときは、「コード全体を見る」を開いて、JavaScriptの最後の行を見てみましょう。`click` はボタンが押された合図です。`addTask` は、用事を加える処理をひとまとめにした **関数** の名前です。操作と関数の結び付け方は第8章で扱います。'),
       ],
     },
     {
@@ -129,9 +129,9 @@ function documentStructure(base: LearningMaterialDefinition): LearningMaterialSe
           task: '「用事メモ｜練習」と「今日のやること」のうち、プレビューに出るのはどちらですか。どのタグに囲まれていますか。',
           observe: '「今日のやること」です。`body` の中の `h1` が見出し、その下の `p` が説明です。`head` の中の `title` に書いた「用事メモ｜練習」は、この文書を単独で開いたときにタブに出る題名です。',
         },
-        paragraph('見本は教材のページに埋め込んであるので、教材を開いているタブの名前は変わりません。題名はコードの `title` の行で確かめます。'),
+        paragraph('見本は教材のページに埋め込んであるので、教材を開いているタブの題名は変わりません。題名はコードの `title` の行で確かめます。'),
       ],
-      troubleshooting: { symptom: '見出しを直してもタブの名前が変わりません。', hint: 'この見本の題名は、head の中の title で確認できます。' },
+      troubleshooting: { symptom: '見出しを直してもタブの題名が変わりません。', hint: 'この見本の題名は、head の中の title で確認できます。' },
     },
     {
       sectionId: 'html-810-document', title: '2.4　HTML文書の先頭から本文までをたどる',
@@ -149,13 +149,13 @@ function documentStructure(base: LearningMaterialDefinition): LearningMaterialSe
       ],
     },
     {
-      sectionId: 'html-810-close', title: '2.5　段落の中で大切な言葉だけを強調する',
+      sectionId: 'html-810-close', title: '2.5　段落の中で重要な部分を示す',
       blocks: [
         paragraph('「まず見本を読みます。」という一文の中で、特に大切なのは「見本」の二文字です。この部分だけを `strong` で囲むと、どこが重要かを伝えられます。'),
         paragraph('段落の `p` の中に `strong` を置くように、ある要素の内側に別の要素を入れる形を **入れ子** と呼びます。'),
         {
-          ...examples.get('04')!, title: '見本04　一文の中で強調が終わる位置',
-          task: '「を読みます。」は、強調した部分に含まれますか。終了タグが二つあるので、どちらが先に来るか確かめてください。',
+          ...examples.get('04')!, title: '見本04　重要な部分の終わりを示す位置',
+          task: '「を読みます。」は、`strong` で囲んだ部分に含まれますか。終了タグが二つあるので、どちらが先に来るか確かめてください。',
           observe: '「見本」の直後に `</strong>` があるので、通常はその二文字だけが太字になります。「を読みます。」も同じ段落の一部なので、`</p>` は句点の後にあります。',
         },
         paragraph('次は **誤った例** です。内側の `strong` を閉じる前に、外側の段落を閉じている箇所を探してください。'),
@@ -164,7 +164,7 @@ function documentStructure(base: LearningMaterialDefinition): LearningMaterialSe
       ],
     },
     {
-      sectionId: 'html-810-apply', title: '2.6　練習　タブの名前だけを変える',
+      sectionId: 'html-810-apply', title: '2.6　練習　タブの題名だけを変える',
       blocks: [
         paragraph('土曜日に図書館へ本を返しに行きます。いくつかのページを開いていても、週末の用事を書いたページがすぐに見つかるようにしましょう。'),
         { kind: 'code', language: 'html', content: '<head>\n  <title>用事の一覧</title>\n</head>\n<body>\n  <h1>今日のやること</h1>\n  <p>本を返す</p>\n</body>' },
@@ -216,7 +216,7 @@ function lists(base: LearningMaterialDefinition): LearningMaterialSection[] {
         {
           ...examples.get('07')!, title: '見本07　最初の用事を入れる前の一覧',
           task: '説明の下に箇条書きの点はいくつありますか。最後の行にある、一覧の開始タグと終了タグの間を調べましょう。',
-          observe: '点は一つもありません。`<ul id="task-list">` の直後で `</ul>` が一覧を閉じています。中にはまだ一件分の `li` がありません。',
+          observe: '点は付いていません。`<ul id="task-list">` のすぐ後に `</ul>` があり、その間に `li` が一つもないからです。',
         },
         paragraph('`id` は、同じ文書の中で一つの要素を見分けるための属性です。この一覧に付けた `task-list` という名前は、ほかの要素の `id` には使いません。'),
         paragraph('ここに二件を書き足しました。「本を返す」の行のすぐ上とすぐ下にある終了タグを見比べてください。'),
@@ -241,11 +241,11 @@ export const introChecks = {
     choices: ['HTML', 'CSS', 'JavaScript'],
     key: 2,
     hint: '見本01でボタンを押したとき、一覧に一件追加したのはどの言語の処理でしたか。',
-    why: 'ボタンを押すたびに変わるのは件数です。一件を追加した後で新しい件数を表示する処理も、JavaScriptで書けます。',
+    why: '「追加」を押して用事が一件増えたら、新しい件数を表示します。この処理もJavaScriptで書けます。',
     review: '1.4',
   },
   '2.6': {
-    prompt: 'タブの名前だけを「週末の予定」に変えます。どの文字を書き換えますか。',
+    prompt: 'タブの題名だけを「週末の予定」に変えます。どの文字を書き換えますか。',
     choices: ['今日のやること', '用事の一覧', '本を返す'],
     key: 1,
     hint: '見本03のプレビューに出なかった題名は、どの要素の中にありましたか。',

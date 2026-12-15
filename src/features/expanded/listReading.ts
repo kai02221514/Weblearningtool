@@ -51,7 +51,7 @@ export function listReading(base: LearningMaterialDefinition): LearningMaterialD
           kind: 'table', headers: ['探すもの', '手がかり', 'この欄での書き方'],
           rows: [
             ['画面の入力欄', '`id` の前に `#` を付ける', "`document.querySelector('#task-text')`"],
-            ['送信した用事', '`name` の値をそのまま使う', "`data.get('task')`"],
+            ['フォームに入力した用事の値', '`name` の値をそのまま使う', "`data.get('task')`"],
           ],
         },
         { kind: 'paragraph', summary: '送信するたびに FormData を作るのはなぜ？', content: '`data` に入るのは、作った時点での値です。後から欄を書き換えても、すでに作った `data` は変わりません。新しい入力を読むため、送信のたびに作り直します。' },
