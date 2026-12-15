@@ -1,3 +1,4 @@
+import { DiagnosisFixedError } from './diagnosisFixedError'
 import { TEN_CATALOG_VERSION, TEN_CURRICULUM } from '../domain/tenCurriculum'
 import { learnerFetch, type LearnerAccess } from './learnerSession'
 import {
@@ -109,6 +110,9 @@ async function requestEdgeFunction<T>(
 
   const result = await parseResponse(response)
 
+  if (response.status === 409 && path === '/diagnosis' && result.code === 'DIAGNOSIS_FIXED') {
+    throw new DiagnosisFixedError()
+  }
   if (!response.ok) {
     throw new Error(`${getErrorMessage(result, fallbackError)} (HTTP ${response.status})`)
   }

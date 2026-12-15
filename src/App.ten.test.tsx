@@ -9,6 +9,8 @@ import { chapterQuestions } from './features/expanded/chapterQuestions'
 import { completePractice, passQuiz, visitOrder } from './App.ten.steps'
 import { chapters } from './features/expanded/model'
 import { completeUnitWithMetacognition } from './utils/metacognition'
+import { getDiagnosis, saveDiagnosis } from './utils/auth'
+import { DiagnosisFixedError } from './utils/diagnosisFixedError'
 import { TenEditionGate } from './components/TenEditionGate'
 import { PostLearningSurvey } from './components/PostLearningSurvey'
 
@@ -20,7 +22,8 @@ vi.mock('./utils/auth', () => ({
     success: true, accessToken: 'synthetic', userId: 'synthetic-test',
     email: 'example@example.invalid', displayName: '合成データ',
   }),
-  getDiagnosis: async () => ({ status: 'incomplete', reason: 'missing' }),
+  getDiagnosis: vi.fn(async () => ({ status: 'incomplete', reason: 'missing' })),
+  saveDiagnosis: vi.fn(),
 }))
 vi.mock('./utils/learningProgress', () => ({
   learningProgressEnabled: false, loadCompletedNodes: async () => [],
@@ -63,16 +66,30 @@ it('identifies both formats on the last subject-specific practice without changi
   expect(screen.getByText(/入力フォーム.*（コード編集）/)).toBeTruthy()
 })
 
-async function login(skip: boolean, completed: readonly string[], options: { ask?: boolean; failStart?: boolean } = {}) {
+async function login(skip: boolean, completed: readonly string[], options: {
+  ask?: boolean
+  failStart?: boolean
+  needsInitial?: boolean
+  initialSave?: () => Response
+  issued?: boolean
+} = {}) {
   const events: { p_kind: string; p_id: string; p_data: Record<string, unknown> }[] = []
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     const operation = String(url).split('/').at(-1)
-    if (operation === 'get_experiment_survey') return Response.json(null)
+    if (operation === 'get_experiment_survey') return Response.json(options.issued ? {
+      id: 'issued-ticket', version: 'follow-up/6', answers: null,
+      questions: [{ id: 'app_usability', available: true, text: '使いやすかったですか？' }],
+      scale: [{ value: 3, label: 'どちらともいえない' }],
+    } : null)
     if (operation === 'get_experiment_progress') return Response.json({
-      diagnosis: { programming_experience: skip ? 'yes' : 'no', rule_confidence: 'partial', knowledge_concept: 'roles_correct' },
+      diagnosis: options.needsInitial ? null
+        : { programming_experience: skip ? 'yes' : 'no', rule_confidence: 'partial', knowledge_concept: 'roles_correct' },
       completed_node_ids: completed, survey_stage_tracking: true, metrics_scope: 'scope',
       list_recommendation_question: options.ask,
+      needs_initial_assessment: options.needsInitial, survey_issued: options.issued,
     })
+    if (operation === 'answer_initial_assessment' && options.initialSave) return options.initialSave()
+    if (operation === 'logout?scope=local') return new Response(null, { status: 204 })
     if (operation === 'log_experiment_survey_event' || operation === 'record_learning_metric') {
       events.push(JSON.parse(String(init?.body)))
       if (options.failStart && events.at(-1)?.p_kind === 'start' && events.filter(e => e.p_kind === 'start').length === 1) {
@@ -89,6 +106,117 @@ async function login(skip: boolean, completed: readonly string[], options: { ask
   await user.click(screen.getByRole('button', { name: 'ログインする' }))
   return { user, events }
 }
+
+const firstDiagnosis = {
+  answers: { programming_experience: 'no', rule_confidence: 'none', knowledge_concept: 'roles_unknown' },
+  diagnosisVersion: 'diagnosis-k/v2', completedAt: '2026-12-15T00:00:00Z', updatedAt: '2026-12-15T00:00:00Z',
+} as const
+
+function diagnosisWrites() {
+  return vi.mocked(fetch).mock.calls
+    .filter(([url]) => /\/(answer_initial_assessment|save_experiment_diagnosis)$/.test(String(url)))
+    .map(([, init]) => JSON.parse(String(init?.body)))
+}
+
+async function answerDiagnosis(user: ReturnType<typeof userEvent.setup>) {
+  const fields = await screen.findAllByRole('combobox')
+  for (const [index, key] of ['い', 'ほ', '分'].entries()) fireEvent.keyDown(fields[index], { key })
+  await user.click(screen.getByRole('button', { name: '診断を保存して推薦を見る' }))
+}
+
+it('warns before the first save and retries only the fixed research answers after an interrupted save', async () => {
+  vi.mocked(saveDiagnosis).mockResolvedValueOnce(firstDiagnosis)
+  const initialSave = vi.fn(() => new Response(null, { status: 204 }))
+    .mockReturnValueOnce(new Response(null, { status: 503 }))
+  const { user } = await login(false, [], { needsInitial: true, initialSave })
+  expect(await screen.findByText(/保存後は回答を変更できません/)).toBeTruthy()
+  expect(screen.queryByText(/後から診断に再回答/)).toBeNull()
+  await answerDiagnosis(user)
+  expect(await screen.findByText(/研究用の初回診断の保存を確認できませんでした/)).toBeTruthy()
+  expect(screen.getAllByRole('combobox').every(field => field.hasAttribute('disabled'))).toBe(true)
+  await user.click(screen.getByRole('button', { name: '保存済みの回答を再送する' }))
+  await screen.findByTestId('route-recommendation-html-900')
+  expect(screen.queryByRole('button', { name: /診断に回答/ })).toBeNull()
+  expect(saveDiagnosis).toHaveBeenCalledTimes(1)
+  expect(diagnosisWrites()).toEqual(Array(2).fill({
+    p_scope: 'scope', p_programming_experience: 'no', p_rule_confidence: 'none', p_knowledge_concept: 'roles_unknown',
+  }))
+})
+
+it('resumes an interrupted initial save after login without accepting different answers', async () => {
+  vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: firstDiagnosis })
+  const { user } = await login(false, [], { needsInitial: true, initialSave: () => new Response(null, { status: 204 }) })
+  const retry = await screen.findByRole('button', { name: '保存済みの回答を再送する' })
+  expect(screen.getAllByRole('combobox').every(field => field.hasAttribute('disabled'))).toBe(true)
+  await user.click(retry)
+  await screen.findByTestId('route-recommendation-html-900')
+  expect(saveDiagnosis).not.toHaveBeenCalled()
+  expect(diagnosisWrites()).toEqual([{
+    p_scope: 'scope', p_programming_experience: 'no', p_rule_confidence: 'none', p_knowledge_concept: 'roles_unknown',
+  }])
+})
+
+it('only resends the same answers when the personal save response is lost', async () => {
+  vi.mocked(saveDiagnosis).mockRejectedValueOnce(new Error('診断の保存に失敗しました')).mockResolvedValueOnce(firstDiagnosis)
+  const { user } = await login(false, [], { needsInitial: true, initialSave: () => new Response(null, { status: 204 }) })
+  await answerDiagnosis(user)
+  const retry = await screen.findByRole('button', { name: '同じ回答を再送する' })
+  expect(screen.getAllByRole('combobox').every(field => field.hasAttribute('disabled'))).toBe(true)
+  expect(diagnosisWrites()).toEqual([])
+  await user.click(retry)
+  await screen.findByTestId('route-recommendation-html-900')
+  expect(vi.mocked(saveDiagnosis).mock.calls.map(([answers]) => answers)).toEqual([firstDiagnosis.answers, firstDiagnosis.answers])
+  expect(diagnosisWrites()).toHaveLength(1)
+})
+
+it('recovers an incompatible personal copy using only the valid research answers', async () => {
+  const answers = { programming_experience: 'yes', rule_confidence: 'partial', knowledge_concept: 'roles_correct' } as const
+  vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'incomplete', reason: 'incompatible' })
+  vi.mocked(saveDiagnosis).mockResolvedValueOnce({ ...firstDiagnosis, answers })
+  const { user } = await login(true, [])
+  const retry = await screen.findByRole('button', { name: '保存済みの回答を再送する' })
+  expect(screen.getAllByRole('combobox').every(field => field.hasAttribute('disabled'))).toBe(true)
+  await user.click(retry)
+  await screen.findByTestId('route-recommendation-html-910')
+  expect(saveDiagnosis).toHaveBeenCalledWith(answers, expect.anything())
+  expect(diagnosisWrites()).toEqual([])
+})
+
+it.each(['personal', 'research'])('requires a new login after a concurrent %s save', async copy => {
+  if (copy === 'personal') vi.mocked(saveDiagnosis).mockRejectedValueOnce(new DiagnosisFixedError())
+  else vi.mocked(saveDiagnosis).mockResolvedValueOnce(firstDiagnosis)
+  const { user } = await login(false, [], {
+    needsInitial: true,
+    initialSave: () => Response.json({ code: 'PT409', message: 'Diagnosis is already fixed' }, { status: 409 }),
+  })
+  await answerDiagnosis(user)
+  expect(await screen.findByText(/初回診断はすでに保存されています/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /診断を保存|回答を再送/ })).toBeNull()
+  expect(screen.getAllByRole('combobox').every(field => field.hasAttribute('disabled'))).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'ログイン画面へ戻る' }))
+  await screen.findByRole('button', { name: 'ログインする' })
+})
+
+it('blocks inconsistent current diagnoses without replacing either copy', async () => {
+  vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: firstDiagnosis })
+  await login(true, [])
+  expect(await screen.findByText(/研究用の記録が一致しません/)).toBeTruthy()
+  expect(screen.queryByRole('combobox')).toBeNull()
+  expect(saveDiagnosis).not.toHaveBeenCalled()
+  expect(diagnosisWrites()).toEqual([])
+})
+
+it('reopens an issued survey even if the current diagnosis would require the previously skipped introduction', async () => {
+  vi.mocked(getDiagnosis).mockResolvedValueOnce({ status: 'complete', diagnosis: firstDiagnosis })
+  const { user } = await login(true, TEN_NODE_IDS.slice(1), { issued: true })
+  await screen.findByRole('heading', { name: '学習後アンケート' })
+  await user.click(screen.getByRole('button', { name: '学習一覧へ戻る' }))
+  expect(screen.queryByRole('button', { name: /診断に回答/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'アンケートの回答に戻る' }))
+  expect(await screen.findByText('使いやすかったですか？')).toBeTruthy()
+  expect(saveDiagnosis).not.toHaveBeenCalled()
+  expect(diagnosisWrites()).toEqual([])
+})
 
 it.each([['はい', 'yes'], ['いいえ', 'no']])('records %s against the current recommendation without changing the list entry', async (label, answer) => {
   const { user, events } = await login(false, ['html-900', 'html-910'], { ask: true })

@@ -31,13 +31,14 @@ interface SignupSurveyProps {
   experimentCurriculum?: boolean
   needsNewDiagnosis?: boolean
   newConsentPeriod?: boolean
+  fixedDiagnosis?: boolean
   onCancel?: () => void
   onReturnToLogin?: () => void
 }
 
 export function SignupSurvey({
   userName, accessToken, onComplete, initialAnswers, onCancel, onReturnToLogin, saveAnswers,
-  preview = false, experimentCurriculum = false, needsNewDiagnosis = false, newConsentPeriod = false,
+  preview = false, experimentCurriculum = false, needsNewDiagnosis = false, newConsentPeriod = false, fixedDiagnosis = false,
 }: SignupSurveyProps) {
   const questionConfig = experimentCurriculum ? experimentDiagnosisQuestions : standardDiagnosisQuestions
   const [formData, setFormData] = useState<SurveyData>(() =>
@@ -45,9 +46,13 @@ export function SignupSurvey({
   )
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [saveFailure, setSaveFailure] = useState<'retry' | 'conflict' | null>(null)
+  const requiresLogin = saveFailure === 'conflict'
+  const fixedAnswers = fixedDiagnosis && Boolean(initialAnswers)
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault()
+    if (isLoading || requiresLogin) return
     setError('')
     
     const unanswered = questionConfig.find(question => !formData[question.id])
@@ -76,6 +81,7 @@ export function SignupSurvey({
         : (await saveDiagnosis(validation.data, accessToken)).answers
       onComplete(answers)
     } catch (err: unknown) {
+      if (fixedDiagnosis) setSaveFailure(err instanceof Error && err.name === 'DiagnosisFixedError' ? 'conflict' : 'retry')
       setError(err instanceof Error ? err.message : '診断の保存に失敗しました')
     } finally {
       setIsLoading(false)
@@ -92,7 +98,10 @@ export function SignupSurvey({
             </div>
             <CardTitle className="text-2xl">{onCancel ? '診断に再回答する' : '初回診断（必須）'}</CardTitle>
             <CardDescription className="text-base mt-2">
-              {preview ? '3問に答えると、学習の開始位置と次のおすすめを確認できます。' : newConsentPeriod
+              {requiresLogin ? '保存済みの初回診断と回答が異なります。'
+                : fixedAnswers ? '保存済みの初回診断と同じ回答で手続きを続けてください。'
+                : saveFailure === 'retry' ? '同じ回答で再送できます。ログインし直すと保存状況を確認できます。'
+                : preview ? '3問に答えると、学習の開始位置と次のおすすめを確認できます。' : newConsentPeriod
                 ? '今回の研究参加後の初回診断です。学習の開始位置を決める3問にお答えください。'
                 : needsNewDiagnosis
                 ? '教材に合わせて診断の内容を更新しました。もう一度3問にお答えください。完了した単元の記録は引き継がれます。'
@@ -105,7 +114,10 @@ export function SignupSurvey({
               <Alert>
                 <CheckCircle className="h-4 w-4" />
                 <AlertDescription>
-                  {preview ? '試読中の回答は画面を閉じると消えます。' : newConsentPeriod ? 'この3問の回答を研究用の初回記録として保存します。後から診断に再回答しても、初回記録は変わりません。'
+                  {fixedDiagnosis ? newConsentPeriod
+                    ? 'この3問の回答を研究用の初回記録として保存します。保存後は回答を変更できません。'
+                    : '初回診断の回答は保存後に変更できません。'
+                    : preview ? '試読中の回答は画面を閉じると消えます。' : newConsentPeriod ? 'この3問の回答を研究用の初回記録として保存します。後から診断に再回答しても、初回記録は変わりません。'
                     : 'この診断で保存するのは、開始判定に必要な以下の3項目だけです。'}
                 </AlertDescription>
               </Alert>
@@ -124,7 +136,7 @@ export function SignupSurvey({
                     </div>
                   )}
                   <Select
-                    disabled={isLoading}
+                    disabled={isLoading || fixedAnswers || saveFailure !== null}
                     value={String(formData[question.id] ?? '')}
                     onValueChange={(value) => setFormData(prev => ({ ...prev, [question.id]: value }))}
                   >
@@ -151,10 +163,14 @@ export function SignupSurvey({
                 </Alert>
               )}
               
-              <Button type="submit" className="w-full" size="lg" disabled={isLoading}>
-                {preview ? '診断結果とおすすめを見る' : isLoading ? '診断を保存しています...' : '診断を保存して推薦を見る'}
-                <ArrowRight className="w-4 h-4 ml-2" />
-              </Button>
+              {!requiresLogin && (
+                <Button type="submit" className="w-full" size="lg" disabled={isLoading}>
+                  {preview ? '診断結果とおすすめを見る' : isLoading ? '診断を保存しています...'
+                    : fixedAnswers ? '保存済みの回答を再送する'
+                    : saveFailure === 'retry' ? '同じ回答を再送する' : '診断を保存して推薦を見る'}
+                  <ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
+              )}
               {onCancel && (
                 <Button type="button" variant="outline" className="w-full" onClick={onCancel} disabled={isLoading}>
                   変更せず学習一覧へ戻る

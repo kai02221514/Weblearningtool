@@ -96,6 +96,17 @@ describe('curriculum-specific diagnosis restoration', () => {
     await expect(saveDiagnosis({ ...answers, knowledge_concept: 'roles_unknown' }, 'token')).rejects.toThrow(/版と回答/)
   })
 
+  it('distinguishes a conflicting first diagnosis from a closed survey', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ code: 'DIAGNOSIS_FIXED' }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: 'PT409', message: 'Diagnosis is already fixed' }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ code: 'PT409', message: 'Learning has ended' }, { status: 409 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(saveDiagnosis(answers, 'token')).rejects.toMatchObject({ name: 'DiagnosisFixedError' })
+    await expect(saveExperimentDiagnosis(answers, 'token', 'scope')).rejects.toThrow(/ログインし直して/)
+    await expect(saveExperimentDiagnosis(answers, 'token', 'scope')).rejects.toThrow(/学習は終了済み/)
+  })
+
   it('uses only three answers in both stores and preserves study completion and survey state', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(Response.json({ success: true, status: 'complete', diagnosis }))

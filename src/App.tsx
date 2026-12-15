@@ -153,6 +153,10 @@ export default function App({
   const [diagnosisError, setDiagnosisError] = useState<{ message: string; canRetry: boolean } | null>(null)
   const [needsNewDiagnosis, setNeedsNewDiagnosis] = useState(false)
   const [savedDiagnosisAnswers, setSavedDiagnosisAnswers] = useState<DiagnosisAnswers | null>(null)
+  const [pendingDiagnosis, setPendingDiagnosis] = useState<{
+    answers: DiagnosisAnswers
+    target: 'personal' | 'research' | 'both'
+  } | null>(null)
   const [dashboardNotice, setDashboardNotice] = useState<DashboardNotice>(null)
   const [evaluationSurvey, setEvaluationSurvey] = useState<ExperimentSurvey | null>(null)
   const [metricsScope, setMetricsScope] = useState<string>()
@@ -177,7 +181,8 @@ export default function App({
   const [researchActive, setResearchActive] = useState(false)
   const [metacognition, setMetacognition] = useState<MetacognitionRecord[]>([])
   const studyMode = experimentMode && !submissionMode
-  const surveyReady = completedRequiredUnits(routeState)
+  const fixedDiagnosis = ten && studyMode
+  const surveyReady = (fixedDiagnosis && evaluationSurvey !== null) || completedRequiredUnits(routeState)
   const evaluateExperience = studyMode && experimentSurveyEnabled && researchActive && !evaluationSurvey
   const [progress, setProgress] = useState<Progress>(() => createInitialProgress(learningNodes))
   const [returnPracticeId, setReturnPracticeId] = useState<string | null>(null)
@@ -268,28 +273,38 @@ export default function App({
       ])
       if (activeSession.current !== accessToken) return
 
-      // A missing personal diagnosis may be the first answer after signup.
-      // Only an explicit denial confirms that it should stay personal.
+      const personalAnswers = personal.status === 'complete'
+        && isDiagnosisForCurriculum(personal.diagnosis.answers, experimentCurriculum)
+        ? personal.diagnosis.answers : null
+      // Before accepting answers, check whether a fixed research copy already exists.
       if (experimentCurriculum && experimentSurveyEnabled && studyUnavailable
-        && personal.status === 'incomplete' && personal.reason === 'missing') {
+        && (fixedDiagnosis ? !personalAnswers : personal.status === 'incomplete' && personal.reason === 'missing')) {
         throw new Error('研究への参加状況を確認できませんでした。初回診断の前にもう一度確認してください。')
       }
 
       const scope = experimentCurriculum && experimentSurveyEnabled ? studyProgress?.metricsScope : undefined
-      const requireInitial = scope && studyProgress?.needsInitialAssessment
-      const ownDiagnosis = !requireInitial && personal.status === 'complete'
-        && isDiagnosisForCurriculum(personal.diagnosis.answers, experimentCurriculum)
-        ? personal.diagnosis.answers : null
-      const studyDiagnosis = !requireInitial && studyProgress?.diagnosis
+      const studyAnswers = studyProgress?.diagnosis
         && isDiagnosisForCurriculum(studyProgress.diagnosis, experimentCurriculum)
         ? studyProgress.diagnosis : null
       // A build without the survey UI never loads the ticket itself.
       let surveyIssued = survey !== null || studyProgress?.surveyIssued === true
-      if (studyProgress && ownDiagnosis && !surveyIssued && (
-        studyDiagnosis?.programming_experience !== ownDiagnosis.programming_experience ||
-        studyDiagnosis?.rule_confidence !== ownDiagnosis.rule_confidence ||
-        studyDiagnosis?.knowledge_concept !== ownDiagnosis.knowledge_concept
-      )) {
+      const requireInitial = scope && studyProgress?.needsInitialAssessment && !(fixedDiagnosis && surveyIssued)
+      const ownDiagnosis = requireInitial ? null : personalAnswers
+      const studyDiagnosis = requireInitial ? null : studyAnswers
+      const differentAnswers = personalAnswers && (
+        studyAnswers?.programming_experience !== personalAnswers.programming_experience ||
+        studyAnswers?.rule_confidence !== personalAnswers.rule_confidence ||
+        studyAnswers?.knowledge_concept !== personalAnswers.knowledge_concept
+      )
+      if (fixedDiagnosis && !surveyIssued && studyAnswers && differentAnswers) {
+        setDiagnosisError({
+          message: '保存済みの初回診断と研究用の記録が一致しません。研究担当者にご連絡ください。',
+          canRetry: false,
+        })
+        setPhase('diagnosis-error')
+        return
+      }
+      if (studyProgress && ownDiagnosis && !surveyIssued && differentAnswers) {
         try {
           await saveExperimentDiagnosis(ownDiagnosis, accessToken)
         } catch (error) {
@@ -297,6 +312,8 @@ export default function App({
           if (error instanceof ExperimentLearningEndedError) {
             // Another session finished learning after the progress read.
             surveyIssued = true
+          } else if (fixedDiagnosis && !isResearchAccessDenied(error)) {
+            throw error
           } else {
             studyUnavailable = !isResearchAccessDenied(error)
             studyProgress = null
@@ -305,10 +322,13 @@ export default function App({
         if (activeSession.current !== accessToken) return
       }
 
-      // Only use the research copy to recover a missing answer. An incompatible
-      // personal response requires a fresh diagnosis, even after survey issuance.
+      // A partial save in the ten-chapter edition can only be retried with the same answers.
       const diagnosis = ownDiagnosis ?? (personal.status === 'incomplete' && personal.reason === 'missing' && studyProgress
         ? studyDiagnosis : null)
+      if (fixedDiagnosis && !diagnosis) {
+        if (personalAnswers) setPendingDiagnosis({ answers: personalAnswers, target: 'research' })
+        else if (studyAnswers) setPendingDiagnosis({ answers: studyAnswers, target: requireInitial ? 'both' : 'personal' })
+      }
       setNeedsNewDiagnosis(experimentCurriculum && !diagnosis
         && (personal.status === 'complete' || personal.reason === 'incompatible' || Boolean(studyProgress?.diagnosis)))
       const activeNodeIds = new Set(learningNodes.map(node => node.id))
@@ -347,12 +367,12 @@ export default function App({
         setSavedDiagnosisAnswers(diagnosis)
         setDashboardNotice('diagnosis-restored')
       }
-      setPhase(survey && completedRequiredUnits(nextRoute) ? 'post-learning-survey' : diagnosis ? 'dashboard' : 'survey')
+      setPhase(survey && (fixedDiagnosis || completedRequiredUnits(nextRoute)) ? 'post-learning-survey' : diagnosis ? 'dashboard' : 'survey')
     } catch (error: unknown) {
       if (activeSession.current !== accessToken) return
       setDiagnosisError({
         message: error instanceof Error ? error.message : '診断状態の取得に失敗しました',
-        canRetry: !(error instanceof ExperimentAccessError),
+        canRetry: !(error instanceof ExperimentAccessError) && !(error instanceof Error && error.name === 'DiagnosisFixedError'),
       })
       setPhase('diagnosis-error')
     }
@@ -366,14 +386,21 @@ export default function App({
   }
 
   const saveCurrentDiagnosis = async (answers: DiagnosisAnswers, accessToken: LearnerAccess) => {
-    const personal = await saveDiagnosis(answers, accessToken)
-    if (researchActive && !evaluationSurvey) {
+    const submitted = pendingDiagnosis?.answers ?? answers
+    const saved = pendingDiagnosis?.target === 'research' ? submitted : (await saveDiagnosis(submitted, accessToken)).answers
+    if (activeSession.current !== accessToken) throw new Error('ログインし直してください。')
+    if (researchActive && !evaluationSurvey && pendingDiagnosis?.target !== 'personal') {
+      if (fixedDiagnosis) setPendingDiagnosis({ answers: saved, target: 'research' })
       try {
-        await saveExperimentDiagnosis(answers, accessToken, metricsScope)
+        await saveExperimentDiagnosis(saved, accessToken, metricsScope)
       } catch (error) {
         if (error instanceof ExperimentAccessError && error.status === 401) throw error
+        if (error instanceof Error && error.name === 'DiagnosisFixedError') throw error
         if (activeSession.current === accessToken) {
           const unavailable = !isResearchAccessDenied(error) && !(error instanceof ExperimentLearningEndedError)
+          if (unavailable && fixedDiagnosis) {
+            throw new Error('研究用の初回診断の保存を確認できませんでした。保存済みの回答を再送してください。')
+          }
           if (unavailable && metricsScope && !savedDiagnosisAnswers) {
             throw new Error('研究用の初回診断の保存を確認できませんでした。回答はそのままでもう一度保存してください。')
           }
@@ -384,10 +411,12 @@ export default function App({
         }
       }
     }
-    return personal.answers
+    if (activeSession.current !== accessToken) throw new Error('ログインし直してください。')
+    return saved
   }
 
   const handleSurveyComplete = (answers: DiagnosisAnswers) => {
+    setPendingDiagnosis(null)
     setNeedsNewDiagnosis(false)
     setSavedDiagnosisAnswers(answers)
     setRouteState(prev => applyDiagnosis(prev, pickRouteDiagnosisAnswers(answers), previousIntroFailure.current))
@@ -760,6 +789,7 @@ export default function App({
     setDiagnosisError(null)
     setDashboardNotice(null)
     setSavedDiagnosisAnswers(null)
+    setPendingDiagnosis(null)
     setProgress(createInitialProgress(learningNodes))
     setPhase('auth')
   }
@@ -860,13 +890,14 @@ export default function App({
           preview={preview}
           experimentCurriculum={experimentCurriculum}
           needsNewDiagnosis={needsNewDiagnosis}
-          newConsentPeriod={Boolean(metricsScope && !savedDiagnosisAnswers)}
+          newConsentPeriod={Boolean(metricsScope && !savedDiagnosisAnswers && pendingDiagnosis?.target !== 'personal')}
           onComplete={handleSurveyComplete}
           userName={userData?.displayName || 'ユーザー'}
           accessToken={userData?.accessToken || ''}
           saveAnswers={preview ? async answers => answers : studyMode ? saveCurrentDiagnosis : undefined}
-          initialAnswers={savedDiagnosisAnswers ?? undefined}
-          onCancel={savedDiagnosisAnswers ? handleDashboard : undefined}
+          fixedDiagnosis={fixedDiagnosis}
+          initialAnswers={pendingDiagnosis?.answers ?? savedDiagnosisAnswers ?? undefined}
+          onCancel={!fixedDiagnosis && savedDiagnosisAnswers ? handleDashboard : undefined}
           onReturnToLogin={experimentMode && !savedDiagnosisAnswers ? handleReturnToLogin : undefined}
         />
       )
@@ -904,7 +935,7 @@ export default function App({
             : undefined}
           surveyError={surveyError}
           onViewReflections={handleViewReflections}
-          onTakeSurvey={handleTakeSurvey}
+          onTakeSurvey={fixedDiagnosis ? undefined : handleTakeSurvey}
           onReturnToLogin={preview ? () => window.location.reload() : evaluateExperience ? () => {
             void withSurveyEvents({ kind: 'logout' }, async () => handleReturnToLogin(), () => setLogoutSaveFailed(true))
           } : handleReturnToLogin}
