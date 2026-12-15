@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { projects } from './Transfer'
+import { checkPracticeSource } from '../practice/practiceSourceCheck'
+import { Course } from './Course'
+import { chapters, pages, groups, lessons, check, source, preview, type Lesson } from './model'
+import { EXPERIMENT_MATERIAL_VERSION } from '../material/pilotMaterials'
+
+afterEach(() => {
+  cleanup()
+  document.body.replaceChildren()
+  history.replaceState(null, '', '/')
+  vi.restoreAllMocks()
+})
+
+it('keeps base lessons separate and provides unique, reachable pages and prior review targets', () => {
+  expect(EXPERIMENT_MATERIAL_VERSION).toBe('experiment-lessons/v13')
+  expect(chapters.map(c => c.material.sections.length)).toEqual([5, 6, 5, 5, 7, 6, 5, 5])
+  expect(new Set(pages.map(p => p.id)).size).toBe(pages.length)
+  expect(lessons).toHaveLength(20)
+  expect(groups.flatMap(g => g.ids)).toEqual(lessons.map(l => l.id))
+  for (const group of groups) {
+    const members = lessons.filter(l => group.ids.includes(l.id))
+    expect(members.length).toBeLessThanOrEqual(2)
+    expect(new Set(members.map(l => l.chapter)).size).toBe(1)
+    expect(members.flatMap(l => l.goals).length).toBeLessThanOrEqual(5)
+  }
+  for (const [goal, ids] of Object.entries({
+    基本タグ: ['tags', 'list'], フォーム: ['form'], id: ['id'], class: ['class', 'select'], セレクタ: ['select'],
+    ボックスモデル: ['space', 'width'], Flexbox: ['flex', 'axes'], 基本文法: ['types', 'branch', 'repeat'],
+    関数: ['function'], 配列: ['array', 'push', 'each'], オブジェクト: ['object', 'update', 'render'],
+  })) {
+    for (const id of ids) expect(lessons.find(l => l.id === id), goal).toBeDefined()
+  }
+  for (const c of chapters) {
+    const base = c.material.sections
+    const extra = c.extra
+    const prose = extra.map(l => [l.explain, l.predict, l.reason, l.quiz[0], ...l.quiz[1], l.quiz[3], l.task, l.result].join('').length)
+    const baseText = base.flatMap(s => [...s.blocks, ...s.answer ?? []]).map(b => {
+      if (b.kind === 'paragraph') return b.content
+      if (b.kind === 'table') return b.rows.flat().join('')
+      if (b.kind === 'list') return b.items.join('')
+      return b.kind === 'code' ? '' : b.task + b.observe
+    }).join('')
+    console.info('分量', c.number, baseText.length, extra.length, extra.flatMap(l => l.goals).length,
+      prose.reduce((a, b) => a + b, 0), Math.max(0, ...prose))
+  }
+})
+
+function run(l: Lesson, answer?: string) {
+  const code = source(l, answer)
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const doc = frame.contentDocument!
+  doc.body.innerHTML = code.html
+  if (code.css) {
+    const style = doc.createElement('style')
+    style.textContent = code.css
+    doc.head.append(style)
+  }
+  if (code.js) {
+    const script = doc.createElement('script')
+    script.textContent = code.js
+    doc.body.append(script)
+  }
+  return doc
+}
+
+const outcomes: Record<string, [string, string]> = {
+  types: ['21', '5'], branch: ['用事を入力', '散歩'], repeat: ['■■■', '■■■■'],
+  function: ['今日：返却', '明日：買い物'], object: ['返却', '散歩'],
+  update: ['前：false 後：true', '未完了'], array: ['掃除／全2件', '読書'],
+  push: ['掃除を取り消し、残り1件', '掃除'], each: ['掃除返却', '散歩洗濯'],
+}
+
+it.each(lessons)('$id has a worked example, separate question, bounded diagnostic and executable solution', lesson => {
+  const at = (id: string) => pages.findIndex(p => p.id === id)
+  expect(at(lesson.review)).toBeGreaterThanOrEqual(0)
+  expect(at(lesson.review)).toBeLessThan(at(lesson.id))
+  expect(lesson.goals.length).toBeGreaterThan(0)
+  expect(lesson.goals.length).toBeLessThanOrEqual(3)
+  expect(lesson.template.split('□')).toHaveLength(2)
+  const [prompt, choices, key, why] = lesson.quiz
+  expect(new Set(choices).size).toBe(3)
+  for (const value of [lesson.explain, lesson.predict, lesson.reason, prompt, choices[key], why,
+    lesson.task, lesson.result, lesson.mistake[1]]) expect(value.trim().length).toBeGreaterThan(0)
+  expect(check(lesson, '   ').state).toBe('empty')
+  expect(check(lesson, lesson.mistake[0]).state).toBe('mistake')
+  expect(check(lesson, '<script>1</script>').state).toBe('unknown')
+  const solution = check(lesson, ' ' + lesson.accept[0] + ' ')
+  if (solution.state !== 'correct') throw Error(lesson.id)
+  expect(solution.code).not.toContain('□')
+  for (const [i, answer] of [undefined, solution.code].entries()) {
+    const doc = run(lesson, answer)
+    const rendered = preview(source(lesson, answer))
+    expect(rendered).toContain("default-src 'none'")
+    expect(rendered).toContain(answer ?? lesson.html)
+    const style = (selector: string) => doc.defaultView!.getComputedStyle(doc.querySelector(selector)!)
+    switch (lesson.id) {
+      case 'tags': expect(doc.querySelector('h1')?.textContent).toBe(i ? '持ち物' : '週末'); break
+      case 'list': expect(doc.querySelectorAll(i ? 'ul > li' : 'ol > li')).toHaveLength(2); break
+      case 'form': expect(doc.querySelector('form')?.checkValidity()).toBe(false); break
+      case 'id': expect(doc.querySelector('label')?.control).toBe(doc.querySelector('input')); break
+      case 'class': expect(doc.querySelectorAll(i ? 'li.week' : 'li.today')).toHaveLength(i ? 2 : 1); break
+      case 'select': expect([...doc.querySelectorAll('p')].filter(el => doc.defaultView!.getComputedStyle(el).borderLeftWidth === '4px')).toHaveLength(2); break
+      case 'space': expect(style('.card').margin).toBe(i ? '20px' : '8px'); break
+      case 'width': expect(style('.fit').boxSizing).toBe('border-box'); break
+      case 'flex': expect(style('.row').display).toBe('flex'); expect(style('.row').gap).toBe(i ? '40px' : '24px'); break
+      case 'axes': expect(style('.row').justifyContent).toBe(i ? 'center' : 'space-between'); expect(style('.row').alignItems).toBe('center'); break
+      case 'render': {
+        const input = doc.querySelector('input')!
+        for (const title of ['散歩', '<b>洗濯</b>', '  ']) {
+          input.value = title
+          doc.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+          if (title.trim()) expect(input.value).toBe('')
+        }
+        expect([...doc.querySelectorAll('li')].map(li => li.textContent)).toEqual(['散歩', '<b>洗濯</b>'])
+        expect(doc.querySelector('b')).toBeNull()
+        break
+      }
+      default: expect(doc.querySelector('#out, #tasks')?.textContent).toBe(outcomes[lesson.id][i])
+    }
+  }
+})
+
+it('returns to a draft after review, supports keyboard submission and clears stale results', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  location.hash = 'id'
+  const user = userEvent.setup()
+  render(<Course />)
+  await user.click(screen.getByText('見本を実行する'))
+  expect(screen.getByTitle('見本の実行結果').getAttribute('sandbox')).toBe('')
+  await user.click(screen.getAllByRole('radio')[0])
+  await user.click(screen.getByText('答え合わせ'))
+  expect(screen.getByText(/もう一度考え/)).toBeTruthy()
+  await user.click(screen.getAllByRole('radio')[2])
+  await user.click(screen.getByText('答え合わせ'))
+  expect(screen.getByText(/正解です/)).toBeTruthy()
+  await user.type(screen.getByRole('textbox'), 'day{Enter}')
+  expect(screen.getByText(/day は入力値/)).toBeTruthy()
+  await user.click(screen.getByText(/復習する/))
+  await user.click(await screen.findByText('元の課題に戻る'))
+  const field = await screen.findByDisplayValue('day')
+  await user.clear(field)
+  await user.type(field, 'due{Enter}')
+  expect(screen.getByTitle('実践の実行結果').getAttribute('srcdoc')).toContain('for="due"')
+  await user.clear(field)
+  expect(screen.queryByTitle('実践の実行結果')).toBeNull()
+})
+
+it('opens all eight chapter quizzes and seven existing practice editors from the index', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  render(<Course />)
+  expect(screen.getAllByText(/基礎の確認テスト/)).toHaveLength(8)
+  for (const p of pages.filter(p => /^(quiz|practice)-/.test(p.id))) {
+    history.replaceState(null, '', '#' + p.id)
+    fireEvent(window, new Event('hashchange'))
+    expect(within(document.body).getAllByText(p.id.startsWith('quiz') ? /確認テスト/ : /条件を確認/).length).toBeGreaterThan(0)
+  }
+})
+
+it.each(projects)('checks syntax and executes the chapter $chapter transfer example', project => {
+  const code = project.start.replace(/^.*ここに書く.*$/m, project.example)
+  expect(checkPracticeSource(code)).toHaveLength(0)
+  const broken = code.replace(project.example, project.chapter === 4 ? '<label>期限</p>'
+    : project.chapter === 5 ? '.tools { width: 100px;' : 'const tasks = [')
+  expect(checkPracticeSource(broken).some(issue => issue.blocksCompletion)).toBe(true)
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const doc = frame.contentDocument!
+  doc.open()
+  doc.write(code)
+  doc.close()
+  if (project.chapter === 4) {
+    expect(doc.querySelector('label')?.control?.id).toBe('due')
+    expect(doc.querySelector('form')?.checkValidity()).toBe(false)
+  } else if (project.chapter === 5) {
+    const style = doc.defaultView!.getComputedStyle(doc.querySelector('.tools')!)
+    expect([style.width, style.boxSizing, style.display, style.gap, style.justifyContent])
+      .toEqual(['200px', 'border-box', 'flex', '12px', 'center'])
+  } else {
+    expect(doc.querySelector('#result')?.textContent).toBe('2件／返却')
+    const other = document.createElement('iframe')
+    document.body.append(other)
+    other.contentDocument!.write(code.replace('done: false', 'done: true'))
+    expect(other.contentDocument!.querySelector('#result')?.textContent).toBe('1件／散歩')
+  }
+})
+
+it.each(lessons)('checks both wrong choices and the key in $id', lesson => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  history.replaceState(null, '', '#' + lesson.id)
+  render(<Course />)
+  for (const [index, radio] of screen.getAllByRole('radio').entries()) {
+    fireEvent.click(radio)
+    fireEvent.click(screen.getByText('答え合わせ'))
+    expect(screen.getByText(index === lesson.quiz[2] ? /正解です/ : /もう一度考え/).textContent).toContain(lesson.quiz[3])
+  }
+})
