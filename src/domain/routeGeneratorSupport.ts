@@ -1,6 +1,7 @@
 // エラーIDに対応する教材ノードと優先度を参照する。
 import { getMvpErrorMapping } from "../data/errorMappings";
-import { EXPERIMENT_CATALOG_VERSION, EXPERIMENT_NODE_IDS } from "./experimentCurriculum";
+import { EXPERIMENT_CATALOG_VERSION, EXPERIMENT_NODE_IDS, type ExperimentNodeId } from "./experimentCurriculum";
+import { TEN_CATALOG_VERSION, TEN_NODE_IDS, TEN_INTRO_ID, toTenNodeId } from "./tenCurriculum";
 import { EXPERIMENT_PRACTICE_ERRORS } from "../features/practice/experimentErrorChecks";
 import { isLearningNodeId, MVP_NODE_IDS, type LearningNodeId } from "./mvpScope";
 import type {
@@ -53,12 +54,13 @@ interface ValidReflectionState {
   submittedAt: string;
 }
 
-// MVP_NODE_IDS内の位置を保持し、同点時に正式な教材順で並べられるようにする。
+// 同点時は各教材の正式な単元順で並べる。
+const allNodeIds = [...MVP_NODE_IDS, ...EXPERIMENT_NODE_IDS, ...TEN_NODE_IDS];
 const catalogOrder = new Map<string, number>(
-  [...MVP_NODE_IDS, ...EXPERIMENT_NODE_IDS].map((nodeId, index) => [nodeId, index]),
+  allNodeIds.map((nodeId, index) => [nodeId, index]),
 );
-// 各MVPノードに対応する正規の確認テストIDを、検索しやすいSetにする。
-const knownQuizIds = new Set([...MVP_NODE_IDS, ...EXPERIMENT_NODE_IDS].map((nodeId) => `quiz-${nodeId}`));
+// 各単元に対応する確認テストIDを検索できるようにする。
+const knownQuizIds = new Set(allNodeIds.map((nodeId) => `quiz-${nodeId}`));
 
 // 1ノード内に複数の理由がある場合の、理由表示の固定順。
 const reasonOrder: Record<RecommendationReasonCode, number> = {
@@ -102,8 +104,9 @@ export function warningList(
 
 // カタログがMVPの完全な前提グラフとして使えるか検査し、使えなければnullを返す。
 export function validateCatalog(catalog: RouteCatalog): ValidCatalog | null {
-  const nodeIds = catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_NODE_IDS : MVP_NODE_IDS;
-  // 版番号が空、またはノード数がMVPの12件と一致しなければ無効。
+  const nodeIds = catalog.catalogVersion === TEN_CATALOG_VERSION ? TEN_NODE_IDS
+    : catalog.catalogVersion === EXPERIMENT_CATALOG_VERSION ? EXPERIMENT_NODE_IDS : MVP_NODE_IDS;
+  // 版番号が空、またはその版の単元数と一致しなければ無効。
   if (
     catalog.catalogVersion.trim().length === 0 ||
     catalog.nodes.length !== nodeIds.length
@@ -291,13 +294,14 @@ export function currentErrorStates(
   const grouped = new Map<string, ValidErrorState[]>();
   let validInputCount = 0;
 
+  const target = (id: ExperimentNodeId) => catalog.prerequisitesByNodeId.has(TEN_INTRO_ID) ? toTenNodeId(id) : id;
   for (const entry of errorHistory) {
     // 対応表にないエラーIDは推薦先を決められないため、警告を残して無視する。
     const experiment = EXPERIMENT_PRACTICE_ERRORS.find(error => error.errorId === entry.errorId);
     const mapping = experiment ? {
       nodeRefs: [
-        { nodeId: experiment.directNodeId, priority: 1 },
-        ...experiment.auxiliaryNodeIds.map(nodeId => ({ nodeId, priority: 2 })),
+        { nodeId: target(experiment.directNodeId), priority: 1 },
+        ...experiment.auxiliaryNodeIds.map(nodeId => ({ nodeId: target(nodeId), priority: 2 })),
       ],
     } : getMvpErrorMapping(entry.errorId);
     if (!mapping || mapping.nodeRefs.some(ref => !catalog.prerequisitesByNodeId.has(ref.nodeId))) {

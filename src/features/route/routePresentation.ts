@@ -1,3 +1,4 @@
+import { toTenNodeId } from '../../domain/tenCurriculum'
 import { METACOGNITION_CONCEPTS } from '../learning/metacognition'
 import { EXPERIMENT_PRACTICE_ERRORS } from '../practice/experimentErrorChecks'
 import type {
@@ -75,10 +76,10 @@ export function formatRecommendationReason(reason: RecommendationReason, nodeId?
     }
   }
   if (reason.reasonCode === 'DIAGNOSIS_START' && Object.hasOwn(diagnosisReasons, reason.evidence.refId)) {
-    if (nodeId === 'html-810') {
+    if (nodeId === 'html-810' || nodeId === 'html-910') {
       return 'プログラミング経験と規則の理解があり、三つの言語の役割も正しく選べたため、導入を省いてHTMLの書き方から始めます。'
     }
-    if (nodeId === 'html-800') return 'まず、同じページでHTML・CSS・JavaScriptが何を担当するかを見てみましょう。'
+    if (nodeId === 'html-800' || nodeId === 'html-900') return 'まず、同じページでHTML・CSS・JavaScriptが何を担当するかを見てみましょう。'
     return diagnosisReasons[reason.evidence.refId as StartNodeRuleId]
   }
   if (reason.reasonCode === 'ERROR_REMEDIATION') {
@@ -92,7 +93,7 @@ export function formatRecommendationReason(reason: RecommendationReason, nodeId?
     }
     const error = EXPERIMENT_PRACTICE_ERRORS.find(item => item.errorId === reason.evidence.refId)
     if (error) {
-      return nodeId === error.directNodeId
+      return nodeId === error.directNodeId || nodeId === toTenNodeId(error.directNodeId)
         ? `実践課題で「${error.label}」が見つかったため、この単元を見直します。`
         : `実践課題で見つかった「${error.label}」に関係する基礎を見直します。`
     }

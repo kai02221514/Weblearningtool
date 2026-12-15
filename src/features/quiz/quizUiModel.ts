@@ -1,3 +1,5 @@
+import { isTenNodeId } from '../../domain/tenCurriculum'
+import { resolveTenQuiz } from './tenQuizCatalog'
 import { isExperimentNodeId } from '../../domain/experimentCurriculum'
 import { resolveExperimentQuiz } from './experimentQuizCatalog'
 import { isMvpNodeId, type LearningNodeId } from '../../domain/mvpScope'
@@ -32,6 +34,7 @@ const pilotQuizByNodeId = new Map<LearningNodeId, QuizDefinition>(
 )
 
 export function resolveQuizByNodeId(nodeId: string): QuizDefinition | null {
+  if (isTenNodeId(nodeId)) return resolveTenQuiz(nodeId)
   return isExperimentNodeId(nodeId) ? resolveExperimentQuiz(nodeId) : resolvePilotQuizByNodeId(nodeId)
 }
 
