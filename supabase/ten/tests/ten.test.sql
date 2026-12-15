@@ -1,4 +1,4 @@
--- Run after provision.sql and participant-signup.sql on an empty local ten-chapter stack.
+-- Run after provision, code-practice, participant-signup and app-survey on an empty local ten-chapter stack.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -36,23 +36,27 @@ select throws_ok($$select pg_temp.enroll(1,
   '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1"}')$$,
   '22023',null,'reject the previous checkbox screen even with both choices');
 select throws_ok($$select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}')$$,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}')$$,
+  '22023',null,'reject the previous ten-chapter screen');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/7","reflections":false,"catalog":"experiment-ten/v1","notice":"ten-prior/v2"}')$$,
   '22023',null,'never infer reflection consent');
 select throws_ok($$select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v0"}')$$,
+  '{"version":"follow-up-consent/7","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}')$$,
   '22023',null,'reject stale notice');
 select throws_ok($$select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1","extra":true}')$$,
+  '{"version":"follow-up-consent/7","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v2","extra":true}')$$,
   '22023',null,'reject unknown notice fields');
-select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}');
+select pg_temp.enroll(6,
+  '{"version":"follow-up-consent/7","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v2"}');
 select is((select count(*) from experiment_private.participants p join auth.users u on u.id = p.user_id
-  where u.id = 'da100000-0000-4000-8000-000000000001' and p.consent_version = 'follow-up-consent/6'
+  where u.id = 'da100000-0000-4000-8000-000000000006' and p.consent_version = 'follow-up-consent/7'
     and p.reflection_consent_version = 'metacognition-consent/1' and p.consented_at = p.reflection_consented_at
     and not (u.raw_user_meta_data ? 'signup_research_consent')), 1::bigint, 'record both consents and remove metadata');
 
--- Invitations do not enroll anyone. Model earlier participants with no reflection consent separately.
+-- Model /6 participants who have not yet received a form, with and without reflection consent.
 insert into auth.users(id,email,invited_at,raw_user_meta_data) values
+  ('da100000-0000-4000-8000-000000000001','ten-1@example.invalid',now(),'{"display_name":"Synthetic"}'),
   ('da100000-0000-4000-8000-000000000002','ten-2@example.invalid',now(),'{"display_name":"Synthetic"}'),
   ('da100000-0000-4000-8000-000000000003','ten-3@example.invalid',now(),'{"display_name":"Synthetic"}'),
   ('da100000-0000-4000-8000-000000000004','private@example.invalid',now(),'{"display_name":"Private"}'),
@@ -60,6 +64,9 @@ insert into auth.users(id,email,invited_at,raw_user_meta_data) values
 insert into experiment_private.participants(user_id,consent_version,consented_at) values
   ('da100000-0000-4000-8000-000000000002','follow-up-consent/6',clock_timestamp()),
   ('da100000-0000-4000-8000-000000000003','follow-up-consent/6',clock_timestamp());
+insert into experiment_private.participants(user_id,consent_version,consented_at,reflection_consent_version,reflection_consented_at)
+  values ('da100000-0000-4000-8000-000000000001','follow-up-consent/6',statement_timestamp(),
+    'metacognition-consent/1',statement_timestamp());
 insert into experiment_private.research_operators values ('da100000-0000-4000-8000-000000000005');
 insert into auth.sessions(id,user_id,created_at) values
   ('da100000-0000-4000-9000-000000000005','da100000-0000-4000-8000-000000000005',now());
@@ -258,6 +265,46 @@ select is(public.get_experiment_progress()->'intro_quiz_failed','false'::jsonb,'
 select public.complete_experiment_unit('html-900');
 select pg_temp.metric(pg_temp.visit('html-900'),'quiz','{"score":0,"passed":false,"max_score":3,"pass_score":2}');
 select is(public.finish_experiment_learning()->>'version','follow-up/5','failure on revisit cannot undo real completion');
+
+-- An app survey can draw on more than one visit and independent instances of support.
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000006","role":"authenticated"}';
+select throws_ok('select experiment_private.finish_route_survey()','42501',null,'no direct legacy issuance');
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','partial','roles_correct');
+select throws_ok('select public.finish_experiment_learning()','PT409',null,'completion is required for the app form');
+select public.complete_experiment_unit(node_id) from experiment_private.ten_catalog() where node_id <> 'html-900';
+select public.log_experiment_survey_event('complete',pg_temp.visit('html-910','recommendation'),'{}');
+select public.log_experiment_survey_event('stage',pg_temp.visit('css-911'),'{"stage":"practice"}');
+select public.log_experiment_survey_event('stage',pg_temp.visit('css-912'),'{"stage":"reflection"}');
+select public.log_experiment_survey_event('error',gen_random_uuid(),jsonb_build_object(
+  'visit_id',pg_temp.visit('css-911'),'origin','natural','error_code','E_EXP_CSS_DECLARATION_SEPARATOR',
+  'explanation_shown',true,'review_shown',false));
+select public.log_experiment_survey_event('error',gen_random_uuid(),jsonb_build_object(
+  'visit_id',pg_temp.visit('html-980'),'origin','seeded','error_code','E_EXP_FORM_INPUT_NAME',
+  'explanation_shown',false,'review_shown',true));
+-- Neither the unfinished recommendation nor this last display should replace earlier experiences.
+select pg_temp.visit('css-912','recommendation');
+select public.log_experiment_survey_event('display',gen_random_uuid(),
+  '{"route_version":"route-spec/1.2","catalog_version":"experiment-ten/v1","data_version":"experiment-ten-errors/v1",
+    "candidates":[{"node_id":"css-912","position":1,"startable":true,"reasons":[]}]}');
+select is(public.finish_experiment_learning()->>'version','follow-up/6','new consent receives the app survey');
+select is(jsonb_array_length(public.get_experiment_survey()->'questions'),20,'twenty questions in the definition');
+select is((select count(*) from jsonb_array_elements(public.get_experiment_survey()->'questions') q
+  where q->'scale'->2->>'label' = 'ちょうどよかった'),6::bigint,'six language-specific difficulty scales');
+select is((select array_agg(q->>'id' order by ord) from jsonb_array_elements(public.get_experiment_survey()->'questions')
+  with ordinality as items(q,ord) where q->>'available'='false'),
+  array['material_difficulty_js','practice_difficulty_html','practice_difficulty_js'],
+  'support across different visits, separate material and practice, no unseen languages');
+select ok(not exists (select from jsonb_array_elements(public.get_experiment_survey()->'questions') q
+  where q ? 'reference_node_id' or q ? 'reference_material_version'), 'no individual visit anchors');
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  pg_temp.ratings()-'app_usability')$$,'22023',null,'every applicable item is required');
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  pg_temp.ratings() || '{"material_difficulty_js":3}')$$,'22023',null,'no rating for inapplicable items');
+select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  pg_temp.ratings())->'answers'->>'app_usability','4','feedback is optional');
+select is(public.finish_experiment_learning(),public.get_experiment_survey(),'same app ticket after submission');
+select is(public.get_experiment_survey()->'answers'->>'material_difficulty_js','not_applicable','not applicable stays distinct');
 
 select * from finish();
 rollback;
