@@ -171,11 +171,13 @@ export function ExperimentPractice({
   const autoConditionPassed = Boolean(evaluation?.automaticChecksPassed)
   const automatic = challenge.completionConditions.filter(condition => condition.mode === 'limited-automatic')
   const automaticPaused = automatic.length > 0 && codeCheck?.evaluation === null
+  const unsupportedMarkup = automaticPaused && !aboveSourceLimit && !sourceDiagnostics.some(issue => issue.blocksCompletion)
   const visual = challenge.completionConditions.filter(condition => condition.mode === 'display-only')
   const passedCount = evaluation?.conditionResults.filter(condition => condition.passed === true).length ?? 0
   const unmet = evaluation?.conditionResults.filter(condition => condition.passed === false) ?? []
   const issueCount = basicIssues.length + detected.length + unmet.length
   const showBasicCheck = aboveSourceLimit || basicIssues.length > 0 || (!issueCount && !runtimeIssue)
+  const showCheckDetails = runtimeIssue || (codeCheck && (!unsupportedMarkup || issueCount > 0))
   const canConfirmPreview = !navigationPending && edited && showPreview && !runtimeIssue
     && autoConditionPassed && detected.length === 0
   const checked = canConfirmPreview && canCompletePractice(evaluation, confirmed)
@@ -185,6 +187,7 @@ export function ExperimentPractice({
   let checkSummary = `コードの指摘 ${issueCount}件`
   if (runtimeIssue) checkSummary = 'プレビューでJavaScriptの実行エラーを検出しました。'
   else if (aboveSourceLimit) checkSummary = '基本チェックの文字数上限を超えています。'
+  else if (unsupportedMarkup) checkSummary = 'この課題の自動確認では、開始タグと終了タグの対応を読み取れませんでした。'
   else if (!issueCount && !edited) checkSummary = 'ひな形を編集してから、もう一度「条件を確認」を押します。'
   else if (!issueCount && hasIndeterminateChecks) checkSummary = '自動チェックで判定できない項目があります。'
   else if (!issueCount && !showPreview) checkSummary = '続けて「プレビューを実行」で結果を確かめましょう。'
@@ -196,6 +199,8 @@ export function ExperimentPractice({
   } else if (codeCheck) {
     if (!edited) {
       completionHint = 'ひな形を課題の指示に沿って編集してください。'
+    } else if (unsupportedMarkup) {
+      completionHint = '見本に合わせて終了タグまで書き、もう一度「条件を確認」を押してください。'
     } else if (!evaluation) {
       completionHint = 'コードのチェックで修正する位置を確認し、直したらもう一度「条件を確認」を押してください。'
     } else if (!autoConditionPassed || detected.length > 0) {
@@ -365,12 +370,15 @@ export function ExperimentPractice({
             </p>
             {automaticPaused && (
               <p role="status">
-                完了条件の自動確認を保留しています。{aboveSourceLimit ? '文字数を減らして' : '構文の誤りを直して'}もう一度「条件を確認」を押すと、自動確認を行います。
+                完了条件の自動確認を保留しています。
+                {aboveSourceLimit ? '文字数を減らして' : unsupportedMarkup
+                  ? 'この課題では </p> などの終了タグを省略せずに書き、'
+                  : '構文の誤りを直して'}もう一度「条件を確認」を押すと、自動確認を行います。
               </p>
             )}
             {surveyError && <p role="alert" className="text-sm text-red-800">{surveyError}</p>}
           </CardHeader>
-          {(codeCheck || runtimeIssue) && <details className="practice-check-details"
+          {showCheckDetails && <details className="practice-check-details"
             open={Boolean(runtimeIssue || issueCount || hasIndeterminateChecks || aboveSourceLimit)}>
             <summary>チェックの詳細</summary>
             <div className="space-y-3">

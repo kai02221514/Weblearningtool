@@ -70,6 +70,13 @@ describe('checkHtmlStructure', () => {
     expect(checkHtmlStructure(code)).toEqual([])
   })
 
+  it('reports an invalid closing tag even when the element can omit its end tag', () => {
+    const source = '<body><p>説明</ p></body>'
+    expect(oneError(source)).toMatchObject({ kind: 'incomplete-tag', tag: 'p', offset: source.indexOf('</ p>') })
+    expect(checkHtmlStructure('<body><p>説明</body>')).toEqual([])
+    expect(checkHtmlStructure('<script>const text = "</ p>"</script><!-- </ p> -->')).toEqual([])
+  })
+
   it('does not allow optional paragraph omission where an explicit tag is required', () => {
     expect(oneError('<my-card><p>内側</my-card>')).toMatchObject({ kind: 'misnested-close-tag', tag: 'my-card', expectedTag: 'p' })
     expect(checkHtmlStructure('<my-card><p>内側</p></my-card>')).toEqual([])

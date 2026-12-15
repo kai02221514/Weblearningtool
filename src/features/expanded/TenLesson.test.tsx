@@ -303,6 +303,37 @@ it('defers chapter 2 conditions until a broken closing tag is repaired and check
   expect(complete.disabled).toBe(true)
 })
 
+it('distinguishes malformed closing tags from omitted end tags the exercise needs to read', () => {
+  const evaluate = vi.spyOn(practice, 'evaluateExperimentPracticeCode')
+  const paragraph = (text: string) => chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', text)
+  render(<TenPractice number={2} {...practiceProps()} draftCode={paragraph('<p>説明</ p>')} />)
+  const editor = screen.getByRole('textbox')
+  const check = () => fireEvent.click(screen.getByText('条件を確認'))
+
+  check()
+  expect(evaluate).not.toHaveBeenCalled()
+  expect(screen.getByText(/直後にタグ名を書いて/)).toBeTruthy()
+  expect(screen.getByText(/構文の誤りを直して/)).toBeTruthy()
+  expect(screen.queryByText(/未達成/)).toBeNull()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+
+  fireEvent.change(editor, { target: { value: paragraph('<p>説明') } })
+  check()
+  expect(screen.getByText(/終了タグを省略せずに書き/)).toBeTruthy()
+  expect(screen.queryByText('チェックの詳細')).toBeNull()
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+  expect(screen.queryByText(/構文の誤り|未達成|続けて「プレビューを実行」/)).toBeNull()
+  fireEvent.click(screen.getByText('プレビューを実行'))
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ }).disabled).toBe(true)
+  expect(screen.queryByText('コードに指摘はありません。')).toBeNull()
+
+  fireEvent.change(editor, { target: { value: paragraph('<p>説明</p>') } })
+  check()
+  expect(screen.getByText('自動確認の項目（5 / 5）')).toBeTruthy()
+  expect(screen.queryByText(/保留/)).toBeNull()
+})
+
 it('evaluates chapter 2 conditions when a missing DOM target only needs advice', () => {
   const draft = chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', '<p>説明</p><script>document.getElementById("absent")</script>')
   render(<TenPractice number={2} {...practiceProps()} draftCode={draft} />)

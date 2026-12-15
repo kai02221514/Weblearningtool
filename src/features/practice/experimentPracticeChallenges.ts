@@ -274,8 +274,9 @@ export function getExperimentPracticeChallenge(nodeId: string): ExperimentPracti
 export function evaluateExperimentPracticeCode(
   challenge: ExperimentPracticeChallengeDefinition,
   code: string,
-): PracticeEvaluationResult {
+): PracticeEvaluationResult | null {
   const structureChecks = challenge.nodeId === 'html-810' ? evaluateDocumentStructure(code) : null
+  if (challenge.nodeId === 'html-810' && !structureChecks) return null
   const conditionResults = challenge.completionConditions.map(condition => ({
     ...condition,
     passed: condition.mode === 'display-only' ? null : structureChecks?.[condition.id] === true,
