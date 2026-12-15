@@ -147,6 +147,9 @@ function inspectLearningRecords(tables, participants) {
   makeIndex(tables.candidates, 'participant_id', 'display_id', 'position')
   const reached = makeIndex(stages, 'participant_id', 'visit_id', 'stage')
   const lastVisits = new Map()
+  // The app-wide survey needs presence across all visits, never an individual anchor.
+  const experiences = new Map(tables.participants.map(({ data }) => [data.participant_id, new Set()]))
+  const firstNode = new Map()
 
   for (const record of [...tables.displays, ...tables.visits]) {
     reference(record, participants, record.data.participant_id)
@@ -160,8 +163,13 @@ function inspectLearningRecords(tables, participants) {
     const { participant_id, display_id, position, startable } = record.data
     reference(record, displays, participant_id, display_id)
     check(record, /^[1-3]$/.test(position) && booleanField(startable), '候補の表示順または開始可否が不正です。')
-    check(record, readArray(record, 'reason_codes').every(code => typeof code === 'string' && code.trim() !== ''),
-      '推薦理由コードが不正です。')
+    const reasons = readArray(record, 'reason_codes')
+    check(record, reasons.every(code => typeof code === 'string' && code.trim() !== ''), '推薦理由コードが不正です。')
+    if (startable === 'true') {
+      const seen = experiences.get(participant_id)
+      seen.add('recommendation')
+      if (reasons.length) seen.add('reason')
+    }
   }
   for (const record of tables.visits) {
     const { participant_id, display_id, node_id, entry, completed, visit_id, visit_sequence } = record.data
@@ -175,13 +183,20 @@ function inspectLearningRecords(tables, participants) {
       const candidate = reference(record, candidates, participant_id, list_display_id, node_id)
       check(record, candidate.data.startable === 'true', '一覧から選んだ単元が開始可能な候補に含まれていません。')
     }
-    // Match finish_survey_learning: each target uses the last eligible visit, regardless of CSV row order.
+    // Visit order is unavailable on analysis/1.
     if (visit_sequence === undefined) continue
     const language = node_id.split('-')[0]
     const targets = [`material_${language}`]
     if (reached.has(JSON.stringify([participant_id, visit_id, 'practice']))) targets.push(`practice_${language}`)
     if (reached.has(JSON.stringify([participant_id, visit_id, 'reflection']))) targets.push('reflection')
+    const seen = experiences.get(participant_id)
+    seen.add('learning_started')
+    if (entry === 'recommendation' && completed === 'true') seen.add('completed_recommendation')
+    if (!firstNode.has(participant_id)) firstNode.set(participant_id, node_id)
+    if (node_id !== firstNode.get(participant_id)) seen.add('first_visits')
     for (const target of targets) {
+      seen.add(target)
+      // Earlier forms need the last eligible visit regardless of CSV row order.
       const key = JSON.stringify([participant_id, target])
       const last = lastVisits.get(key)
       if (!last || Number(visit_sequence) > Number(last.visit_sequence)) lastVisits.set(key, record.data)
@@ -197,8 +212,13 @@ function inspectLearningRecords(tables, participants) {
     reference(record, visits, participant_id, visit_id)
     check(record, error_code.trim() !== '' && ['natural', 'seeded', 'unknown'].includes(origin)
       && booleanField(explanation_shown) && booleanField(review_shown), '実践エラーの記録が不正です。')
+    if (origin !== 'unknown') {
+      const seen = experiences.get(participant_id)
+      if (explanation_shown === 'true') seen.add('explanation')
+      if (review_shown === 'true') seen.add('review')
+    }
   }
-  return { candidates, visits, errors, lastVisits }
+  return { candidates, visits, errors, lastVisits, experiences }
 }
 
 function checkAnswerVisit(record, target, visits, lastVisits) {
@@ -266,7 +286,20 @@ function inspectRouteReferences(tables, surveys, candidates, visits) {
   }
 }
 
-function inspectSurveyRecords(tables, participants, { candidates, visits, errors, lastVisits }) {
+function checkExperienceAnswer(record, target, seen) {
+  const { state, reference_visit_id } = record.data
+  check(record, reference_visit_id === '' && ['answered', 'unsubmitted', 'not_applicable'].includes(state),
+    'アプリ全体の評価票に個別の履修参照または不正な回答状態があります。')
+  const applicable = state !== 'not_applicable'
+  // CSV has no assessment timestamp. A startable candidate is necessary, but
+  // only the issuing database can tell whether it appeared after diagnosis.
+  const matches = target === 'initial_recommendation'
+    ? !applicable || seen.has('recommendation')
+    : applicable === seen.has(target)
+  check(record, matches, 'アプリ全体の設問の対象と学習記録が一致しません。')
+}
+
+function inspectSurveyRecords(tables, participants, { candidates, visits, errors, lastVisits, experiences }) {
   const surveys = makeIndex(tables.surveys, 'participant_id', 'survey_id')
   const questions = makeIndex(tables.questions, 'survey_version', 'question_id')
   makeIndex(tables.surveys, 'participant_id')
@@ -288,6 +321,10 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
     const { participant_id, survey_version, display_id, node_id, visit_id, error_id, submitted } = record.data
     reference(record, participants, participant_id)
     check(record, booleanField(submitted) && questionsPerVersion.has(survey_version), '提出状態が不正か、評価票の設問定義がありません。')
+    if (survey_version === 'follow-up/6') {
+      check(record, !display_id && !node_id && !visit_id && !error_id, 'アプリ全体の評価票に個別の参照先があります。')
+      check(record, questionsPerVersion.get(survey_version) === 20, 'アプリ全体の評価票には20問の設問定義が必要です。')
+    }
     check(record, Boolean(display_id) === Boolean(node_id), '評価票の推薦表示と単元の参照が一致しません。')
     if (display_id) reference(record, candidates, participant_id, display_id, node_id)
     if (visit_id) {
@@ -316,7 +353,11 @@ function inspectSurveyRecords(tables, participants, { candidates, visits, errors
       const shown = Boolean(errorId) && reference(record, errors, participant_id, errorId).data[flag] === 'true'
       check(record, shown === (state !== 'not_applicable'), 'エラー設問の対象と発行時の表示記録が一致しません。')
     }
-    checkAnswerVisit(record, question.data.target, visits, lastVisits)
+    if (survey_version === 'follow-up/6') {
+      checkExperienceAnswer(record, question.data.target, experiences.get(participant_id))
+    } else {
+      checkAnswerVisit(record, question.data.target, visits, lastVisits)
+    }
     const validScore = state === 'answered'
       ? /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(score) && scales.get(question).has(Number(score))
       : score === ''

@@ -8,8 +8,15 @@ const revisedItems = new Map([
   ['learning_continuation_intent', '学習継続意欲'],
 ])
 
+const revisedVersions = new Set(['follow-up/3', 'follow-up/4', 'follow-up/5', 'follow-up/6'])
+
+// Only the revised surveys require completion before issuance.
+export function isRevisedSurvey(row) {
+  return revisedVersions.has(row?.survey_version)
+}
+
 export function isRevisedItem(question) {
-  return ['follow-up/3', 'follow-up/4', 'follow-up/5'].includes(question.survey_version) && revisedItems.has(question.question_id)
+  return isRevisedSurvey(question) && revisedItems.has(question.question_id)
 }
 
 export const units = new Map(Object.entries({
@@ -23,6 +30,11 @@ export const units = new Map(Object.entries({
   'js-930': '第9章 入力処理', 'js-940': '第10章 配列と一覧',
 }))
 const localPractice = new Set(['css-912', 'js-940'])
+export function usesCurrentTenMaterial(visit) {
+  return visit.material_version === (localPractice.has(visit.node_id)
+    ? 'experiment-lessons/ten-v2' : 'experiment-lessons/ten-v1')
+}
+
 function practiceFormat(visit) {
   if (visit.material_version === 'experiment-lessons/ten-v1') {
     return visit.node_id === 'html-900' || localPractice.has(visit.node_id) ? '選択式' : 'コード編集'
@@ -118,6 +130,7 @@ function referenceRows(t, questions, questionKey, errors, visits, quizzes, activ
     const node = initial?.node_id ?? (recommendation ? survey.node_id : visit?.node_id)
     let context = '参照記録なし'
     if (!applicable) context = answerStates[answer.state]
+    else if (answer.survey_version === 'follow-up/6') context = 'アプリ全体'
     else if (initial) context = '初回診断後の推薦'
     else if (target === 'first_visits') context = refs.map(r => unit(r.node_id)).join(' → ')
     else if (target === 'learning_started') context = '学習全体'
@@ -196,13 +209,13 @@ export function reports(t) {
     add(id, title, note, fields.slice(1), records.map(record => fields.map(field => record[field])))
   }
   addRecords('comparison', '参加者別の比較',
-    '1人1行。参加者IDから履修明細を確認できます。開始位置と順序は発行時の参照を使います。修正の主集計と補足は合算しません。希望一致の分母は直後の履修がある明示的な選択です。', people)
+    '1人1行。参加者IDから履修明細を確認できます。/5は発行時の開始位置と順序、/6は利用全体を評価します。修正の主集計と補足は合算しません。希望一致の分母は直後の履修がある明示的な選択です。', people)
   addRecords('route-displays', '推薦の選択機会',
     '1表示1行。開始可能な候補のうち、推薦欄から直接開いた記録を集計します。紐付けがなくても拒否を意味しません。一覧での回答は「初回と再訪の明細」で確認できます。', displays)
   addRecords('route-history', '初回と再訪の明細',
     '1履修1行。表示順と履修順は独立です。初回得点と計測時間はこの履修の記録だけを使います。', history)
   if (t.route_references?.length) add('route-references', '発行時の学習経路',
-    '新版の追加2問に提示した単元です。開始位置は表示、初回開始順は履修を参照します。',
+    '/5の追加2問に提示した単元です。開始位置は表示、初回開始順は履修を参照します。',
     ['評価票ID', '設問ID', '順番', '単元', '表示ID', '履修ID'],
     t.route_references.map(r => [r.participant_id, r.survey_id, r.question_id, r.position, unit(r.node_id), r.display_id, r.visit_id]))
 
@@ -299,13 +312,13 @@ export function reports(t) {
   }
   if (t.surveys) {
     const errors = new Map(t.errors.map(e => [key(e, 'error_id'), e]))
-    add('surveys', 'アンケート発行', '発行時に固定した参照先です。', ['提出状況', '版', '評価票ID', '推薦表示ID', '推薦単元', '推薦履修ID', 'エラーID', '発生履修ID', '参照したエラーの由来'],
+    add('surveys', 'アンケート発行', '/6はアプリ全体の評価のため、個別の参照先は空欄です。', ['提出状況', '版', '評価票ID', '推薦表示ID', '推薦単元', '推薦履修ID', 'エラーID', '発生履修ID', '参照したエラーの由来'],
       t.surveys.map(r => [r.participant_id, surveyState(r), r.survey_version, r.survey_id, r.display_id, unit(r.node_id),
         r.visit_id, r.error_id, errors.get(key(r, 'error_id'))?.visit_id, label(errors.get(key(r, 'error_id'))?.origin)]))
     const questionKey = r => JSON.stringify([r.survey_version, r.question_id])
     const questions = new Map(t.questions.map(q => [questionKey(q), q]))
     const visitsById = new Map(visits.map(v => [key(v, 'visit_id'), v]))
-    add('answers', 'アンケート回答', '票の版・設問ごとに集計し、/4・/5のエラー設問は由来別に表示します。表示人数は由来間で重複します。未提出・未体験・無回答・対象外は別々に扱います。',
+    add('answers', 'アンケート回答', '版と設問ごとに集計します。エラー支援は/6では利用全体、/4・/5ではエラーの由来別に表示します。由来別の表示人数は重複します。未提出・未体験・無回答・対象外は区別します。',
       ['設問', '状態', '点数', '回答', '版', '設問ID', '評価票ID', '参照履修ID', '区分', '設問順'], t.answers.map(r => {
         const question = questions.get(questionKey(r))
         const answer = r.score && JSON.parse(question.scale).find(o => o.value === +r.score)?.label
@@ -313,14 +326,14 @@ export function reports(t) {
           r.survey_version, r.question_id, r.survey_id, r.reference_visit_id, question.section, question.position]
       }))
     add('references', 'アンケートの参照先',
-      '発行時に確定した設問別の対象です。「推薦との比較」は同じ票の推薦を基準にしています。得点・時間は参照した履修だけの値です。未記録・未読込は空欄です。',
+      '/6はアプリ全体への回答です。旧票の「推薦との比較」は同じ票の推薦を基準にし、得点と時間は参照した履修だけの値を示します。未記録・未読込は空欄です。',
       ['設問順', '設問', '状態', '点数', '対象単元', '参照内容', '推薦との比較', '履修順', '履修ID', '表示ID', '順位',
         'エラーコード', '説明表示', '復習表示', '初回得点', '受験回数', '学習秒数', '版', '評価票ID', '設問ID'],
       referenceRows(t, questions, questionKey, errors, visitsById, quizzes, activity))
-    const revised = t.surveys.filter(s => ['follow-up/3', 'follow-up/4', 'follow-up/5'].includes(s.survey_version))
+    const revised = t.surveys.filter(isRevisedSurvey)
     if (revised.length) {
       const bySurvey = groupRows(t.answers.filter(isRevisedItem), r => r.survey_id)
-      add('revised', '改訂4項目', '改訂版を受け取った参加者を1人1行で表示します。各項目は1〜5点で、対象外・提出前は点数に含めません。下の設問別集計で文面と選択肢を確認できます。',
+      add('revised', '改訂4項目', '参加者1人につき1行です。/6では推薦単元と振り返り単元は空欄です。各項目は1〜5点で、対象外・提出前は点数に含めません。下の設問別集計で文面と選択肢を確認できます。',
         [...revisedItems.values(), '推薦単元', '振り返り単元', '版', '評価票ID'],
         revised.map(s => {
           const responses = new Map((bySurvey.get(s.survey_id) ?? []).map(r => [r.question_id, r]))

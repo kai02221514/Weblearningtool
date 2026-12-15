@@ -169,14 +169,19 @@ it('keeps old forms unchanged and renders submitted feedback as plain text', () 
   expect(screen.getByText('<strong>感想</strong>')).toBeTruthy()
 })
 
-it.each([15, 17])('requires all %i eligible ratings and allows an empty comment', async count => {
-  const revised = count === 17
-  const ids = [
-    'next_clarity', 'reason_understanding', 'recommendation_acceptance',
-    ...(revised ? ['reason_acceptance', 'timing_fit'] : ['order_fit']),
-    'error_explanation', 'review_guidance',
+it.each([15, 17, 20])('requires all %i eligible ratings and allows an empty comment', async count => {
+  const revised = count >= 17
+  const appSurvey = count === 20
+  const support = ['error_explanation', 'review_guidance']
+  const difficultyIds = [
     'material_difficulty_html', 'material_difficulty_css', 'material_difficulty_js',
     'practice_difficulty_html', 'practice_difficulty_css', 'practice_difficulty_js',
+  ]
+  const ids = [
+    ...(appSurvey ? ['app_usability', 'initial_recommendation_fit'] : []),
+    'next_clarity', 'reason_understanding', 'recommendation_acceptance',
+    ...(revised ? ['reason_acceptance', 'timing_fit'] : ['order_fit']),
+    ...(appSurvey ? ['learning_sequence_fit', ...difficultyIds, ...support] : [...support, ...difficultyIds]),
     'reflection_understanding', revised ? 'reflection_future_practice' : 'reflection_next_action',
     'continuation_intent', ...(revised ? ['learning_continuation_intent'] : []),
   ]
@@ -185,7 +190,7 @@ it.each([15, 17])('requires all %i eligible ratings and allows an empty comment'
   const difficulty = ['易しすぎた', 'やや易しかった', 'ちょうどよかった', 'やや難しかった', '難しすぎた']
     .map((label, i) => ({ value: i + 1, label }))
   const survey: ExperimentSurvey = {
-    id: 'synthetic-current', version: revised ? 'follow-up/3' : 'follow-up/2', answers: null, feedback_enabled: true, scale,
+    id: 'synthetic-current', version: appSurvey ? 'follow-up/6' : revised ? 'follow-up/3' : 'follow-up/2', answers: null, feedback_enabled: true, scale,
     questions: ids.map(id => ({
       id, text: id, available: true, scale: id.includes('_difficulty_') ? difficulty : undefined,
     })),
@@ -238,6 +243,7 @@ it('separates the original suggestion, actual first visits and last recommendati
   const user = userEvent.setup()
   const onSubmit = vi.fn()
   render(<SurveyWithDraft survey={routeSurvey} onSubmit={onSubmit} />)
+  expect(screen.getByText(/アンケートの提出は任意です/)).toBeTruthy()
   const items = screen.getAllByRole('listitem').map(el => el.textContent)
   expect(items).toHaveLength(3)
   expect(items[1]).toContain('CSSで一覧の色と余白を変える')
@@ -257,4 +263,55 @@ it('does not substitute the latest recommendation for a missing anchor', () => {
   render(<SurveyWithDraft survey={{ ...routeSurvey, initial_node_id: null }} onSubmit={vi.fn()} />)
   expect(screen.getByRole('alert').textContent).toContain('振り返る単元')
   expect(screen.queryByRole('radio')).toBeNull()
+})
+
+it('asks about the whole experience without a fallback to the last unit and accepts a blank comment', async () => {
+  const survey: ExperimentSurvey = {
+    id: 'synthetic-v6', version: 'follow-up/6', answers: null, feedback_enabled: true, scale: legacySurvey.scale,
+    questions: [
+      { id: 'app_usability', text: '全体を通して、このアプリで学習を進めやすかった。', available: true },
+      { id: 'error_explanation', text: 'エラーの原因が分かった。', available: false },
+      { id: 'review_guidance', text: '見直す場所が分かった。', available: true },
+    ],
+  }
+  const onSubmit = vi.fn()
+  const { rerender } = render(<SurveyWithDraft survey={survey} onSubmit={onSubmit} />)
+  expect(screen.getByText('学習お疲れさまでした。')).toBeTruthy()
+  expect(screen.getByText('このアンケートでは、アプリの使いやすさや、学習を進める中で感じたことについてお伺いします。')).toBeTruthy()
+  expect(screen.getByText('初回診断から学習を終えるまでの体験全体を振り返り、ご自身の率直な感想をお聞かせください。')).toBeTruthy()
+  expect(screen.queryByText(/推薦カードから最後|提出は任意|保存後は変更|エラーの原因が分かった/)).toBeNull()
+  const feedback = screen.getByRole<HTMLTextAreaElement>('textbox', {
+    name: 'ご意見・ご感想（任意）',
+    description: /使いにくかった点、学習中に困ったこと.*名前やメールアドレスなどの個人情報は記入しないでください。/,
+  })
+  expect(feedback.maxLength).toBe(1000)
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: '回答を保存する' })
+  fireEvent.click(within(screen.getByRole('group', { name: survey.questions[0].text })).getAllByRole('radio')[0])
+  expect(submit.disabled).toBe(true)
+  fireEvent.click(within(screen.getByRole('group', { name: survey.questions[2].text })).getAllByRole('radio')[1])
+  await userEvent.setup().click(submit)
+  const answers = { app_usability: 1, review_guidance: 2 }
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith(answers)
+  rerender(<SurveyWithDraft survey={{ ...survey, answers, feedback: '感想' }} onSubmit={onSubmit} />)
+  expect(screen.getByRole('heading', { name: 'ご意見・ご感想' })).toBeTruthy()
+  expect(screen.getByText('感想')).toBeTruthy()
+  expect(screen.getAllByRole('radio', { checked: true })).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: '回答を保存する' })).toBeNull()
+})
+
+it('never uses old chapter, error or visit references on the app-wide survey', () => {
+  const survey: ExperimentSurvey = {
+    ...routeSurvey, version: 'follow-up/6', error_origin: 'seeded', error_node_id: 'css-811',
+    error_code: 'E_EXP_CSS_DECLARATION_SEPARATOR',
+    questions: [
+      recommendation,
+      { id: 'learning_sequence_fit', text: '学んだ順番が自分に合っていた。', available: true },
+      { id: 'practice_difficulty_css', text: 'CSSの難しさ', available: true, reference_node_id: 'css-912' },
+      { id: 'error_explanation', text: 'エラーの説明', available: true },
+    ],
+  }
+  render(<SurveyWithDraft survey={survey} onSubmit={vi.fn()} />)
+  expect(screen.getAllByRole('group')).toHaveLength(4)
+  expect(screen.queryByRole('list')).toBeNull()
+  expect(screen.queryByText(/振り返る単元|この欄では|ひな形に含まれていた/)).toBeNull()
 })

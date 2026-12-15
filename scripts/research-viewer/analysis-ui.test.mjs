@@ -3,6 +3,7 @@ import { Blob } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { sampleFiles } from './sample.mjs'
+import { showInspection } from './analysis-ui.mjs'
 
 const el = id => document.getElementById(id)
 const text = id => el(id).textContent
@@ -37,6 +38,25 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('10章版の通常の教材版の組み合わせと、要確認の教材版・評価票版を区別する', () => {
+  const visits = [
+    { node_id: 'html-910', material_version: 'experiment-lessons/ten-v1' },
+    { node_id: 'css-912', material_version: 'experiment-lessons/ten-v2' },
+    { node_id: 'js-940', material_version: 'experiment-lessons/ten-v2' },
+  ]
+  const surveys = ['follow-up/6', 'follow-up/5'].map(survey_version => ({ survey_version }))
+  const warnings = () => {
+    const parent = document.createElement('div')
+    showInspection(parent, { totals: [] }, { visits, surveys, diagnoses: [], events: [], activity: [], reflections: [] })
+    return [...parent.querySelectorAll('.check-warning')].map(p => p.textContent).join('')
+  }
+  expect(warnings()).toContain('follow-up/5、follow-up/6')
+  surveys.pop()
+  expect(warnings()).toBe('')
+  visits[1].material_version = 'experiment-lessons/ten-v1'
+  expect(warnings()).toContain('複数の教材版')
 })
 
 it('集計から該当する参加者の提示と順位を開き、元の対象者と明細に戻る', () => {

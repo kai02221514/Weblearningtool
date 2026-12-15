@@ -436,7 +436,7 @@ function display(bundles, mode, ignored = 0, keepSelection = false) {
   }
   const titles = { sample: 'サンプル表示中（架空のデータ）', csv: 'CSVを読み込み済み', online: 'Supabaseから取得済み' }
   const messages = {
-    sample: 'データを取得するかCSVを開くとサンプルは消えます。',
+    sample: '旧票と一覧の回答は表示例として組み合わせています。実際に一覧の回答を記録するのは新規同意 /7 の人だけです。データを取得するかCSVを開くとサンプルは消えます。',
     csv: '別の種類のCSVは追加し、同じ種類は入れ替えます。',
     online: '取得時点の記録です。CSVを開くと、この取得結果は置き換わります。',
   }

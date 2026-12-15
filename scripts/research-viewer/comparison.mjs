@@ -9,7 +9,8 @@ const ordered = (rows, key) => [...rows].sort((a, b) => +a[key] - +b[key])
 const complete = (rows, key) => rows.every((r, i) => +r[key] === i + 1)
 const join = values => values.join(' → ') || absent
 const items = {
-  next_clarity: '次の内容の明確さ', recommendation_acceptance: '推薦単元への納得',
+  app_usability: 'アプリの使いやすさ',
+  next_clarity: '次の内容の明確さ', recommendation_acceptance: '推薦内容への納得',
   reason_understanding: '理由の理解', reason_acceptance: '理由への納得', timing_fit: '学習時点',
   initial_recommendation_fit: '開始位置', learning_sequence_fit: '順序全体',
   error_explanation: '説明の理解', review_guidance: '復習先の理解',
@@ -65,7 +66,10 @@ export function comparison(t) {
     const refs = rows('route_references').filter(r => r.survey_id === survey?.survey_id)
     const fixed = refs.find(r => r.question_id === 'initial_recommendation_fit')
     const fixedOrder = ordered(refs.filter(r => r.question_id === 'learning_sequence_fit'), 'position')
-    const noReference = !survey ? '未発行' : survey.survey_version === 'follow-up/5' ? '対象外' : '版に設問なし'
+    const appWide = survey?.survey_version === 'follow-up/6'
+    const noReference = !survey ? '未発行' : appWide ? 'アプリ全体'
+      : survey.survey_version === 'follow-up/5' ? '対象外' : '版に設問なし'
+    const noError = appWide ? '個別参照なし' : noBase
     const error = rows('errors').find(r => r.error_id === survey?.error_id)
     const diagnosis = rows('diagnoses')[0]
     const reflections = rows('reflections')
@@ -122,8 +126,8 @@ export function comparison(t) {
       初回開始順: inOrder ? join(units) : unknown, 再訪数: visits.length - units.length,
       推薦経由: visits.filter(v => v.entry === 'recommendation').length, 一覧経由: visits.filter(v => v.entry === 'list').length,
       支援経由: visits.filter(v => v.entry === 'support').length,
-      参照エラーID: error?.error_id ?? noBase, 由来: error?.origin ?? noBase, 参照履修: error?.visit_id ?? noBase,
-      参照単元: visits.find(v => v.visit_id === error?.visit_id)?.node_id ?? noBase, 誤り: error?.error_code ?? noBase,
+      参照エラーID: error?.error_id ?? noError, 由来: error?.origin ?? noError, 参照履修: error?.visit_id ?? noError,
+      参照単元: visits.find(v => v.visit_id === error?.visit_id)?.node_id ?? noError, 誤り: error?.error_code ?? noError,
       同一履修内修正: ratio(repairs.main), 直後の支援先: inOrder ? ratio(repairs.support) : unknown,
       重複: !t.events ? missing : inOrder ? repairs.overlaps : unknown,
       本文あり: !t.reflections ? missing : !reflections.length ? absent : reflections.filter(r => r.note.trim()).length,

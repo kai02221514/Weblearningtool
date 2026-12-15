@@ -1,4 +1,5 @@
--- Run after provision.sql, code-practice.sql, participant-signup.sql and list-recommendation.sql on an empty local ten-chapter stack.
+-- Empty local ten-chapter stack: provision, code-practice, participant-signup,
+-- list-recommendation, then app-survey.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -36,23 +37,29 @@ select throws_ok($$select pg_temp.enroll(1,
   '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1"}')$$,
   '22023',null,'reject the previous checkbox screen even with both choices');
 select throws_ok($$select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":false,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}')$$,
+  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}')$$,
+  '22023',null,'reject the previous ten-chapter screen');
+select throws_ok($$select pg_temp.enroll(1,
+  '{"version":"follow-up-consent/7","reflections":false,"catalog":"experiment-ten/v1","notice":"ten-prior/v2"}')$$,
   '22023',null,'never infer reflection consent');
 select throws_ok($$select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v0"}')$$,
+  '{"version":"follow-up-consent/7","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}')$$,
   '22023',null,'reject stale notice');
 select throws_ok($$select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1","extra":true}')$$,
+  '{"version":"follow-up-consent/7","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v2","extra":true}')$$,
   '22023',null,'reject unknown notice fields');
-select pg_temp.enroll(1,
-  '{"version":"follow-up-consent/6","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v1"}');
+select pg_temp.enroll(6,
+  '{"version":"follow-up-consent/7","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v2"}');
+select pg_temp.enroll(7,
+  '{"version":"follow-up-consent/7","reflections":true,"catalog":"experiment-ten/v1","notice":"ten-prior/v2"}');
 select is((select count(*) from experiment_private.participants p join auth.users u on u.id = p.user_id
-  where u.id = 'da100000-0000-4000-8000-000000000001' and p.consent_version = 'follow-up-consent/6'
+  where u.id = 'da100000-0000-4000-8000-000000000006' and p.consent_version = 'follow-up-consent/7'
     and p.reflection_consent_version = 'metacognition-consent/1' and p.consented_at = p.reflection_consented_at
     and not (u.raw_user_meta_data ? 'signup_research_consent')), 1::bigint, 'record both consents and remove metadata');
 
--- Invitations do not enroll anyone. Model earlier participants with no reflection consent separately.
+-- Model /6 participants who have not yet received a form, with and without reflection consent.
 insert into auth.users(id,email,invited_at,raw_user_meta_data) values
+  ('da100000-0000-4000-8000-000000000001','ten-1@example.invalid',now(),'{"display_name":"Synthetic"}'),
   ('da100000-0000-4000-8000-000000000002','ten-2@example.invalid',now(),'{"display_name":"Synthetic"}'),
   ('da100000-0000-4000-8000-000000000003','ten-3@example.invalid',now(),'{"display_name":"Synthetic"}'),
   ('da100000-0000-4000-8000-000000000004','private@example.invalid',now(),'{"display_name":"Private"}'),
@@ -60,6 +67,9 @@ insert into auth.users(id,email,invited_at,raw_user_meta_data) values
 insert into experiment_private.participants(user_id,consent_version,consented_at) values
   ('da100000-0000-4000-8000-000000000002','follow-up-consent/6',clock_timestamp()),
   ('da100000-0000-4000-8000-000000000003','follow-up-consent/6',clock_timestamp());
+insert into experiment_private.participants(user_id,consent_version,consented_at,reflection_consent_version,reflection_consented_at)
+  values ('da100000-0000-4000-8000-000000000001','follow-up-consent/6',statement_timestamp(),
+    'metacognition-consent/1',statement_timestamp());
 insert into experiment_private.research_operators values ('da100000-0000-4000-8000-000000000005');
 insert into auth.sessions(id,user_id,created_at) values
   ('da100000-0000-4000-9000-000000000005','da100000-0000-4000-8000-000000000005',now());
@@ -174,15 +184,15 @@ create function pg_temp.ratings() returns jsonb language sql as $$
     where (q->>'available')::boolean
 $$;
 
--- TEN-09. Both replies remain list entries. Nothing in a rejected or
--- retried event may create another visit or overwrite the first answer.
-select is(public.get_experiment_progress()->'list_recommendation_question','true'::jsonb,
-  'active participants can answer');
+-- TEN-09. Even a /6 learner with reflection consent, a current assessment
+-- and a matching startable candidate must not be asked or have an answer saved.
+select is(public.get_experiment_progress()->'list_recommendation_question','false'::jsonb,
+  'consent /6 does not include the list question');
 select throws_ok('select experiment_private.export_analysis_v4()','42501',null,
   'no direct access to the wrapped exporter');
 select throws_ok($$select experiment_private.log_standard_survey_event('start',gen_random_uuid(),'{}')$$,
   '42501',null,'no direct access to the wrapped logger');
-select public.log_experiment_survey_event('display','da100000-0000-4000-9001-000000000001',
+select public.log_experiment_survey_event('display','da100000-0000-4000-9001-000000000002',
   '{"route_version":"route-spec/1.2","catalog_version":"experiment-ten/v1","data_version":"experiment-ten-errors/v1",
     "candidates":[{"node_id":"html-900","position":1,"startable":true,"reasons":["DIAGNOSIS_START"]},
                   {"node_id":"html-910","position":2,"startable":false,"reasons":[]}]}');
@@ -194,6 +204,24 @@ returns void language sql as $$
     'question_set_version','quiz-'||unit||'/v1.0',
     'list_display_id','da100000-0000-4000-9001-000000000001') || answer);
 $$;
+select throws_ok($$select pg_temp.list_start('{"recommendation_influence":"yes",
+  "list_display_id":"da100000-0000-4000-9001-000000000002"}')$$,
+  '42501',null,'consent /6 cannot save a list answer against its own display');
+
+-- Both /7 replies remain list entries. Nothing in a rejected or retried
+-- event may create another visit or overwrite the first answer.
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000007","role":"authenticated"}';
+select is(public.get_experiment_progress()->'list_recommendation_question','true'::jsonb,
+  'the /7 login enables the list question before the first diagnosis');
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'no','none','roles_unknown');
+select throws_ok($$select pg_temp.list_start('{"recommendation_influence":"no",
+  "list_display_id":"da100000-0000-4000-9001-000000000002"}')$$,
+  '22023',null,'reject another participant display');
+select public.log_experiment_survey_event('display','da100000-0000-4000-9001-000000000001',
+  '{"route_version":"route-spec/1.2","catalog_version":"experiment-ten/v1","data_version":"experiment-ten-errors/v1",
+    "candidates":[{"node_id":"html-900","position":1,"startable":true,"reasons":["DIAGNOSIS_START"]},
+                  {"node_id":"html-910","position":2,"startable":false,"reasons":[]}]}');
 select throws_ok(format('select pg_temp.list_start(%L)',invalid),'22023',null,'reject invalid answer '||invalid)
 from unnest(array[
   '{}', '{"recommendation_influence":null}', '{"recommendation_influence":"skipped"}',
@@ -218,11 +246,19 @@ select set_config('test.snapshot',public.export_experiment_analysis()::text,true
 select is(current_setting('test.snapshot')::jsonb #>> '{manifest,0,schema_version}', 'analysis/5',
   'list answers are available even before survey issuance');
 select is(current_setting('test.snapshot')::jsonb->'route_references','[]'::jsonb,'no issued survey references');
+select is(jsonb_array_length(current_setting('test.snapshot')::jsonb->'visits'),2,
+  'only the two /7 starts were saved');
 select is((select jsonb_agg(v->>'recommendation_influence' order by (v->>'visit_sequence')::int)
   from jsonb_array_elements(current_setting('test.snapshot')::jsonb->'visits') v
   where v->>'entry'='list' and v->'display_id'='null'::jsonb
     and v->>'list_display_id'='da100000-0000-4000-9001-000000000001'), '["yes","no"]'::jsonb,
   'each choice is preserved once and does not become a recommendation click');
+select public.withdraw_experiment_participant((current_setting('test.snapshot')::jsonb #>> '{visits,0,participant_id}')::uuid);
+select is(jsonb_array_length(public.export_experiment_analysis()->'visits'),0,'withdrawal excludes both answers');
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000007","role":"authenticated"}';
+select throws_ok('select public.get_experiment_progress()','42501',null,'withdrawal denies /7 progress');
+select throws_ok($$select pg_temp.list_start('{"recommendation_influence":"yes"}')$$,'42501',null,'withdrawal stops /7 answers');
+
 set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000001","role":"authenticated"}';
 
 select pg_temp.run_course(false);
@@ -256,7 +292,8 @@ select throws_ok('select public.export_experiment_reflections()','42501',null,'l
 set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000002","role":"authenticated"}';
 select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
   'yes','partial','roles_correct');
-select throws_ok($$select pg_temp.list_start('{"recommendation_influence":"no"}')$$,'22023',null,'reject another participant display');
+select is(public.get_experiment_progress()->'list_recommendation_question','false'::jsonb,
+  'consent /6 without reflection consent also omits the question');
 select pg_temp.run_course(true);
 select is(public.finish_experiment_learning()->>'initial_node_id','html-910','skip intro with valid diagnosis');
 select is((select count(*)::int from jsonb_array_elements(public.get_experiment_survey()->'questions') q
@@ -269,7 +306,10 @@ select set_config('test.snapshot',public.export_experiment_analysis()::text,true
 select is(current_setting('test.snapshot')::jsonb #>> '{manifest,0,schema_version}','analysis/5','versioned export');
 select is(jsonb_array_length(current_setting('test.snapshot')::jsonb->'route_references'),21,
   'two first recommendations and 19 first visits');
-select is(jsonb_array_length(current_setting('test.snapshot')::jsonb->'visits'),23,'include both support revisits and two list starts');
+select is(jsonb_array_length(current_setting('test.snapshot')::jsonb->'visits'),21,'19 first visits and both support revisits');
+select ok(not exists (select from jsonb_array_elements(current_setting('test.snapshot')::jsonb->'visits') v
+  where v->>'list_display_id' is not null or v->>'recommendation_influence' is not null),
+  'ordinary /6 history and exports never infer list answers');
 select is(jsonb_array_length(public.export_experiment_reflections()->'reflections'),10,
   'only reflections with the additional consent');
 select public.withdraw_experiment_participant((public.export_experiment_reflections() #>> '{reflections,0,participant_id}')::uuid);
@@ -313,6 +353,50 @@ select is(public.get_experiment_progress()->'intro_quiz_failed','false'::jsonb,'
 select public.complete_experiment_unit('html-900');
 select pg_temp.metric(pg_temp.visit('html-900'),'quiz','{"score":0,"passed":false,"max_score":3,"pass_score":2}');
 select is(public.finish_experiment_learning()->>'version','follow-up/5','failure on revisit cannot undo real completion');
+
+-- An app survey can draw on more than one visit and independent instances of support.
+set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000006","role":"authenticated"}';
+select throws_ok('select experiment_private.finish_route_survey()','42501',null,'no direct legacy issuance');
+select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','partial','roles_correct');
+select throws_ok('select public.finish_experiment_learning()','PT409',null,'completion is required for the app form');
+select public.complete_experiment_unit(node_id) from experiment_private.ten_catalog() where node_id <> 'html-900';
+select public.log_experiment_survey_event('complete',pg_temp.visit('html-910','recommendation'),'{}');
+select public.log_experiment_survey_event('stage',pg_temp.visit('css-911'),'{"stage":"practice"}');
+select public.log_experiment_survey_event('stage',pg_temp.visit('css-912'),'{"stage":"reflection"}');
+select public.log_experiment_survey_event('error',gen_random_uuid(),jsonb_build_object(
+  'visit_id',pg_temp.visit('css-911'),'origin','natural','error_code','E_EXP_CSS_DECLARATION_SEPARATOR',
+  'explanation_shown',true,'review_shown',false));
+select public.log_experiment_survey_event('error',gen_random_uuid(),jsonb_build_object(
+  'visit_id',pg_temp.visit('html-980'),'origin','seeded','error_code','E_EXP_FORM_INPUT_NAME',
+  'explanation_shown',false,'review_shown',true));
+-- Neither the unfinished recommendation nor this last display should replace earlier experiences.
+select pg_temp.visit('css-912','recommendation');
+select public.log_experiment_survey_event('display',gen_random_uuid(),
+  '{"route_version":"route-spec/1.2","catalog_version":"experiment-ten/v1","data_version":"experiment-ten-errors/v1",
+    "candidates":[{"node_id":"css-912","position":1,"startable":true,"reasons":[]}]}');
+select is(public.finish_experiment_learning()->>'version','follow-up/6','new consent receives the app survey');
+select is(public.get_experiment_progress()->'list_recommendation_question','false'::jsonb,
+  'consent /7 no longer prompts after issuance');
+select throws_ok($$select pg_temp.list_start('{"recommendation_influence":"no"}')$$,'PT409',null,
+  'consent /7 cannot answer after issuance');
+select is(jsonb_array_length(public.get_experiment_survey()->'questions'),20,'twenty questions in the definition');
+select is((select count(*) from jsonb_array_elements(public.get_experiment_survey()->'questions') q
+  where q->'scale'->2->>'label' = 'ちょうどよかった'),6::bigint,'six language-specific difficulty scales');
+select is((select array_agg(q->>'id' order by ord) from jsonb_array_elements(public.get_experiment_survey()->'questions')
+  with ordinality as items(q,ord) where q->>'available'='false'),
+  array['material_difficulty_js','practice_difficulty_html','practice_difficulty_js'],
+  'support across different visits, separate material and practice, no unseen languages');
+select ok(not exists (select from jsonb_array_elements(public.get_experiment_survey()->'questions') q
+  where q ? 'reference_node_id' or q ? 'reference_material_version'), 'no individual visit anchors');
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  pg_temp.ratings()-'app_usability')$$,'22023',null,'every applicable item is required');
+select throws_ok($$select public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  pg_temp.ratings() || '{"material_difficulty_js":3}')$$,'22023',null,'no rating for inapplicable items');
+select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id')::uuid,
+  pg_temp.ratings())->'answers'->>'app_usability','4','feedback is optional');
+select is(public.finish_experiment_learning(),public.get_experiment_survey(),'same app ticket after submission');
+select is(public.get_experiment_survey()->'answers'->>'material_difficulty_js','not_applicable','not applicable stays distinct');
 
 select * from finish();
 rollback;

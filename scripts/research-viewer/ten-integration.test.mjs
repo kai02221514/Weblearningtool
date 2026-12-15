@@ -3,6 +3,8 @@ import { createClient } from '@supabase/supabase-js'
 import { expect, it } from 'vitest'
 import { tenStack } from '../ten-stack.mjs'
 import { combine } from './dataset.mjs'
+import { inspectionReport } from './insights.mjs'
+import { analysisReports } from './analysis-export.mjs'
 import { reports } from './reports.mjs'
 import { fetchResearch, ViewerError } from './supabase.mjs'
 
@@ -92,9 +94,12 @@ async function saveNote(client, note) {
   expect(record?.note === note).toBe(true)
 }
 
-async function course(client, { note }, revisitCss) {
-  const { metrics_scope: p_scope, needs_initial_assessment } = await rpc(client, 'get_experiment_progress')
+async function course(client, { note }, existingConsent) {
+  const { metrics_scope: p_scope, needs_initial_assessment, list_recommendation_question } = await rpc(client, 'get_experiment_progress')
   expect(needs_initial_assessment).toBe(true)
+  // The earlier participant revisited CSS and used the former exercises.
+  const revisitCss = existingConsent
+  expect(list_recommendation_question).toBe(!existingConsent)
   await rpc(client, 'answer_initial_assessment', {
     p_scope, p_programming_experience: 'yes', p_rule_confidence: 'partial', p_knowledge_concept: 'roles_correct',
   })
@@ -115,7 +120,7 @@ async function course(client, { note }, revisitCss) {
     catalog_version: 'experiment-ten/v1', route_version: 'route-spec/1.2', data_version: 'experiment-ten-errors/v1',
     candidates: [{ node_id: order[0], position: 1, startable: true, reasons: ['DIAGNOSIS_START'] }],
   })
-  const listAnswer = { list_display_id: randomUUID(), recommendation_influence: revisitCss ? 'no' : 'yes' }
+  const listAnswer = { list_display_id: randomUUID(), recommendation_influence: 'yes' }
   const finalPractice = {}
   for (const node of revisitCss ? [...order, 'css-911'] : order) {
     let visit
@@ -128,7 +133,16 @@ async function course(client, { note }, revisitCss) {
           node_id, position: index + 1, startable: true, reasons: ['NEXT_UNLOCKED'],
         })),
       })
-      visit = await start(node, 'list', undefined, listAnswer)
+      if (existingConsent) {
+        // A valid candidate must not authorize collection for consent /6.
+        await rpc(client, 'log_experiment_survey_event', {
+          p_kind: 'start', p_id: randomUUID(), p_data: { node_id: node, entry: 'list', ...listAnswer,
+            material_version: material, question_set_version: 'quiz-' + node + '/v1.0' },
+        }, '42501')
+        visit = await start(node, 'list')
+      } else {
+        visit = await start(node, 'list', undefined, listAnswer)
+      }
     } else {
       visit = await start(node, 'list')
     }
@@ -158,24 +172,29 @@ async function course(client, { note }, revisitCss) {
   expect(progress.completed_node_ids).toEqual([...order].sort())
   const form = await rpc(client, 'finish_experiment_learning')
   expect((await rpc(client, 'finish_experiment_learning')).id === form.id).toBe(true)
-  expect(form.version).toBe('follow-up/5')
-  expect(form.initial_node_id).toBe('html-910')
-  expect(form.sequence_node_ids).toEqual(order)
-  const practice = Object.fromEntries(form.questions.filter(q => q.id.startsWith('practice_difficulty_'))
-    .map(q => [q.id, q.reference_node_id]))
-  expect(practice).toEqual({ practice_difficulty_html: 'html-940', practice_difficulty_js: 'js-940',
-    practice_difficulty_css: revisitCss ? 'css-911' : 'css-912' })
   const ratings = Object.fromEntries(form.questions.filter(q => q.available).map(q => [q.id, 4]))
-  expect(Object.keys(ratings)).toHaveLength(revisitCss ? 17 : 19)
-  if (!revisitCss) {
-    expect(form.error_code).toBe(separator)
-    expect(form.error_origin).toBe('seeded')
+  if (existingConsent) {
+    // An existing /6 participant still receives the original route survey.
+    expect(form.version).toBe('follow-up/5')
+    expect(form.initial_node_id).toBe('html-910')
+    expect(form.sequence_node_ids).toEqual(order)
+    const practice = Object.fromEntries(form.questions.filter(q => q.id.startsWith('practice_difficulty_'))
+      .map(q => [q.id, q.reference_node_id]))
+    expect(practice).toEqual({ practice_difficulty_html: 'html-940', practice_difficulty_js: 'js-940',
+      practice_difficulty_css: 'css-911' })
+    expect(Object.keys(ratings)).toHaveLength(17)
+  } else {
+    expect(form.version).toBe('follow-up/6')
+    expect(Object.keys(ratings)).toHaveLength(20)
+    expect(form.questions.every(q => !q.reference_node_id && !q.reference_material_version)).toBe(true)
+    expect(form.initial_node_id ?? form.sequence_node_ids ?? form.recommendation_node_id ?? form.error_code).toBeNull()
+    expect(form.error_origin).toBeUndefined()
     await rpc(client, 'submit_experiment_survey', { p_id: form.id, p_answers: { next_clarity: 4 } }, '22023')
     await rpc(client, 'submit_experiment_survey', {
       p_id: form.id, p_answers: { ...ratings, _feedback: '合成コメント' },
     })
   }
-  return { ticket: form.id, ratings, finalPractice, listAnswer }
+  return { ticket: form.id, ratings, finalPractice, listAnswer: existingConsent ? undefined : listAnswer }
 }
 
 function assertReports(tables, subject, expected, submitted) {
@@ -185,24 +204,34 @@ function assertReports(tables, subject, expected, submitted) {
     return report.rows.filter(row => row[0] === subject).map(row =>
       Object.fromEntries(report.fields.map((field, index) => [field, row[index]])))
   }
-  const linked = tables.visits.filter(v => v.participant_id === subject && v.recommendation_influence)
-  expect(linked.length === 1 && linked[0].entry === 'list' && !linked[0].display_id &&
-    linked[0].node_id === order[1] && linked[0].list_display_id === expected.listAnswer.list_display_id &&
-    linked[0].recommendation_influence === expected.listAnswer.recommendation_influence).toBe(true)
-  const reported = rows('visits').find(r => r['履修ID'] === linked[0].visit_id)
-  expect(reported['推薦が選択理由（本人申告）']).toBe(expected.listAnswer.recommendation_influence === 'yes' ? 'はい' : 'いいえ')
-  expect(reported['一覧選択時の順位']).toBe('2')
+  const linked = tables.visits.filter(v => v.participant_id === subject && (v.recommendation_influence || v.list_display_id))
+  if (expected.listAnswer) {
+    expect(linked.length === 1 && linked[0].entry === 'list' && !linked[0].display_id &&
+      linked[0].node_id === order[1] && linked[0].list_display_id === expected.listAnswer.list_display_id &&
+      linked[0].recommendation_influence === expected.listAnswer.recommendation_influence).toBe(true)
+    const reported = rows('visits').find(r => r['履修ID'] === linked[0].visit_id)
+    expect(reported['推薦が選択理由（本人申告）']).toBe('はい')
+    expect(reported['一覧選択時の順位']).toBe('2')
+  } else {
+    expect(linked.length).toBe(0)
+  }
   const [person] = rows('comparison')
   expect(person['完了単元数']).toBe(9)
   expect(person['再訪数']).toBe(1)
-  expect(person['発行時の初回開始順']).toBe(order.join(' → '))
+  expect(person['初回開始順']).toBe(order.join(' → '))
+  expect(person['発行時の初回開始順']).toBe(submitted ? 'アプリ全体' : order.join(' → '))
   expect(person['状況']).toBe(submitted ? '提出済み' : '未提出')
   const format = submitted ? 'コード編集' : '選択式'
   expect(rows('units').filter(row => row['実践判定'] === format + '・判定収集なし')).toHaveLength(2)
   const refs = rows('references')
   for (const language of ['html', 'css', 'js']) {
     const row = refs.find(r => r['設問ID'] === 'practice_difficulty_' + language)
-    const guided = language === 'js' && !submitted
+    if (submitted) {
+      expect(row['参照内容']).toBe('アプリ全体')
+      expect(row['履修ID']).toBeFalsy()
+      continue
+    }
+    const guided = language === 'js'
     expect(row['参照内容']).toContain(guided ? '（選択式）' : '（コード編集）')
     expect(row['履修ID'] === expected.finalPractice[language]).toBe(true)
   }
@@ -230,9 +259,9 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
   const login = loginDetails()
   const eight = { version: 'follow-up-consent/6', reflections: true }
   const previous = { ...eight, catalog: 'experiment-ten/v1' }
-  const current = { ...previous, notice: 'ten-prior/v1' }
+  const current = { ...previous, version: 'follow-up-consent/7', notice: 'ten-prior/v2' }
   for (const invalid of [
-    previous, { ...previous, reflections: false },
+    previous, { ...previous, reflections: false }, { ...previous, notice: 'ten-prior/v1' },
     { ...current, version: 'follow-up-consent/5' }, { ...current, catalog: 'experiment-ten/v0' },
     { ...current, extra: true }, { ...eight, other: true },
     { ...current, reflections: false }, { ...current, notice: 'ten-prior/v0' },
@@ -256,7 +285,7 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
   expect(sql(`select count(*) from experiment_private.participants p
     join auth.users u on u.id=p.user_id
     where u.id='${shared.id}' and u.email='${shared.login.email}' and p.withdrawn_at is null
-      and p.consent_version='follow-up-consent/6' and p.reflection_consent_version='metacognition-consent/1'
+      and p.consent_version='follow-up-consent/7' and p.reflection_consent_version='metacognition-consent/1'
       and p.consented_at=p.reflection_consented_at and not (u.raw_user_meta_data ? 'signup_research_consent');`)).toBe('1')
 
   const admin = makeClient(origin, adminKey).auth.admin
@@ -277,7 +306,7 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
   await session(config, shared, async client => {
     const restored = await rpc(client, 'get_experiment_survey')
     expect(restored.id === full.ticket).toBe(true)
-    expect(Object.keys(restored.answers)).toHaveLength(19)
+    expect(Object.keys(restored.answers)).toHaveLength(20)
     expect((await rpc(client, 'get_experiment_progress')).survey_issued).toBe(true)
   })
   for (const family of families) {
@@ -311,10 +340,23 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
     expect(tables.reflections.some(row => row.participant_id === other)).toBe(false)
     expect(tables.comments.some(row => row.survey_id === full.ticket && row.feedback === '合成コメント')).toBe(true)
     expect(tables.comments.some(row => row.survey_id === pending.ticket)).toBe(false)
-    expect(tables.answers.filter(r => r.survey_id === full.ticket && r.state === 'answered').length).toBe(19)
+    expect(tables.answers.filter(r => r.survey_id === full.ticket && r.state === 'answered').length).toBe(20)
     expect(tables.answers.filter(r => r.survey_id === pending.ticket && r.state === 'unsubmitted').length).toBe(17)
     assertReports(tables, subject, full, true)
     assertReports(tables, other, pending, false)
+    const inspection = inspectionReport(tables)
+    const archives = analysisReports(tables)
+    for (const [id, version, count, status] of [
+      [subject, 'follow-up/6', 20, '提出済み'], [other, 'follow-up/5', 19, '未提出'],
+    ]) {
+      const check = inspection.rows.find(row => row[0] === id)
+      expect(check[inspection.fields.indexOf('完了確認')]).toBe('確認済み')
+      expect(check[inspection.fields.indexOf('アンケート')]).toBe(status)
+      const form = archives.find(r => r.title === 'アンケート横持ち（' + version + '）')
+      expect(form.fields.filter(name => name.endsWith('・状態'))).toHaveLength(count)
+      expect(form.rows.every(row => row[1] === version)).toBe(true)
+      expect(form.rows.find(row => row[0] === id)[form.fields.indexOf('提出状況')]).toBe(status)
+    }
 
     await session(config, basic, async client => {
       await rpc(client, 'withdraw_experiment_participant', { p_participant_id: subject }, '42501')

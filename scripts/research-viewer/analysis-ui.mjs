@@ -1,4 +1,4 @@
-import { influenceLabel, label, units } from './reports.mjs'
+import { influenceLabel, label, units, usesCurrentTenMaterial } from './reports.mjs'
 import { dimensions } from './insights.mjs'
 
 export function node(tag, text, className) {
@@ -109,10 +109,20 @@ export function showInspection(parent, report, t) {
   }
   const names = { visits: '通常出力', diagnoses: '初回診断', events: 'テスト・実践', activity: '学習時間', reflections: '振り返り' }
   const unloaded = Object.keys(names).filter(k => !t[k]).map(k => names[k])
-  const versions = [...new Set(t.visits?.map(v => v.material_version).filter(Boolean))]
+  const materials = (t.visits ?? []).filter(v => v.material_version)
+  const surveys = new Set(t.surveys?.map(s => s.survey_version))
   parent.append(counts)
   if (unloaded.length) parent.append(node('p', '未読込　' + unloaded.join('、'), 'check-warning'))
-  if (versions.length > 1) parent.append(node('p', '複数の教材版を含みます。参加者ごとの版を確認してください。', 'check-warning'))
+  if (new Set(materials.map(v => v.material_version)).size > 1) {
+    if (materials.every(usesCurrentTenMaterial)) {
+      parent.append(node('p', '10章版の第6・10章は ten-v2、ほかの章は ten-v1 です。この組み合わせは通常の記録です。'))
+    } else {
+      parent.append(node('p', '複数の教材版を含みます。参加者ごとの版を確認してください。', 'check-warning'))
+    }
+  }
+  if (surveys.size > 1) {
+    parent.append(node('p', '複数の評価票版を含みます（' + [...surveys].sort().join('、') + '）。回答は版ごとに集計します。', 'check-warning'))
+  }
   if (t.visits) parent.append(node('p', '時間記録のない履修と計測0秒、設問の無回答と対象外は別に表示します。未発行の場合、設問数は「—」です。'))
 }
 

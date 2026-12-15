@@ -42,8 +42,8 @@ export function tenStack() {
   const sql = input => command('docker', ['exec', '-i', db, 'psql',
     '-XAtq', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], input)
   if (sql(`select public.experiment_catalog_version(), version, required_consent_version
-    from experiment_private.survey_versions where active;`) !== 'experiment-ten/v1|follow-up/5|follow-up-consent/6') {
-    throw new Error('Expected the ten-chapter edition with the route survey')
+    from experiment_private.survey_versions where active;`) !== 'experiment-ten/v1|follow-up/6|follow-up-consent/7') {
+    throw new Error('Expected the ten-chapter edition with the app survey')
   }
   // A previous run may leave synthetic accounts in this disposable project.
   // Refuse all other identities before signup or a researcher export.

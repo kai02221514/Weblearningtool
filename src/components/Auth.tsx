@@ -44,11 +44,8 @@ function SignupConsent({ ten, choice, onChange, disabled }: {
     <div className="space-y-1">
       {ten && <h3 className="font-semibold text-green-800">学習後アンケートで何に回答するか</h3>}
       <div className="space-y-2">
-        {import.meta.env.VITE_LEARNING_CURRICULUM === 'experiment-ten' && (
-          <p>全10章です。初回診断の結果によっては第2章から始められます。第2章以降には実践課題があり、学習後に分野ごとに最後に取り組んだ課題の難しさを伺います。</p>
-        )}
         {ten ? (
-          <p>学習後に、最初のおすすめや実際の学習順、つまずいたときの支援についてお答えください。質問は選択式で最大19問です。表示されたすべての質問に回答してから提出してください。自由記述は任意です。</p>
+          <p>学習後に、アプリの使用感についてお答えください。質問は選択式で最大20問です。表示されたすべての質問に回答してから提出してください。自由記述は任意です。</p>
         ) : consentVersion() === 'follow-up-consent/6' && (
           <p>学習後のアンケートは選択式で最大19問です。最初のおすすめと、各単元を初めて開いた順番を記録から表示して伺います。提出は任意です。提出する場合は表示された選択式の全問にお答えください。</p>
         )}
@@ -226,7 +223,7 @@ export function Auth({ onSigninSuccess, allowSignup = true, participantSignup = 
           password,
           displayName: displayNameValidation.displayName,
           ...(tenSignup ? {
-            researchConsent: { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' },
+            researchConsent: { version: 'follow-up-consent/7', reflections: true, notice: 'ten-prior/v2' },
           } : participantSignup && participation !== 'none' && {
             researchConsent: {
               version: consentVersion(),

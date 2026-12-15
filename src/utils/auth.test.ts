@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildDiagnosisSavePayload, getDiagnosis, saveDiagnosis, signup } from './auth'
+import { buildDiagnosisSavePayload, getDiagnosis, saveDiagnosis, signup, type SignupData } from './auth'
 import { loadExperimentProgress, saveExperimentDiagnosis } from './experimentProgress'
 
 vi.mock('../config/supabase', () => ({
@@ -27,7 +27,7 @@ describe('research signup identifies the consent screen', () => {
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(data)
   })
 
-  const current = { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' } as const
+  const current = { version: 'follow-up-consent/7', reflections: true, notice: 'ten-prior/v2' } as const
 
   it('sends both consents with the ten-chapter notice and catalog', async () => {
     vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
@@ -43,9 +43,13 @@ describe('research signup identifies the consent screen', () => {
     vi.stubEnv('VITE_LEARNING_CURRICULUM', 'experiment-ten')
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    for (const researchConsent of [undefined, { version: 'follow-up-consent/6', reflections: true },
-      { ...current, reflections: false }, { ...current, version: 'follow-up-consent/5' }] as const) {
-      await expect(signup({ ...profile, researchConsent })).rejects.toThrow(/最新の研究説明/)
+    for (const researchConsent of [
+      undefined, { version: 'follow-up-consent/6', reflections: true },
+      { version: 'follow-up-consent/6', reflections: true, notice: 'ten-prior/v1' },
+      { ...current, version: 'follow-up-consent/6' }, { ...current, notice: 'ten-prior/v1' },
+      { ...current, notice: undefined }, { ...current, reflections: false },
+    ]) {
+      await expect(signup({ ...profile, researchConsent } as SignupData)).rejects.toThrow(/最新の研究説明/)
     }
     expect(fetch).not.toHaveBeenCalled()
   })

@@ -1,4 +1,4 @@
--- TEN-09. Apply once on the ten-chapter stack after TEN-06 and TEN-08.
+-- TEN-09. Apply once after TEN-06 and TEN-08, before TEN-10 (app-survey.sql).
 begin;
 set local lock_timeout = '3s';
 
@@ -26,12 +26,25 @@ alter table experiment_private.survey_visits
   add foreign key (user_id, list_display_id, node_id)
     references experiment_private.survey_candidates(user_id, display_id, node_id);
 
--- Older servers ignore extra start fields. Only ask when the current server
--- supports them. read_progress enforces active participation.
+-- Only the new /7 notice includes the list question. Keep it disabled for
+-- existing /6 learners, also during the interval before TEN-10 is applied.
+create function experiment_private.has_list_recommendation_consent() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select from experiment_private.participants
+    where user_id = auth.uid() and consent_version = 'follow-up-consent/7'
+      and consented_at is not null and withdrawn_at is null and metrics_scope is not null
+  );
+$$;
+revoke all on function experiment_private.has_list_recommendation_consent()
+  from public, anon, authenticated, service_role;
+grant execute on function experiment_private.has_list_recommendation_consent() to authenticated;
+
 create or replace function public.get_experiment_progress() returns jsonb
 language sql security invoker set search_path = '' as $$
   select progress || jsonb_build_object('list_recommendation_question',
-    progress ? 'metrics_scope' and progress->'survey_stage_tracking' = 'true'::jsonb)
+    progress ? 'metrics_scope' and progress->'survey_stage_tracking' = 'true'::jsonb
+    and experiment_private.has_list_recommendation_consent())
   from experiment_private.read_progress() progress;
 $$;
 
@@ -55,6 +68,9 @@ begin
   learner := experiment_private.lock_survey_participant();
   if exists (select from experiment_private.post_learning_surveys where user_id = learner) then
     raise exception using errcode = 'PT409', message = 'Learning has ended';
+  end if;
+  if not experiment_private.has_list_recommendation_consent() then
+    raise exception using errcode = '42501', message = 'List recommendation consent required';
   end if;
 
   shown := (p_data->>'list_display_id')::uuid;
