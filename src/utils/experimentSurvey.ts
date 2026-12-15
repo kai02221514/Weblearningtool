@@ -20,6 +20,7 @@ export interface SurveyQuestion {
   section?: string
   scale?: SurveyScaleOption[]
   reference_node_id?: LearningNodeId | null
+  reference_material_version?: string
 }
 
 export interface ExperimentSurvey {

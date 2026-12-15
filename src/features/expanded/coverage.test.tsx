@@ -138,6 +138,33 @@ it.each(repairs)('executes a one-location repair in chapter %i and checks feedba
   }
 })
 
+it.each([
+  [6, 'css-912', 'button { gap: 24px; }', '.tools { gap: 24px; }'],
+  [10, 'js-940', '// 一覧を作り直す準備', 'list.textContent = "";'],
+] as const)('runs the separate chapter %i exercise without reusing earlier error IDs', (number, id, from, to) => {
+  const exercise = chapterPractice(number)!
+  expect(exercise.nodeId).toBe(id)
+  expect(exercise.editSteps).toHaveLength(1)
+  expect(exercise.editSteps[0].target).toBe(from)
+  expect(exercise.initialCode.split(from)).toHaveLength(2)
+  expect(pages.find(p => p.id === practiceReview(id, number))?.chapter.number).toBe(number)
+  const edited = exercise.initialCode.replace(from, to)
+  for (const code of [exercise.initialCode, edited]) {
+    expect(checkPracticeSource(code)).toHaveLength(0)
+    expect(checkExperimentPracticeErrors(id, code)).toEqual([])
+    const doc = loadDocument(code)
+    if (number === 6) {
+      const row = doc.defaultView!.getComputedStyle(doc.querySelector('.tools')!)
+      expect(row.display).toBe('flex')
+      expect(row.gap).toBe(code === edited ? '24px' : '')
+      expect([...doc.querySelectorAll('.tools > button')].map(b => b.textContent)).toEqual(['前へ', '次へ'])
+    } else {
+      expect([...doc.querySelectorAll('#tasks > li')].map(li => li.textContent))
+        .toEqual(code === edited ? ['返却', '買い物'] : ['返却', '返却', '買い物'])
+    }
+  }
+})
+
 it('distinguishes a missing form value from an incorrect display method', () => {
   const form = chapterPractice(9)!
   expect(practiceReview(form.nodeId, 9, 'E_EXP_JS_FORMDATA_KEY')).toBe('8.2')

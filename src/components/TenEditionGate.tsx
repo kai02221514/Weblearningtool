@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, validateSupabaseConfig } from '../config/supabase'
-import { TEN_CATALOG_VERSION } from '../domain/tenCurriculum'
+import { TEN_CATALOG_VERSION, TEN_EDITOR_MATERIAL } from '../domain/tenCurriculum'
 
 async function checkEdition(signal: AbortSignal) {
   validateSupabaseConfig()
   const response = await fetch(SUPABASE_URL + '/rest/v1/rpc/experiment_catalog_version', {
     method: 'POST', cache: 'no-store', signal,
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify({ p_material_version: TEN_EDITOR_MATERIAL }),
   })
   return response.ok && (await response.json()) === TEN_CATALOG_VERSION
 }

@@ -9,8 +9,8 @@ export const visitOrder = [1, 2, 4, 7, 8, 3, 9, 10, 5, 6] as const
 
 const solution = new Map<number, string>([
   [2, '<p>教室に集まります。</p>'], [3, '<li>本を返す</li>'],
-  [4, 'id="task-text" name="task"'], [5, 'color: navy;'], [7, '#task-text'],
-  [8, 'event.preventDefault();'], [9, 'get("task")'],
+  [4, 'id="task-text" name="task"'], [5, 'color: navy;'], [6, '.tools { gap: 24px; }'],
+  [7, '#task-text'], [8, 'event.preventDefault();'], [9, 'get("task")'], [10, 'list.textContent = "";'],
 ])
 
 export async function submitQuiz(number: number, user: UserEvent, correctCount: number) {
@@ -38,16 +38,11 @@ export function completePractice(number: number) {
     return
   }
   const exercise = chapterPractice(number)
-  if (exercise) {
-    const edited = exercise.initialCode.replace(exercise.editSteps[0].target, solution.get(number)!)
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: edited } })
-    fireEvent.click(screen.getByRole('button', { name: '条件を確認' }))
-    fireEvent.click(screen.getByRole('button', { name: 'プレビューを実行' }))
-    for (const box of screen.getAllByRole('checkbox', { name: /^プレビューを目視確認/ })) fireEvent.click(box)
-    fireEvent.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
-  } else {
-    fireEvent.click(screen.getAllByRole('radio')[number === 6 ? 2 : 0])
-    fireEvent.click(screen.getByRole('button', { name: '判定して実行する' }))
-    fireEvent.click(screen.getByRole('button', { name: '振り返りへ進む' }))
-  }
+  if (!exercise) throw new Error('Missing practice for chapter ' + number)
+  const edited = exercise.initialCode.replace(exercise.editSteps[0].target, solution.get(number)!)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: edited } })
+  fireEvent.click(screen.getByRole('button', { name: '条件を確認' }))
+  fireEvent.click(screen.getByRole('button', { name: 'プレビューを実行' }))
+  for (const box of screen.getAllByRole('checkbox', { name: /^プレビューを目視確認/ })) fireEvent.click(box)
+  fireEvent.click(screen.getByRole('button', { name: '実践課題を完了して振り返りへ' }))
 }
