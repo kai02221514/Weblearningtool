@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>研究ログ閲覧 | Weblearningtool</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/route-detail.css">
+  <link rel="stylesheet" href="/analysis.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
@@ -74,7 +76,7 @@
       <div class="catalog">
         <article class="panel">
           <strong>通常出力</strong><h3>推薦・履修とアンケート</h3>
-          <ul><li>参加者ごとの学習ルート比較図</li><li>到達段階とエラー支援</li><li>提出状況、設問別の回答と分布</li></ul>
+          <ul><li>推薦理由と学習ルートの比較図</li><li>条件別の集計と分析用CSV一式</li><li>アンケートの分布と図表の保存</li></ul>
           <p>フォルダー一式を選択</p><code>export</code>
         </article>
         <article class="panel">
@@ -108,20 +110,30 @@ npm run research:operations -- export-reflections /path/to/study/reflections</pr
             <label class="field">エラーデータ版<select id="data-version"></select></label>
           </div>
         </details>
-        <button id="reset">絞り込みを解除</button>
+        <button id="reset">参加者・版の絞り込みを解除</button>
+        <details id="exclusions">
+          <summary>分析対象から除外 <span id="excluded-count"></span></summary>
+          <fieldset>
+            <legend>除外する検証用アカウント</legend>
+            <p>台帳と照合し、分析から外す参加者IDにチェックを入れます。全画面と出力に反映し、元データは変更しません。通常出力に別のCSVを追加するときは除外を維持します。再取得・入れ替え・消去で解除されます。</p>
+            <div id="exclude-list"></div>
+            <button id="include-all">除外をすべて解除</button>
+          </fieldset>
+        </details>
       </div>
       <dl id="totals"></dl>
       <div class="workspace">
         <nav class="panel" aria-label="データの種類"><h3>データの種類</h3><div id="menu"></div></nav>
         <section class="panel report">
           <div class="line">
-            <h2 id="title"></h2>
+            <h2 id="title" tabindex="-1"></h2>
             <button class="primary" id="download">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
               結果をCSVで保存
             </button>
           </div>
           <p id="note"></p>
+          <div id="analysis-tools"></div>
           <section id="scoring" hidden>
             <div class="line">
               <h3>行動計画の具体性</h3>
@@ -134,6 +146,7 @@ npm run research:operations -- export-reflections /path/to/study/reflections</pr
           <div id="route-map"></div>
           <div id="table"></div>
           <div class="line" id="pages"><span id="range"></span><div class="controls"><button id="prev">前へ</button><button id="next">次へ</button></div></div>
+          <div id="selection-detail"></div>
           <section id="questions" hidden><div class="line"><h3>設問別の集計</h3><button id="save-summary">集計をCSVで保存</button></div><div id="question-results"></div></section>
         </section>
       </div>
