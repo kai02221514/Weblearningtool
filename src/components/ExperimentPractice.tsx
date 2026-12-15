@@ -22,6 +22,11 @@ import { Card, CardContent, CardFooter, CardHeader } from './ui/card'
 
 type PreviewRun = { code: string; revision: number; channel?: string }
 type RuntimeIssue = { name: string; missingValue: boolean; line: number; column: number }
+type CodeCheck = {
+  sourceDiagnostics: readonly PracticeSourceDiagnostic[]
+  checks: readonly ExperimentPracticeErrorCheck[]
+  evaluation: PracticeEvaluationResult | null
+}
 const sourceLanguages: readonly PracticeSourceLanguage[] = ['HTML', 'CSS', 'JavaScript']
 
 interface Props {
@@ -51,13 +56,12 @@ export function ExperimentPractice({
 }: Props) {
   const [code, setCode] = useState(draftCode ?? challenge.initialCode)
   const [preview, setPreview] = useState<PreviewRun | null>(null)
-  const [evaluation, setEvaluation] = useState<PracticeEvaluationResult | null>(null)
-  const [sourceDiagnostics, setSourceDiagnostics] = useState<readonly PracticeSourceDiagnostic[]>([])
+  const [codeCheck, setCodeCheck] = useState<CodeCheck | null>(null)
+  const { sourceDiagnostics = [], checks = [], evaluation = null } = codeCheck ?? {}
   const [runtimeIssue, setRuntimeIssue] = useState<RuntimeIssue | null>(null)
   const previewHeading = useRef<HTMLHeadingElement>(null)
   const previewFrame = useRef<HTMLIFrameElement>(null)
   const runtimeChannel = useRef<string | undefined>(undefined)
-  const [checks, setChecks] = useState<readonly ExperimentPracticeErrorCheck[]>([])
   const [confirmed, setConfirmed] = useState<string[]>([])
   const [displayEvents, setDisplayEvents] = useState<PracticeErrorDisplay[]>([])
   const observed = useRef(new Map<ExperimentPracticeErrorId, ExperimentPracticeErrorCheck['status']>())
@@ -98,17 +102,16 @@ export function ExperimentPractice({
   function edit(next: string) {
     setCode(next)
     setPreview(null)
-    setEvaluation(null)
-    setSourceDiagnostics([])
+    setCodeCheck(null)
     setRuntimeIssue(null)
     runtimeChannel.current = undefined
-    setChecks([])
     setConfirmed([])
     onDraftChange(next)
   }
 
   function check() {
-    setSourceDiagnostics(checkPracticeSource(code))
+    const diagnostics = checkPracticeSource(code)
+    // Keep task-specific feedback and attempt records even when the completion check must wait.
     const checkResults = checkExperimentPracticeErrors(challenge.nodeId, code)
     onPracticeCheck?.(checkResults)
     const initial = checkExperimentPracticeErrors(challenge.nodeId, challenge.initialCode)
@@ -129,8 +132,13 @@ export function ExperimentPractice({
       if (check.status !== 'indeterminate') observed.current.set(check.errorId, check.status)
     }
     setDisplayEvents(events)
-    setChecks(checkResults)
-    setEvaluation(evaluateExperimentPracticeCode(challenge, code))
+    setCodeCheck({
+      sourceDiagnostics: diagnostics,
+      checks: checkResults,
+      evaluation: aboveSourceLimit || diagnostics.some(issue => issue.blocksCompletion)
+        ? null
+        : evaluateExperimentPracticeCode(challenge, code),
+    })
     setConfirmed([])
   }
 
@@ -160,17 +168,18 @@ export function ExperimentPractice({
   const edited = hasCode && stripWhitespace(code) !== stripWhitespace(challenge.initialCode)
   const hasIndeterminateChecks = checks.some(error => error.status === 'indeterminate')
   const aboveSourceLimit = code.length > HTML_STRUCTURE_MAX_LENGTH
-  const basicChecksPassed = !aboveSourceLimit && !sourceDiagnostics.some(issue => issue.blocksCompletion)
   const autoConditionPassed = Boolean(evaluation?.automaticChecksPassed)
   const automatic = challenge.completionConditions.filter(condition => condition.mode === 'limited-automatic')
+  const automaticPaused = automatic.length > 0 && codeCheck?.evaluation === null
   const visual = challenge.completionConditions.filter(condition => condition.mode === 'display-only')
+  const passedCount = evaluation?.conditionResults.filter(condition => condition.passed === true).length ?? 0
   const unmet = evaluation?.conditionResults.filter(condition => condition.passed === false) ?? []
   const issueCount = basicIssues.length + detected.length + unmet.length
   const showBasicCheck = aboveSourceLimit || basicIssues.length > 0 || (!issueCount && !runtimeIssue)
   const canConfirmPreview = !navigationPending && edited && showPreview && !runtimeIssue
-    && autoConditionPassed && basicChecksPassed && detected.length === 0
+    && autoConditionPassed && detected.length === 0
   const checked = canConfirmPreview && canCompletePractice(evaluation, confirmed)
-  const previewPrompt = !runtimeIssue && edited && basicChecksPassed && !detected.length
+  const previewPrompt = !runtimeIssue && edited && evaluation && !detected.length
     ? 'プレビューで動作を確かめてください。' : ''
 
   let checkSummary = `コードの指摘 ${issueCount}件`
@@ -184,10 +193,10 @@ export function ExperimentPractice({
   let completionHint = '編集後は「条件を確認」→「プレビューを実行」'
   if (runtimeIssue) {
     completionHint = 'JavaScriptの実行エラーを直して「条件を確認」を押し、もう一度「プレビューを実行」で動作を確かめてください。'
-  } else if (evaluation) {
+  } else if (codeCheck) {
     if (!edited) {
       completionHint = 'ひな形を課題の指示に沿って編集してください。'
-    } else if (!basicChecksPassed) {
+    } else if (!evaluation) {
       completionHint = 'コードのチェックで修正する位置を確認し、直したらもう一度「条件を確認」を押してください。'
     } else if (!autoConditionPassed || detected.length > 0) {
       completionHint = '未達成の条件とコードのチェックを見直し、修正したらもう一度「条件を確認」を押してください。'
@@ -352,15 +361,20 @@ export function ExperimentPractice({
           <CardHeader>
             <h2 tabIndex={-1}>コードのチェック</h2>
             <p role="status" className="practice-check-summary">
-              {evaluation || runtimeIssue ? checkSummary : '「条件を確認」を押すと、ここに結果が出ます。'}
+              {codeCheck || runtimeIssue ? checkSummary : '「条件を確認」を押すと、ここに結果が出ます。'}
             </p>
+            {automaticPaused && (
+              <p role="status">
+                完了条件の自動確認を保留しています。{aboveSourceLimit ? '文字数を減らして' : '構文の誤りを直して'}もう一度「条件を確認」を押すと、自動確認を行います。
+              </p>
+            )}
             {surveyError && <p role="alert" className="text-sm text-red-800">{surveyError}</p>}
           </CardHeader>
-          {(evaluation || runtimeIssue) && <details className="practice-check-details"
+          {(codeCheck || runtimeIssue) && <details className="practice-check-details"
             open={Boolean(runtimeIssue || issueCount || hasIndeterminateChecks || aboveSourceLimit)}>
             <summary>チェックの詳細</summary>
             <div className="space-y-3">
-              {evaluation && showBasicCheck && (
+              {codeCheck && showBasicCheck && (
                 <section className="practice-structure-check" aria-label="基本コードチェック">
                   <h3>基本コードチェック</h3>
                   {aboveSourceLimit ? (
@@ -405,8 +419,8 @@ export function ExperimentPractice({
                   </ul>
                 </section>
               )}
-              {evaluation && checks.length > 0 && <h3 className="font-medium">課題固有のチェック</h3>}
-              {evaluation && checks.length > 0 && detected.length === 0 && !hasIndeterminateChecks && (
+              {checks.length > 0 && <h3 className="font-medium">課題固有のチェック</h3>}
+              {checks.length > 0 && detected.length === 0 && !hasIndeterminateChecks && (
                 <p className="text-muted-foreground">この課題の対象エラーは見つかりませんでした。{previewPrompt}</p>
               )}
               {hasIndeterminateChecks && (
@@ -447,7 +461,7 @@ export function ExperimentPractice({
             </p>
             {automatic.length > 0 && (
               <details className="practice-auto-conditions">
-                <summary>自動確認の項目（{evaluation ? automatic.length - unmet.length : 0} / {automatic.length}）</summary>
+                <summary>自動確認の項目（{automaticPaused ? '保留中' : `${passedCount} / ${automatic.length}`}）</summary>
                 <ul>
                   {automatic.map(condition => {
                     const result = evaluation?.conditionResults.find(item => item.id === condition.id)
