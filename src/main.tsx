@@ -1,6 +1,8 @@
 
   import { createRoot } from "react-dom/client";
   import { EXPERIMENT_CURRICULUM } from './domain/experimentCurriculum';
+  import { TEN_CURRICULUM } from './domain/tenCurriculum';
+  import { TenEditionGate } from './components/TenEditionGate';
   import App from "./App.tsx";
   import "./index.css";
 
@@ -12,11 +14,14 @@
     window.history.replaceState(null, '', window.location.pathname);
   }
 
-  createRoot(document.getElementById("root")!).render(
+  const requested = import.meta.env.VITE_LEARNING_CURRICULUM;
+  const ten = requested === TEN_CURRICULUM;
+  const app = (
     <App
-      curriculum={import.meta.env.VITE_LEARNING_CURRICULUM === EXPERIMENT_CURRICULUM ? EXPERIMENT_CURRICULUM : undefined}
+      curriculum={ten ? TEN_CURRICULUM : requested === EXPERIMENT_CURRICULUM ? EXPERIMENT_CURRICULUM : undefined}
       experimentMode={import.meta.env.VITE_ENABLE_EXPERIMENT_PROGRESS === '1'}
       experimentSurveyEnabled={import.meta.env.VITE_ENABLE_EXPERIMENT_SURVEY === '1'}
       experimentSignupEnabled={import.meta.env.VITE_ENABLE_EXPERIMENT_SIGNUP === '1'}
-    />,
+    />
   );
+  createRoot(document.getElementById("root")!).render(ten ? <TenEditionGate>{app}</TenEditionGate> : app);

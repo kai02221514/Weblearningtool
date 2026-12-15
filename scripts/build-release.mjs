@@ -48,18 +48,22 @@ export function signupFlag(args) {
 
 async function release() {
   const config = releaseConfig(process.env)
+  const args = process.argv.slice(2)
+  const ten = args[0] === '--ten'
+  if (ten) args.shift()
+  if (ten && args.length && routeSurveyFlag(args) !== '1') throw new Error('10章版の受付には開始位置と順序の評価票が必要です。')
   // Never inherit an ignored local project's DB, function, or registration flags.
   Object.assign(process.env, {
-    VITE_ENABLE_ROUTE_SURVEY: routeSurveyFlag(process.argv.slice(2)),
-    VITE_ENABLE_EXPERIMENT_SIGNUP: signupFlag(process.argv.slice(2)), VITE_ENABLE_LOCAL_LEARNING_PROGRESS: '0',
+    VITE_ENABLE_ROUTE_SURVEY: ten ? '1' : routeSurveyFlag(args),
+    VITE_ENABLE_EXPERIMENT_SIGNUP: signupFlag(args), VITE_ENABLE_LOCAL_LEARNING_PROGRESS: '0',
     VITE_SUPABASE_FUNCTION_NAME: 'make-server-f3d88633',
   })
-  const output = resolve('dist/participant/.vercel/output')
+  const output = resolve(ten ? 'dist/ten/.vercel/output' : 'dist/participant/.vercel/output')
   const outDir = resolve(output, 'static')
   const viewer = resolve('scripts/research-viewer')
   await mkdir(output, { recursive: true })
   if ((await readdir(output)).length) throw new Error('既存の配布物と混在させず、新しい作業ディレクトリで実行してください。')
-  await build({ mode: 'experiment', build: { outDir } })
+  await build({ mode: ten ? 'ten' : 'experiment', build: { outDir } })
   await build({
     root: viewer, configFile: false, publicDir: false, envDir: false,
     base: '/research/', mode: 'experiment',

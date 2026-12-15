@@ -8,6 +8,13 @@ export default defineConfig({
       {
         name: 'check-experiment-mode',
         configResolved({ mode, env }) {
+          if (mode === 'ten' || env.VITE_LEARNING_CURRICULUM === 'experiment-ten') {
+            if (mode !== 'ten' || env.VITE_LEARNING_CURRICULUM !== 'experiment-ten' ||
+                env.VITE_ENABLE_EXPERIMENT_PROGRESS !== '1' || env.VITE_ENABLE_EXPERIMENT_SURVEY !== '1' ||
+                env.VITE_ENABLE_ROUTE_SURVEY !== '1' || env.VITE_ENABLE_LOCAL_LEARNING_PROGRESS !== '0') {
+              throw new Error('10章版の教材・記録・評価票には専用の ten モードを使用してください。');
+            }
+          }
           if (mode !== 'experiment') return;
           if (env.VITE_LEARNING_CURRICULUM !== 'experiment-v1' ||
               env.VITE_ENABLE_EXPERIMENT_PROGRESS !== '1' ||

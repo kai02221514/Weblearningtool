@@ -45,6 +45,9 @@ function SignupConsent({ choice, onChange, disabled }: {
         <p id="study-purpose">
           学習の順序やつまずいたときの支援が役立つかを調べます。参加しなくても学習できます。
         </p>
+        {import.meta.env.VITE_LEARNING_CURRICULUM === 'experiment-ten' && (
+          <p>全10章です。診断の結果によって第2章から始められます。実践はコード編集と選択式の2種類です。選択式の回答は研究記録に残しません。難しさの質問では、各分野で最後に取り組んだ実践を示します。</p>
+        )}
         {consentVersion() === 'follow-up-consent/6' && (
           <p>学習後のアンケートは選択式で最大19問です。最初のおすすめと、各単元を初めて開いた順番を記録から表示して伺います。提出は任意です。提出する場合は表示された選択式の全問にお答えください。</p>
         )}
