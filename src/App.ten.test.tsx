@@ -160,6 +160,15 @@ it('keeps the same answer and visit on retry and links a later list choice to th
   expect(visits[2].p_data).toMatchObject({ list_display_id: displays[1].p_id, recommendation_influence: 'yes' })
 })
 
+it('describes the saved reflections without promising personal practice check results', async () => {
+  const { user } = await login(false, ['html-900'])
+  expect(await screen.findByText('完了した単元')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '学習記録' }))
+  expect(screen.getByText(/振り返りで選んだ概念と学習メモ/)).toBeTruthy()
+  expect(screen.getByText(/つまずいた概念を選ぶか学習メモを入力/)).toBeTruthy()
+  expect(screen.queryByText(/実践課題/)).toBeNull()
+})
+
 it('requires both branches even when the array chapter is finished first', async () => {
   const { user, events } = await login(false, [])
   for (const number of visitOrder) {

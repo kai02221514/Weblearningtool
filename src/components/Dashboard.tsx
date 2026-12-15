@@ -21,7 +21,7 @@ import {
   Lock,
   X,
 } from 'lucide-react'
-import { TEN_INTRO_ID, TEN_NODE_IDS, isTenNodeId } from '../domain/tenCurriculum'
+import { TEN_CATALOG_VERSION, TEN_INTRO_ID, TEN_NODE_IDS, isTenNodeId } from '../domain/tenCurriculum'
 import { EXPERIMENT_INTRO_ID } from '../domain/experimentCurriculum'
 import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
 import type { RouteGenerationResult } from '../domain/routeGeneration'
@@ -566,7 +566,9 @@ export function Dashboard({
               <div className="grid grid-cols-2 gap-4 pt-4">
                 <div className="text-center">
                   <div className="text-2xl mb-1">{progress.completedNodeIds.length}</div>
-                  <div className="text-sm text-muted-foreground">完了ノード</div>
+                  <div className="text-sm text-muted-foreground">
+                    {routeResult.catalogVersion === TEN_CATALOG_VERSION ? '完了した単元' : '完了ノード'}
+                  </div>
                 </div>
                 <div className="text-center">
                   <div className="text-2xl mb-1">{progress.quizScores.length}</div>

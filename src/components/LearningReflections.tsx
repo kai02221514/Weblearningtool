@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { Button } from './ui/button'
 import { getMvpLearningNodes, type LearningNode } from '../domain/mvpScope'
+import { isTenNodeId } from '../domain/tenCurriculum'
 import {
   GOAL_ATTAINMENT,
   getPracticeErrorMappings,
@@ -46,6 +47,7 @@ export function LearningReflections({
   practiceReviews,
   metacognition = [],
 }: LearningReflectionsProps) {
+  const ten = nodes.some(node => isTenNodeId(node.id))
   const visibleRecords = nodes.map(node => ({
     node,
     reflection: reflections.find(record => record.nodeId === node.id),
@@ -62,14 +64,18 @@ export function LearningReflections({
           </Button>
           <div>
             <h1>学習記録</h1>
-            <p>単元ごとに振り返りと実践課題のチェック結果を確認できます。</p>
+            <p>{ten
+              ? '単元ごとに、振り返りで選んだ概念と学習メモを確認できます。'
+              : '単元ごとに振り返りと実践課題のチェック結果を確認できます。'}</p>
           </div>
         </header>
 
         {visibleRecords.length === 0 && (
           <section className="learning-records-empty" aria-labelledby="learning-records-empty-title">
             <h2 id="learning-records-empty-title">学習記録はまだありません</h2>
-            <p>実践課題をチェックしたり、単元の最後に振り返りを入力したりすると、ここから見返せます。</p>
+            <p>{ten
+              ? '振り返りでつまずいた概念を選ぶか学習メモを入力すると、単元の完了後にここで見返せます。'
+              : '実践課題をチェックしたり、単元の最後に振り返りを入力したりすると、ここから見返せます。'}</p>
           </section>
         )}
 
