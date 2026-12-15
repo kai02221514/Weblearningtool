@@ -40,8 +40,9 @@ function groupAvailableQuestions(questions: readonly SurveyQuestion[]) {
   return groups
 }
 
-function SurveyQuestionField({ question, sequence, scale, answer, saving, saved, onChange }: {
+function SurveyQuestionField({ question, showReference, sequence, scale, answer, saving, saved, onChange }: {
   question: SurveyQuestion
+  showReference: boolean
   sequence?: string[]
   scale: ExperimentSurvey['scale']
   answer?: SurveyAnswer | 'not_applicable'
@@ -51,8 +52,8 @@ function SurveyQuestionField({ question, sequence, scale, answer, saving, saved,
 }) {
   const contextId = useId()
   const field = useRef<HTMLFieldSetElement>(null)
-  const unit = question.reference_node_id ? nodeTitles.get(question.reference_node_id) : undefined
-  const ref = question.reference_node_id
+  const ref = showReference ? question.reference_node_id : undefined
+  const unit = ref ? nodeTitles.get(ref) : undefined
   // Use the visit frozen at issuance. Older responses have no material version.
   const choice = ref && (ref === TEN_INTRO_ID || (isLocalPractice(ref)
     && question.reference_material_version !== TEN_EDITOR_MATERIAL))
@@ -107,6 +108,8 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
   const receipt = useRef<HTMLParagraphElement>(null)
   const groupIdPrefix = useId()
   const routeForm = survey.version === 'follow-up/5'
+  const appSurvey = survey.version === 'follow-up/6'
+  const feedbackTitle = appSurvey ? 'ご意見・ご感想' : '今回の学習についての感想・意見'
   const initial = survey.initial_node_id && nodeTitles.get(survey.initial_node_id)
   const sequence = survey.sequence_node_ids?.map(id => nodeTitles.get(id))
   const groups = groupAvailableQuestions(survey.questions)
@@ -115,8 +118,8 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
     !(question.scale ?? survey.scale).some(option => option.value === draftAnswers[question.id])
   ).length
   const canSubmit = survey.answers === null && questions.length > 0 && missing === 0
-  const recommendation = survey.recommendation_node_id ? nodeTitles.get(survey.recommendation_node_id) : undefined
-  const errorLabel = survey.error_code ? errorLabels[survey.error_code] ?? EXPERIMENT_PRACTICE_ERRORS.find(item => item.errorId === survey.error_code)?.label : undefined
+  const recommendation = !appSurvey && survey.recommendation_node_id ? nodeTitles.get(survey.recommendation_node_id) : undefined
+  const errorLabel = !appSurvey && survey.error_code ? errorLabels[survey.error_code] ?? EXPERIMENT_PRACTICE_ERRORS.find(item => item.errorId === survey.error_code)?.label : undefined
   const errorUnit = survey.error_node_id && nodeTitles.get(survey.error_node_id)
   const hasReferenceContext = survey.recommendation_node_id !== undefined || survey.error_code !== undefined
 
@@ -159,10 +162,17 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
       <Card className="post-survey">
         <CardHeader className="post-survey-header">
           <h1>学習後アンケート</h1>
-          {survey.answers
-            ? <p ref={receipt} tabIndex={-1} className="post-survey-saved" role="status">回答を保存しました。</p>
-            : questions.length > 0 && <p>アンケートの提出は任意です。提出する場合は、{survey.feedback_enabled ? '選択式の' : ''}全{questions.length}問に回答してください。保存後は変更できません。</p>}
-          {!survey.answers && groups.length > 0 && !hasReferenceContext && (
+          {survey.answers && <p ref={receipt} tabIndex={-1} className="post-survey-saved" role="status">回答を保存しました。</p>}
+          {!survey.answers && questions.length > 0 && (appSurvey ? (
+            <>
+              <p>学習お疲れさまでした。</p>
+              <p>このアンケートでは、アプリの使いやすさや、学習を進める中で感じたことについてお伺いします。</p>
+              <p>初回診断から学習を終えるまでの体験全体を振り返り、ご自身の率直な感想をお聞かせください。</p>
+            </>
+          ) : (
+            <p>アンケートの提出は任意です。提出する場合は、{survey.feedback_enabled ? '選択式の' : ''}全{questions.length}問に回答してください。保存後は変更できません。</p>
+          ))}
+          {!appSurvey && !survey.answers && groups.length > 0 && !hasReferenceContext && (
             <p className="text-sm text-muted-foreground">
               推薦カードから最後に始めた単元について回答してください。カードから始めていない場合は、最後に表示された開始可能なおすすめのうち、最上位の単元を振り返ってください。
               エラーの設問では、練習中に自分で生じさせたエラーで、案内が表示された最後のものを振り返ってください。
@@ -208,6 +218,7 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
                   {questions.map(question => (
                     <SurveyQuestionField
                       key={question.id}
+                      showReference={!appSurvey}
                       question={routeForm && initial && question.id === 'initial_recommendation_fit'
                         ? { ...question, text: question.text.replace('『○○』', '『' + initial + '』') } : question}
                       sequence={routeForm && question.id === 'learning_sequence_fit'
@@ -229,10 +240,17 @@ export function PostLearningSurvey({ survey, draftAnswers, onDraftChange, draftF
             })}
             {survey.feedback_enabled && questions.length > 0 && (
               <section className="post-survey-feedback">
-                <h2>{survey.answers ? '今回の学習についての感想・意見' : (
-                  <label htmlFor="survey-feedback">今回の学習についての感想・意見（任意）</label>
+                <h2>{survey.answers ? feedbackTitle : (
+                  <label htmlFor="survey-feedback">{feedbackTitle}（任意）</label>
                 )}</h2>
-                {!survey.answers && <p id="feedback-guide">良かった点、迷ったこと、改善してほしい点などを自由にお書きください。研究に使用するため、名前やメールアドレスなどの個人情報は書かないでください。</p>}
+                {!survey.answers && (appSurvey ? (
+                  <div id="feedback-guide">
+                    <p>このアプリを使ってみて、良かった点、使いにくかった点、学習中に困ったこと、改善してほしい点などがあれば、自由にお書きください。</p>
+                    <p>名前やメールアドレスなどの個人情報は記入しないでください。</p>
+                  </div>
+                ) : (
+                  <p id="feedback-guide">良かった点、迷ったこと、改善してほしい点などを自由にお書きください。研究に使用するため、名前やメールアドレスなどの個人情報は書かないでください。</p>
+                ))}
                 {survey.answers ? (
                   <p className="saved-feedback">{survey.feedback || '記入なし'}</p>
                 ) : (

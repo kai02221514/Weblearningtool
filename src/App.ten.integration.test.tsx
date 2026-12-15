@@ -91,11 +91,11 @@ async function registerParticipant(start: 'intro' | 'chapter-two') {
   mount()
   fireEvent.click(await screen.findByRole('button', { name: '新規アカウントを作成する' }))
   context.step = 'signup and automatic signin'
-  screen.getByText(/全10章です/)
+  screen.getByText(/アプリの使用感について.*選択式で最大20問/)
   screen.getByText('実践課題での取り組み')
   expect(screen.queryByText(/実践課題を開いたこと|判定した回数|修正の履歴|復習案内が表示された記録/)).toBeNull()
   screen.getByText(/学習後アンケート.*回答.*自由記述/)
-  screen.getByText(/選択式で最大19問/)
+  expect(screen.queryByText(/分野ごとに最後に取り組んだ課題/)).toBeNull()
   fireEvent.change(screen.getByLabelText('ニックネーム'), { target: { value: '合成参加者' } })
   enterCredentials()
   expect(screen.queryByRole('checkbox')).toBeNull()
@@ -185,22 +185,28 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
       }
     }
 
-    context.step = 'issue survey and check experience references'
+    context.step = 'issue the app-wide survey'
     fireEvent.click(screen.getByRole('button', { name: finishName }))
     fireEvent.click(await screen.findByRole('button', { name: '終了してアンケートへ' }))
     await screen.findByRole('heading', { name: '学習後アンケート' })
-    const order = within(screen.getByRole('list', { name: '各単元を初めて開いた順番' }))
-    expect(order.getAllByRole('listitem').map(item => item.textContent)).toEqual(visitOrder.map(n => chapters[n - 1].title))
-    for (const [subject, number, format] of [
-      ['html', 3, 'コード編集'], ['css', 6, 'コード編集'], ['js', 10, 'コード編集'],
-    ] as const) {
-      const group = document.querySelector('input[name="practice_difficulty_' + subject + '"]')?.closest('fieldset')
-      expect(group?.textContent?.includes(chapters[number - 1].title + '（' + format + '）')).toBe(true)
-    }
+    screen.getByText('学習お疲れさまでした。')
+    screen.getByRole('group', { name: '全体を通して、このアプリで学習を進めやすかった。' })
+    expect(screen.queryByRole('list', { name: '各単元を初めて開いた順番' })).toBeNull()
+    expect(screen.queryByText(/最後に開いた|振り返る単元|CSS宣言の区切りの欠落/)).toBeNull()
+    const questions = screen.getAllByRole('group')
+    expect(questions.map(group => group.querySelector('input')?.name)).toEqual([
+      'app_usability', 'initial_recommendation_fit', 'next_clarity', 'reason_understanding',
+      'recommendation_acceptance', 'reason_acceptance', 'timing_fit', 'learning_sequence_fit',
+      'material_difficulty_html', 'material_difficulty_css', 'material_difficulty_js',
+      'practice_difficulty_html', 'practice_difficulty_css', 'practice_difficulty_js',
+      'error_explanation', 'review_guidance', 'reflection_understanding', 'reflection_future_practice',
+      'continuation_intent', 'learning_continuation_intent',
+    ])
+    expect(screen.getAllByRole('radio', { name: 'ちょうどよかった' })).toHaveLength(6)
 
     context.step = 'submit survey'
-    const questions = screen.getAllByRole('group')
-    expect(questions.length).toBe(19)
+    const feedback = 'アンケート確認用 ' + crypto.randomUUID()
+    fireEvent.change(screen.getByRole('textbox', { name: 'ご意見・ご感想（任意）' }), { target: { value: feedback } })
     const save = screen.getByRole<HTMLButtonElement>('button', { name: '回答を保存する' })
     expect(save.disabled).toBe(true)
     for (const question of questions) fireEvent.click(within(question).getAllByRole('radio')[2])
@@ -211,7 +217,8 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
     context.step = 'restore submitted survey'
     await loginAgain()
     await screen.findByText('回答を保存しました。')
-    expect(screen.getAllByRole('radio', { checked: true }).length).toBe(19)
+    expect(screen.getAllByRole('radio', { checked: true }).length).toBe(20)
+    expect(!!screen.queryByText(feedback)).toBe(true)
     expect(!!screen.queryByRole('button', { name: '回答を保存する' })).toBe(false)
     await logout()
 

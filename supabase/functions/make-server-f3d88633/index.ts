@@ -187,15 +187,15 @@ app.get("/health", (c) => {
   return c.json({ status: "ok" });
 });
 
-// Both editions use consent /6. Only the participant-only ten-chapter
-// screen sends a catalog and a notice. Never infer either from the version.
+// The ten-chapter signup requires the matching catalog, notice and both consents.
+// Older eight-unit forms keep their original two-field payload.
 function isSignupConsent(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)
     || !("version" in value) || !("reflections" in value)) return false
   if ("catalog" in value || "notice" in value) {
-    return Object.keys(value).length === 4 && value.version === "follow-up-consent/6"
+    return Object.keys(value).length === 4 && value.version === "follow-up-consent/7"
       && value.reflections === true && "catalog" in value && value.catalog === "experiment-ten/v1"
-      && "notice" in value && value.notice === "ten-prior/v1"
+      && "notice" in value && value.notice === "ten-prior/v2"
   }
   return Object.keys(value).length === 2 && typeof value.reflections === "boolean"
     && (value.version === "follow-up-consent/4" || value.version === "follow-up-consent/5" || value.version === "follow-up-consent/6")
