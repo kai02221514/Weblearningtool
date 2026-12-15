@@ -47,7 +47,7 @@ it('checks the edition at each retrieval before authenticating the researcher', 
   for (const [url, init] of request.mock.calls) {
     expect(url).toBe(origin + '/rest/v1/rpc/experiment_catalog_version')
     expect(init.headers).toEqual({ apikey: key, 'Content-Type': 'application/json' })
-    expect(init.body).toBe('{}')
+    expect(JSON.parse(init.body)).toEqual({ p_material_version: 'experiment-lessons/ten-v2' })
     expect(init.credentials).toBe('omit')
   }
 })

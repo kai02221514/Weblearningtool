@@ -283,7 +283,13 @@ export function inspectPracticeHtml(source: string): HtmlPracticeInspection {
       continue
     }
     const token = readTag(source, offset, namePattern)
-    if (!token) continue
+    if (!token) {
+      if (source.startsWith('</', offset)) {
+        const tag = stack.at(-1)?.tag ?? ''
+        report('incomplete-tag', offset, tag, `終了タグは </${tag || 'p'}> のように、</ の直後にタグ名を書いてください。`)
+      }
+      continue
+    }
     if (token.end === -1) {
       report('incomplete-tag', offset, token.tag, `<${token.closing ? '/' : ''}${token.tag}> の末尾や属性の引用符を確認してください。`)
       interrupted = true

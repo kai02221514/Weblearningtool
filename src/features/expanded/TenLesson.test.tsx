@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { LearningReflectionForm } from '../../components/LearningReflectionForm'
 import { TEN_NODE_IDS } from '../../domain/tenCurriculum'
+import * as practice from '../practice/experimentPracticeChallenges'
+import { HTML_STRUCTURE_MAX_LENGTH } from '../practice/htmlStructureCheck'
 import { TenLesson, TenPractice, TenPracticeSummary, TenReflectionPrompt } from './TenLesson'
 import { chapters } from './model'
 import { chapterPractice } from './practice'
@@ -11,6 +13,7 @@ import { reflections } from './reflections'
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   history.replaceState(null, '', '/')
 })
 
@@ -19,6 +22,13 @@ const practiceProps = () => ({
   ...lessonProps(), canStartLearning: vi.fn((id: string) => id.length > 0), onExample: vi.fn(),
   onDraftChange: vi.fn(), onPracticeCheck: vi.fn(), onErrorCheck: vi.fn(),
   onErrorDisplay: vi.fn(), onHint: vi.fn(),
+})
+
+it('describes what learners can understand or do by the end of each chapter', () => {
+  expect(chapters[0].goal).toBe('ボタンの文字、色、押した後の動きを、HTML・CSS・JavaScriptがどう分担しているのか理解する。')
+  for (const chapter of chapters.slice(1)) {
+    expect(chapter.goal).toMatch(/(?:できる|られる)。$/)
+  }
 })
 
 it.each(chapters)('keeps chapter $number inside the lesson until its final section', chapter => {
@@ -38,6 +48,7 @@ it.each(chapters)('keeps chapter $number inside the lesson until its final secti
   expect(document.activeElement).toBe(headings[0])
   fireEvent.keyDown(document.activeElement!, { key: '1' })
   expect(screen.getByRole('tab', { name: 'スライド形式', selected: true })).toBeTruthy()
+  expect(screen.getByText(chapter.goal)).toBeTruthy()
   for (const [index, section] of chapter.sections.entries()) {
     expect(container.querySelector('.material-section > h2')?.textContent).toBe(section.title)
     expect(!!container.querySelector('.lab select')).toBe(!!section.lesson)
@@ -145,21 +156,55 @@ it('preserves answers across a local review and delegates only accessible prereq
 })
 
 it.each([
-  [6, '.tools'], [10, 'list.textContent = "";'],
-] as const)('keeps chapter %i choices local and separates them from the editor checks', (number, choice) => {
+  [6, 'HTML・CSSのコード', 'flex', '.tools { gap: 24px; }', '.tools { gap: ; }'],
+  [10, 'HTML・JavaScriptのコード', 'render', 'list.textContent = "";', 'list.textContent = ;'],
+] as const)('uses the chapter %i editor through review, preview and reflection', (number, label, section, solution, broken) => {
   const props = practiceProps()
   const view = render(<TenPractice number={number} {...props} />)
-  fireEvent.click(screen.getByText('ヒントを読む'))
-  fireEvent.click(screen.getByRole('radio', { name: choice }))
-  expect(props.onDraftChange).toHaveBeenLastCalledWith(choice)
-  fireEvent.click(screen.getByText('判定して実行する'))
-  fireEvent.click(screen.getByText('振り返りへ進む'))
+  const editor = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: label })
+  const finish = () => screen.getByRole<HTMLButtonElement>('button', { name: '実践課題を完了して振り返りへ' })
+  const checkbox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /^プレビューを目視確認/ })
+  const check = () => fireEvent.click(screen.getByText('条件を確認'))
+  const preview = () => fireEvent.click(screen.getByText('プレビューを実行'))
+  const challenge = chapterPractice(number)!
+  const target = challenge.editSteps[0].target
+  expect(screen.queryByRole('radio')).toBeNull()
+  expect(editor().value).toBe(challenge.initialCode)
+  fireEvent.click(screen.getByRole('button', { name: /行目へ$/ }))
+  expect(document.activeElement).toBe(editor())
+  expect(editor().selectionStart).toBe(challenge.initialCode.indexOf(target))
+  check()
+  preview()
+  expect(checkbox().disabled).toBe(true)
+  fireEvent.change(editor(), { target: { value: challenge.initialCode.replace(target, broken) } })
+  check()
+  preview()
+  expect(screen.getByRole('region', { name: '基本コードチェック' })).toBeTruthy()
+  expect(checkbox().disabled).toBe(true)
+  const draft = challenge.initialCode.replace(target, solution)
+  fireEvent.change(editor(), { target: { value: draft } })
+  expect(props.onDraftChange).toHaveBeenLastCalledWith(draft)
+  fireEvent.click(screen.getByText(/で書き方を確認$/))
+  expect(props.onExample).toHaveBeenCalledWith(section, number)
+  view.rerender(<TenLesson number={number} section={section} {...props} />)
+  view.rerender(<TenPractice number={number} {...props} draftCode={draft} />)
+  expect(editor().value).toBe(draft)
+  expect(screen.queryByTitle('実践課題のプレビュー')).toBeNull()
+  check()
+  expect(checkbox().disabled).toBe(true)
+  preview()
+  const frame = screen.getByTitle('実践課題のプレビュー')
+  expect(frame.getAttribute('sandbox')).toBe(number === 10 ? 'allow-scripts allow-forms' : '')
+  expect(frame.getAttribute('srcdoc')).toContain("default-src 'none'")
+  expect(frame.getAttribute('srcdoc')).toContain(solution)
+  expect(finish().disabled).toBe(true)
+  fireEvent.click(checkbox())
+  fireEvent.click(finish())
   expect(props.onComplete).toHaveBeenCalledOnce()
-  for (const callback of [props.onPracticeCheck, props.onErrorCheck, props.onHint, props.onErrorDisplay]) {
-    expect(callback).not.toHaveBeenCalled()
-  }
-  view.rerender(<TenPracticeSummary number={number} code={choice} />)
-  expect(screen.getByLabelText('選んだコード').textContent).toBe(choice)
+  expect(props.onErrorCheck).not.toHaveBeenCalled()
+  expect(props.onErrorDisplay).not.toHaveBeenCalled()
+  view.rerender(<TenPracticeSummary number={number} code={draft} />)
+  expect(screen.getByLabelText('完了時のコード').textContent).toBe(draft)
   expect(screen.queryByRole('button')).toBeNull()
   expect(view.container.querySelector('iframe')).toBeNull()
 })
@@ -242,4 +287,112 @@ it.each(chapters)('does not submit reflection from the chapter $number prompt or
   fireEvent.click(screen.getByText(/^復習する/))
   expect(onReview).toHaveBeenCalledWith(reflections[number].review, number)
   expect(submit).not.toHaveBeenCalled()
+})
+
+it('defers chapter 2 conditions until a broken closing tag is repaired and checked again', () => {
+  const evaluate = vi.spyOn(practice, 'evaluateExperimentPracticeCode')
+  const props = practiceProps()
+  const broken = chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', '<p>sssss</p')
+  render(<TenPractice number={2} {...props} draftCode={broken} />)
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox')
+  const check = () => fireEvent.click(screen.getByRole('button', { name: '条件を確認' }))
+  const edit = (value: string) => fireEvent.change(editor, { target: { value } })
+  const preview = () => fireEvent.click(screen.getByRole('button', { name: 'プレビューを実行' }))
+  const visual = screen.getByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ })
+  const complete = screen.getByRole<HTMLButtonElement>('button', { name: '実践課題を完了して振り返りへ' })
+
+  check()
+  expect(evaluate).not.toHaveBeenCalled()
+  expect(props.onPracticeCheck).toHaveBeenCalledExactlyOnceWith([])
+  expect(props.onErrorDisplay).not.toHaveBeenCalled()
+  expect(screen.getByText('コードの指摘 1件')).toBeTruthy()
+  expect(screen.getByText(/構文の誤りを直してもう一度「条件を確認」を押すと、自動確認/)).toBeTruthy()
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+  expect(screen.queryByText(/未達成/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '9行 13列へ' }))
+  expect(document.activeElement).toBe(editor)
+  expect(editor.selectionStart).toBe(broken.indexOf('</p'))
+  fireEvent.click(screen.getByRole('button', { name: '2.2を復習する' }))
+  expect(props.onReview).toHaveBeenCalledWith('tags', 2)
+  preview()
+  expect(visual.disabled).toBe(true)
+  expect(complete.disabled).toBe(true)
+
+  edit(broken.replace('sssss</p', '</p>'))
+  expect(evaluate).not.toHaveBeenCalled()
+  check()
+  expect(screen.queryByText(/保留/)).toBeNull()
+  expect(screen.getByText('自動確認の項目（4 / 5）')).toBeTruthy()
+  const unmet = screen.getByRole('region', { name: '未達成の条件' })
+  expect(within(unmet).getAllByRole('listitem')).toHaveLength(1)
+  expect(unmet.textContent).toContain('説明')
+
+  edit(broken.replace('</p', '</p>'))
+  check()
+  expect(screen.queryByText(/未達成/)).toBeNull()
+  expect(screen.getByText('自動確認の項目（5 / 5）')).toBeTruthy()
+  preview()
+  fireEvent.click(visual)
+  expect(complete.disabled).toBe(false)
+
+  edit(broken)
+  check()
+  expect(evaluate).toHaveBeenCalledTimes(2)
+  expect(props.onPracticeCheck).toHaveBeenCalledTimes(4)
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(visual.checked).toBe(false)
+  expect(complete.disabled).toBe(true)
+})
+
+it('distinguishes malformed closing tags from omitted end tags the exercise needs to read', () => {
+  const evaluate = vi.spyOn(practice, 'evaluateExperimentPracticeCode')
+  const paragraph = (text: string) => chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', text)
+  render(<TenPractice number={2} {...practiceProps()} draftCode={paragraph('<p>説明</ p>')} />)
+  const editor = screen.getByRole('textbox')
+  const check = () => fireEvent.click(screen.getByText('条件を確認'))
+
+  check()
+  expect(evaluate).not.toHaveBeenCalled()
+  expect(screen.getByText(/直後にタグ名を書いて/)).toBeTruthy()
+  expect(screen.getByText(/構文の誤りを直して/)).toBeTruthy()
+  expect(screen.queryByText(/未達成/)).toBeNull()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+
+  fireEvent.change(editor, { target: { value: paragraph('<p>説明') } })
+  check()
+  expect(screen.getByText(/終了タグを省略せずに書き/)).toBeTruthy()
+  expect(screen.queryByText('チェックの詳細')).toBeNull()
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(screen.getAllByText('未確認')).toHaveLength(5)
+  expect(screen.queryByText(/構文の誤り|未達成|続けて「プレビューを実行」/)).toBeNull()
+  fireEvent.click(screen.getByText('プレビューを実行'))
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /プレビューを目視確認/ }).disabled).toBe(true)
+  expect(screen.queryByText('コードに指摘はありません。')).toBeNull()
+
+  fireEvent.change(editor, { target: { value: paragraph('<p>説明</p>') } })
+  check()
+  expect(screen.getByText('自動確認の項目（5 / 5）')).toBeTruthy()
+  expect(screen.queryByText(/保留/)).toBeNull()
+})
+
+it('evaluates chapter 2 conditions when a missing DOM target only needs advice', () => {
+  const draft = chapterPractice(2)!.initialCode.replace('<!-- pを書く -->', '<p>説明</p><script>document.getElementById("absent")</script>')
+  render(<TenPractice number={2} {...practiceProps()} draftCode={draft} />)
+  fireEvent.click(screen.getByText('条件を確認'))
+  const diagnostics = screen.getByRole('region', { name: '基本コードチェック' })
+  expect(within(diagnostics).getByText(/absent/)).toBeTruthy()
+  expect(screen.queryByText(/保留/)).toBeNull()
+  expect(screen.getByText('自動確認の項目（5 / 5）')).toBeTruthy()
+})
+
+it('keeps an oversized draft unassessed and gives the length limit instead of a syntax error', () => {
+  const evaluate = vi.spyOn(practice, 'evaluateExperimentPracticeCode')
+  const draft = chapterPractice(2)!.initialCode.padEnd(HTML_STRUCTURE_MAX_LENGTH + 1)
+  render(<TenPractice number={2} {...practiceProps()} draftCode={draft} />)
+  fireEvent.click(screen.getByText('条件を確認'))
+  expect(evaluate).not.toHaveBeenCalled()
+  expect(screen.getByText(/文字数を減らして/)).toBeTruthy()
+  expect(screen.getByText('自動確認の項目（保留中）')).toBeTruthy()
+  expect(screen.queryByText(/構文の誤り|未達成/)).toBeNull()
 })

@@ -192,7 +192,7 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)(
     const order = within(screen.getByRole('list', { name: '各単元を初めて開いた順番' }))
     expect(order.getAllByRole('listitem').map(item => item.textContent)).toEqual(visitOrder.map(n => chapters[n - 1].title))
     for (const [subject, number, format] of [
-      ['html', 3, 'コード編集'], ['css', 6, '選択式'], ['js', 10, '選択式'],
+      ['html', 3, 'コード編集'], ['css', 6, 'コード編集'], ['js', 10, 'コード編集'],
     ] as const) {
       const group = document.querySelector('input[name="practice_difficulty_' + subject + '"]')?.closest('fieldset')
       expect(group?.textContent?.includes(chapters[number - 1].title + '（' + format + '）')).toBe(true)

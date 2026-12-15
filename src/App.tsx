@@ -12,7 +12,7 @@ import { Quiz } from './components/Quiz'
 import { PracticeChallenge } from './components/PracticeChallenge'
 import { ExperimentPractice } from './components/ExperimentPractice'
 import { EXPERIMENT_CURRICULUM, experimentLearningNodes, isExperimentNodeId } from './domain/experimentCurriculum'
-import { TEN_CURRICULUM, TEN_NODE_IDS, isIntroWithoutPractice, isTenNodeId, tenPracticeKind, tenLearningNodes } from './domain/tenCurriculum'
+import { TEN_CURRICULUM, TEN_NODE_IDS, isIntroWithoutPractice, isTenNodeId, isLocalPractice, tenMaterialVersion, tenLearningNodes } from './domain/tenCurriculum'
 import { TenLesson, TenPractice, TenReflectionPrompt } from './features/expanded/TenLesson'
 import { chapters } from './features/expanded/model'
 import { TenReviewDialog } from './components/TenReviewDialog'
@@ -507,7 +507,7 @@ export default function App({
     const displayId = entry === 'recommendation' ? recommendationDisplayId.current : undefined
     if (displayId === null) return
     void withSurveyEvents({ kind: 'start', nodeId, entry }, async session => {
-      const materialVersion = isTenNodeId(nodeId) ? 'experiment-lessons/ten-v1' : resolveLearningMaterialWithVersion(nodeId)?.version
+      const materialVersion = isTenNodeId(nodeId) ? tenMaterialVersion(nodeId) : resolveLearningMaterialWithVersion(nodeId)?.version
       const questionSetVersion = resolveQuizByNodeId(nodeId)?.questionSetVersion
       const key = JSON.stringify([nodeId, entry, displayId, materialVersion, questionSetVersion])
       const visit = pendingVisit.current?.key === key ? pendingVisit.current : { key, id: crypto.randomUUID() }
@@ -950,12 +950,13 @@ export default function App({
       
     case 'practice': {
       const experimentChallenge = experimentCurriculum ? getExperimentPracticeChallenge(progress.currentNodeId) : undefined
+      const localPractice = chapter && isLocalPractice(progress.currentNodeId)
       page = chapter ? (
         <TenPractice key={progress.currentNodeId} number={chapter.number}
-          onPracticeCheck={checks => recordMetric({ type: 'practice',
+          onPracticeCheck={localPractice ? undefined : checks => recordMetric({ type: 'practice',
             values: Object.fromEntries(checks.map(check => [check.errorId, check.status])),
           })}
-          onHint={() => recordMetric({ type: 'hint', values: {} })}
+          onHint={localPractice ? undefined : () => recordMetric({ type: 'hint', values: {} })}
           draftCode={practiceDrafts.current[progress.currentNodeId]}
           navigationPending={surveyOperation?.kind === 'start'}
           surveyError={surveyError}
@@ -964,8 +965,7 @@ export default function App({
           onDashboard={handleDashboard}
           onExample={reviewSection}
           onReview={(section, number) => {
-            // Guided choices are local exercises. Only an editor error opens a support visit.
-            if (tenPracticeKind(chapter.number) === 'guided') reviewSection(section, number)
+            if (localPractice) reviewSection(section, number)
             else handleStartLearning(TEN_NODE_IDS[number - 1], 'support', true, section)
           }}
           canStartLearning={canStartLearning}

@@ -16,8 +16,18 @@ export function isIntroWithoutPractice(nodeId?: string) {
 }
 
 export function tenPracticeKind(chapter: number) {
-  if (chapter === 1) return 'none'
-  return chapter === 6 || chapter === 10 ? 'guided' : 'editor'
+  return chapter === 1 ? 'none' : 'editor'
+}
+
+// These two units retain their original collection boundary across both formats.
+export function isLocalPractice(nodeId: string) {
+  return nodeId === 'css-912' || nodeId === 'js-940'
+}
+
+export const TEN_EDITOR_MATERIAL = 'experiment-lessons/ten-v2'
+
+export function tenMaterialVersion(nodeId: TenNodeId) {
+  return isLocalPractice(nodeId) ? TEN_EDITOR_MATERIAL : 'experiment-lessons/ten-v1'
 }
 
 const ids = new Set<string>(TEN_NODE_IDS)
@@ -40,52 +50,52 @@ export function toTenNodeId(id: ExperimentNodeId): TenNodeId {
 const units: Record<TenNodeId, { title: string; summary: string; prerequisites: TenNodeId[] }> = {
   'html-900': {
     title: 'Webページが動く仕組み',
-    summary: 'ボタンの文字、色、押した後の動きを、HTML・CSS・JavaScriptがどう分担するか確かめます。',
+    summary: 'ボタンの文字、色、押した後の動きを、HTML・CSS・JavaScriptがどう分担しているのか理解する。',
     prerequisites: [],
   },
   'html-910': {
     title: 'HTMLで文章を構成する',
-    summary: 'ブラウザーのタブに出る題名とページの見出しを書き分け、段落を加えます。',
+    summary: 'ブラウザーのタブに表示する題名と本文の見出しを書き分け、見出しの下に段落を追加できる。',
     prerequisites: ['html-900'],
   },
   'html-940': {
     title: '一覧を作って項目を分類する',
-    summary: '箇条書きと番号付きの手順を使い分け、同じ種類の項目に共通の目印を付けます。',
+    summary: '箇条書きと番号付きリストを使い分け、同じ種類の項目に共通のクラス名を付けられる。',
     prerequisites: ['html-910'],
   },
   'html-980': {
     title: '入力フォームを作る',
-    summary: 'ラベルと入力欄を結び付け、送信する値に名前を付けます。',
+    summary: 'ラベルと入力欄を結び付け、送信する値に名前を付け、必須の入力欄を指定できる。',
     prerequisites: ['html-910'],
   },
   'css-911': {
     title: 'CSSで見た目を整える',
-    summary: '色を変えたい項目を選び、文字の周りの余白や枠線を含めた幅を求めます。',
+    summary: 'セレクタで色を変える要素を選び、内側の余白と枠線を含めた要素の幅を計算できる。',
     prerequisites: ['html-940'],
   },
   'css-912': {
     title: 'CSSでレイアウトを整える',
-    summary: '指定が効かない原因を探し、Flexboxでボタンを並べる向きや間隔を調整します。',
+    summary: 'CSSの指定が効かない原因を見つけ、Flexboxでボタンを並べる向きや間隔を調整できる。',
     prerequisites: ['css-911'],
   },
   'js-910': {
     title: 'JavaScriptで表示を変える',
-    summary: '入力した文字を読み取り、値の種類や条件、繰り返しの回数から表示を予想します。',
+    summary: '入力欄の値を読み取り、値の型や条件分岐、繰り返しの回数から画面に何が表示されるか予測できる。',
     prerequisites: ['html-980'],
   },
   'js-920': {
     title: 'ユーザーの操作に応じて処理する',
-    summary: '操作に応じて関数を呼び出し、用事の名前を保ったまま完了状態を変えます。',
+    summary: 'クリックや送信に応じて関数を呼び出し、オブジェクトの必要な項目だけを更新できる。',
     prerequisites: ['js-910'],
   },
   'js-930': {
     title: '入力したデータを処理する',
-    summary: 'フォームから用事を取り出し、前後の空白を除いて文字が残るときだけ一覧に加えます。',
+    summary: 'フォームの入力値から前後の空白を取り除き、文字が残る場合だけ一覧に追加できる。',
     prerequisites: ['html-940', 'js-920'],
   },
   'js-940': {
     title: '複数のデータを管理して表示する',
-    summary: '用事を配列で管理し、追加や取り消しのたびに重複のない一覧を作り直します。',
+    summary: '配列の末尾にデータを追加したり取り除いたりした後も、各要素を順番に一度ずつ一覧に表示できる。',
     prerequisites: ['js-930'],
   },
 }

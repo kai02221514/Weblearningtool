@@ -10,7 +10,8 @@ export async function requireTenCatalog({ origin, key }, signal) {
     const timeout = AbortSignal.timeout(10000)
     const response = await fetch(origin + '/rest/v1/rpc/experiment_catalog_version', {
       method: 'POST', cache: 'no-store', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
-      headers: { apikey: key, 'Content-Type': 'application/json' }, body: '{}',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_material_version: 'experiment-lessons/ten-v2' }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
     if (response.ok && await response.json() === 'experiment-ten/v1' && !signal?.aborted) return

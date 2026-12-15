@@ -32,6 +32,9 @@ describe('experiment practice', () => {
       expect(evaluateExperimentPracticeCode(challenge, code.replace(missing, '')).automaticChecksPassed).toBe(false)
     }
     expect(evaluateExperimentPracticeCode(challenge, code.replace('今日のやること', ' ')).automaticChecksPassed).toBe(false)
+    for (const omitted of ['</p>', '</head>', '</body>', '</html>']) {
+      expect(evaluateExperimentPracticeCode(challenge, code.replace(omitted, ''))).toBeNull()
+    }
   })
 
   it('checks only the two declarations in the example CSS rule', () => {
