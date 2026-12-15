@@ -44,16 +44,16 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
       blocks: [
         paragraph('ブラウザーはHTMLを読み、文書や要素をプログラムで扱える形にします。この仕組みを **DOM** と呼びます。'),
         paragraph('情報や機能をまとめたものが **オブジェクト** です。文書を表す `document` には要素を探す機能 `querySelector` があり、ドット `.` でつないで使います。'),
-        paragraph('`querySelector` の丸括弧の中には、どの要素を探すかを表す **セレクタ** を引用符で囲んで書きます。入力欄の `id` が `task-text` なら、名前の前に `#` を付けて `"#task-text"` と書きます。'),
+        paragraph('文字の並びを **文字列** と呼びます。ここでは、文字列を引用符で囲んで書きます。`querySelector` の丸括弧の中には、どの要素を探すかを表す **セレクタ** を文字列で指定します。入力欄の `id` が `task-text` なら、名前の前に `#` を付けて `"#task-text"` と書きます。'),
         {
           kind: 'exampleRef', exampleNumber: '16', inputLine: '<input id=',
           focus: { language: 'javascript', from: 'const field =', to: 'const preview =' },
           task: 'どの行の `#` の後ろが入力欄の `id` と一致しますか。「本を返す」を「散歩」に書き換えて「表示する」を押してみましょう。',
-          observe: '一行目の `#task-text` が `id="task-text"` に一致します。見つけた欄を `field` と呼び、ボタンを押したときにその中の「散歩」を読みます。',
+          observe: '一行目の `#task-text` が `id="task-text"` に一致します。ボタンを押すと、見つけた入力欄から「散歩」を読み取ります。',
         },
-        paragraph('`querySelector` は条件に合う最初の要素を返します。`const field =` で、その要素に `field` という名前を付けます。`;` は文の区切りです。'),
+        paragraph('`querySelector` は条件に合う最初の要素を返します。値に名前を付けて後から使えるようにしたものが **変数** です。ここでは `const` で変数 `field` を宣言します。`field` は見つけた入力欄を指します。欄の `id` は変わりません。`;` は文の区切りです。'),
         {
-          kind: 'table', headers: ['探す場所', 'セレクタ', '見つけた要素の呼び名'],
+          kind: 'table', headers: ['探す場所', 'セレクタ', '見つけた要素を指す変数'],
           rows: [['入力欄', '`#task-text`', '`field`'], ['ボタン', '`#show`', '`button`'], ['段落', '`#preview`', '`preview`']],
         },
         detail('引用符とドットの読み方', '文字列は `\'#task-text\'` と `"#task-text"` のどちらでも書けます。同じ種類の要素に `class="task"` という共通の目印を付けた場合は、`document.querySelector(\'.task\')` と書けます。引用符の外のドットは機能を選ぶ記号で、中のドットはクラス名で探す印です。'),
@@ -67,7 +67,7 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
         {
           kind: 'exampleRef', exampleNumber: '16', focus: { language: 'javascript', from: 'preview.textContent =' },
           task: '欄の文字を「ノートを買う」に直して「表示する」を押します。段落に文字が写った後、入力欄には何が残りますか。',
-          observe: 'どちらにも「ノートを買う」と出ます。`field.value` で今の文字を読み、段落の `preview.textContent` に書き込みました。入力欄には何も書き込んでいません。',
+          observe: 'どちらにも「ノートを買う」と出ます。`field.value` で今の文字を読み、段落の `preview.textContent` に書き込みました。この一行で書き換えたのは段落だけなので、入力欄の文字はそのままです。',
         },
         paragraph('`const` で宣言した変数 `field` に別の要素を代入することはできません。同じ欄を使い続けていても、入力し直せば `value` は変わります。'),
         {
@@ -87,7 +87,7 @@ function readInput(base: LearningMaterialDefinition): LearningMaterialSection[] 
           task: '「表示する」を一度押し、欄の文字をすべて消します。もう一度押すと、段落の「本を返す」はどうなりますか。',
           observe: '段落からも消えます。`field.value` で読んだのは、文字が一つもない **空文字列** です。`\'\'` や `""` と書きます。この値で段落の文字を置き換えました。',
         },
-        paragraph('今度は、入力欄の `id` はそのままで、探す条件のハイフン `-` だけを下線 `_` に変えた例です。'),
+        paragraph('今度は、入力欄の `id` はそのままで、探す条件のハイフン `-` だけをアンダースコア `_` に変えた例です。'),
         code("const field = document.querySelector('#task_text');"),
         paragraph('条件に合う要素が見つからないと、`querySelector` は `null` を返します。`null` から `value` を読もうとするとエラーになり、段落を書き換える前に処理が止まります。'),
         {
@@ -121,7 +121,7 @@ function handleEvents(base: LearningMaterialDefinition): LearningMaterialSection
       sectionId: 'js-820-goal', title: '7.1　文字を写すタイミングを変える',
       blocks: [
         paragraph('第7章では「表示する」を押すと用事が段落に写りました。今度は入力のたびに表示を変えます。'),
-        paragraph('文字を写す処理は、見本16と同じ関数 `showTask` にまとめます。'),
+        paragraph('処理をまとめて、必要なときに呼び出せるようにしたものを **関数** といいます。見本16と同じように、文字を写す処理を `showTask` という関数にまとめます。'),
         code('function showTask() {\n  preview.textContent = field.value;\n}'),
         paragraph('`function` の後に関数名を書きます。波括弧 `{ }` の中は、この関数が呼ばれたときに動きます。'),
         paragraph('ブラウザーは入力やクリックを **イベント** として知らせます。どの合図で関数を呼ぶか、二つの例を比べましょう。'),
@@ -176,7 +176,7 @@ function handleEvents(base: LearningMaterialDefinition): LearningMaterialSection
         },
         paragraph('用意した関数を渡す代わりに、その場で関数を書くこともできます。次は矢印 `=>` を使った **アロー関数** の例です。'),
         code("guide.addEventListener('click', () => {\n  hint.textContent = '記入例　本を返す';\n});"),
-        paragraph('矢印の前の `()` は、ここでは引数を使わないという意味です。波括弧の中が動くのは、やはりボタンを押したときです。'),
+        paragraph('関数を呼び出すときに渡す値を **引数** といいます。この関数では引数を使わないので、矢印の前の丸括弧 `()` の中には何も書きません。波括弧の中が動くのは、やはりボタンを押したときです。'),
       ],
     },
     {
@@ -190,7 +190,7 @@ function handleEvents(base: LearningMaterialDefinition): LearningMaterialSection
           observe: '空欄でもボタンの `click` は起きますが、必須欄の検査で止まるので0回のままです。「書く」と入力して押すと、検査を通って `submit` が起き、「送信 1 回」と出ます。',
         },
         paragraph('通常、フォームを送信するとブラウザーは送信先を開こうとします。これが送信時の **既定の動作** です。今回は同じページで回数を数え続けたいので、この動作を取り消します。'),
-        paragraph('引数 `event` は送信の情報をまとめたオブジェクトです。`event.preventDefault()` で既定の動作を取り消しても、関数の処理は続きます。'),
+        paragraph('フォームで `submit` が起きると、ブラウザーは送信の情報をまとめたオブジェクトを引数として関数に渡します。この関数では、その値を `event` という名前で受け取ります。`event.preventDefault()` で既定の動作を取り消しても、関数の処理は続きます。'),
         paragraph('回数は `let total = 0;` で初めに0にしておきます。送信のたびに `total += 1;` で1を足して表示します。'),
         detail('Enterキーでも送信できる理由', 'このフォームでは、入力欄でEnterキーを押しても送信ボタンが作動します。ボタンの `click` は、必須欄の検査より前に起こり得ます。検査を通った送信だけを扱うには、フォームの `submit` を受け取ります。'),
         detail('実践課題でページが移らないとき', '実践課題では、アロー関数の矢印の前に `(event)` と書いて、送信の情報を受け取ります。プレビューでは外部への送信も制限しています。ページが移らない場合も、関数の中に `event.preventDefault()` があるか確かめてください。'),

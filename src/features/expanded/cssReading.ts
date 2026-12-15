@@ -20,7 +20,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-purpose', title: '5.1　先に取り組む用事に目印を付ける',
       blocks: [
-        paragraph('用事の一覧を開いたとき、先に取り組む一件がすぐに見つかるようにしましょう。第3章では「掃除」と「読書」に同じクラス名を付けて下線を引きました。今回は「見本を読む」だけを紺色にします。'),
+        paragraph('用事の一覧を開いたとき、先に取り組む一件がすぐに見つかるようにしましょう。第3章の練習では、「掃除」と「読書」に同じクラス名を付けると、CSSによって両方に下線が付きました。今回は「見本を読む」だけを紺色にします。'),
         paragraph('まず、二つの `li` の開始タグを比べてください。一件目だけに `class="task"` と書いてあります。`class` は、同じ扱いにしたい要素に共通の名前を付けるための属性です。引用符で囲んだ `task` が、その名前（クラス名）です。'),
         {
           ...examples.get('11')!, title: '見本11　HTMLだけで作った一覧',
@@ -43,7 +43,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
       ],
     },
     {
-      sectionId: 'css-811-rule', title: '5.3　文字の色を変えたまま、余白を足す',
+      sectionId: 'css-811-rule', title: '5.3　文字を紺色にしたまま、余白を加える',
       blocks: [
         paragraph('「見本を読む」を箇条書きの点から少し離すため、色を指定した波括弧の中に一行足します。'),
         paragraph('`color: navy;` は一つの **宣言** です。変えるものを表す **プロパティ** `color` と、具体的な **値** `navy` の間にコロン `:` を置きます。'),
@@ -78,7 +78,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
     {
       sectionId: 'css-811-debug', title: '5.5　文字色も余白も変わらない原因を探す',
       blocks: [
-        paragraph('余白の行を書き足したら、今まで付いていた文字色まで消えてしまいました。HTMLにある `class="task"` とCSSの `.task` は合っています。次に調べるのは、二つの宣言の境目です。'),
+        paragraph('別の例を見てみましょう。文字色だけを指定したときは、「見本を読む」が紺色になっていました。ところが、余白を指定する行を足すと、文字色も余白も反映されなくなりました。HTMLにある `class="task"` とCSSの `.task` は合っています。次に調べるのは、二つの宣言の境目です。'),
         {
           kind: 'comparison', language: 'css',
           task: '二つの一覧を比べて、色と余白が付いているほうを探してください。コードでは `navy` のすぐ後にどんな違いがありますか。',
@@ -86,7 +86,7 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
             { label: '書き足した直後', html: list, code: rules.replace('navy;', 'navy') },
             { label: '一文字直した後', html: list, code: rules },
           ],
-          observe: '改行だけでは宣言が区切られません。`;` が抜けると、ブラウザーは `navy` から次の行の `0.5rem` までを色の値として読みます。色として使えず、余白の指定も独立していないため、両方とも反映されません。',
+          observe: '最後の宣言の末尾では、セミコロン `;` を省略できます。この例でも、文字色だけを指定したときは `;` を省略していました。次の宣言を加えるときは、二つの宣言を `;` で区切ります。改行だけで区切ると、ブラウザーは `navy` から次の行の `0.5rem` までを色の値として読みます。色として使えず、余白の指定も独立していないため、両方とも反映されません。',
         },
         paragraph('行を追加した後に表示がおかしくなったら、書き足した行と、その一つ前の行末を続けて読んでみてください。'),
       ],
@@ -104,13 +104,13 @@ export function cssReading(base: LearningMaterialDefinition): LearningMaterialDe
       sectionId: 'css-811-focus', title: '5.6　キーボードで操作する場所に輪郭を付ける',
       blocks: [
         paragraph('見本15には、用事を入力する欄 `input` と「追加」ボタン `button` があります。欄に文字を入力してTabキーを押すと、次に操作できるのはどちらでしょうか。'),
-        paragraph('キーボードの操作を受け付ける位置を **フォーカス** と呼びます。見本では青い輪郭が目印です。'),
+        paragraph('入力欄やボタンが次のキー操作を受け付けるとき、その要素に **フォーカス** があるといいます。見本では青い輪郭が目印です。'),
         {
           ...examples.get('15')!, title: '見本15　入力欄からボタンへ移動する',
           task: '入力欄に `a` と打ち、Tabキーを押します。続けてShiftキーを押しながらTabキーを押すと、青い輪郭と文字はどうなりますか。',
           observe: '通常、輪郭が入力欄から「追加」に移り、もう一度入力欄に戻ります。`a` は欄に残ります。この見本では移動だけを試すので、ボタンを押しても用事は増えません。',
         },
-        paragraph('セレクタの `:focus-visible` は、ブラウザーがフォーカスの位置を示す必要があると判断したときに当てはまる条件です。コンマ `,` で二つのセレクタを並べ、どちらにも同じ輪郭を使っています。'),
+        paragraph('`:focus-visible` は、フォーカスがある要素のうち、ブラウザーが目印を表示したほうがよいと判断したものを選ぶ条件です。コンマ `,` で二つのセレクタを並べ、どちらにも同じ輪郭を使っています。'),
         paragraph('端末や設定によってはTabキーでボタンに移れません。キーボードが使えないときも、次の表で輪郭が付く場所をたどれます。'),
         {
           kind: 'table', headers: ['条件に合うセレクタ', '輪郭が付く場所'],
