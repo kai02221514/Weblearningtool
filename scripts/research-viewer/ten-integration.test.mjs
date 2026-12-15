@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
 import { expect, it } from 'vitest'
 import { tenStack } from '../ten-stack.mjs'
@@ -94,15 +95,46 @@ async function saveNote(client, note) {
   expect(record?.note === note).toBe(true)
 }
 
-async function course(client, { note }, existingConsent) {
+async function checkDiagnosis(client, { origin, key }, p_scope, rule_confidence) {
+  const { data } = await client.auth.getSession()
+  if (!data.session?.access_token) throw new Error('Synthetic session missing')
+  const url = origin + '/functions/v1/make-server-f3d88633/diagnosis'
+  async function personal(answers, status = 200) {
+    const response = await fetch(answers ? url : url + '?curriculum=experiment-v1', {
+      method: answers ? 'PUT' : 'GET', redirect: 'error', signal: AbortSignal.timeout(20000),
+      headers: { apikey: key, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' },
+      body: answers ? JSON.stringify({ answers }) : undefined,
+    })
+    expect(response.status).toBe(status)
+    return response.json()
+  }
+  const answers = { programming_experience: 'yes', rule_confidence, knowledge_concept: 'roles_correct' }
+  const args = { p_scope, p_programming_experience: 'yes', p_rule_confidence: rule_confidence, p_knowledge_concept: 'roles_correct' }
+  const first = await personal(answers)
+  expect(first.status).toBe('complete')
+  expect(isDeepStrictEqual(first.diagnosis.answers, answers)).toBe(true)
+  await rpc(client, 'answer_initial_assessment', args)
+
+  // A retry must leave the original timestamps and both copies unchanged.
+  expect(isDeepStrictEqual((await personal(answers)).diagnosis, first.diagnosis)).toBe(true)
+  await rpc(client, 'answer_initial_assessment', args)
+  const changed = { ...answers, programming_experience: 'no' }
+  expect((await personal(changed, 409)).code).toBe('DIAGNOSIS_FIXED')
+  await rpc(client, 'answer_initial_assessment', { ...args, p_programming_experience: 'no' }, 'PT409')
+  expect(isDeepStrictEqual((await personal()).diagnosis, first.diagnosis)).toBe(true)
+  const progress = await rpc(client, 'get_experiment_progress')
+  expect(progress.needs_initial_assessment).toBe(false)
+  expect(isDeepStrictEqual(progress.diagnosis, answers)).toBe(true)
+  return answers
+}
+
+async function course(client, config, { note }, existingConsent) {
   const { metrics_scope: p_scope, needs_initial_assessment, list_recommendation_question } = await rpc(client, 'get_experiment_progress')
   expect(needs_initial_assessment).toBe(true)
   // The earlier participant revisited CSS and used the former exercises.
   const revisitCss = existingConsent
   expect(list_recommendation_question).toBe(!existingConsent)
-  await rpc(client, 'answer_initial_assessment', {
-    p_scope, p_programming_experience: 'yes', p_rule_confidence: 'partial', p_knowledge_concept: 'roles_correct',
-  })
+  const diagnosis = await checkDiagnosis(client, config, p_scope, existingConsent ? 'confident' : 'partial')
   const event = (p_kind, p_id, p_data) => rpc(client, 'log_experiment_survey_event', { p_kind, p_id, p_data })
   const metric = (p_visit, p_kind, p_data) => rpc(client, 'record_learning_metric', {
     p_id: randomUUID(), p_scope, p_visit, p_kind, p_data,
@@ -194,10 +226,12 @@ async function course(client, { note }, existingConsent) {
       p_id: form.id, p_answers: { ...ratings, _feedback: '合成コメント' },
     })
   }
-  return { ticket: form.id, ratings, finalPractice, listAnswer: existingConsent ? undefined : listAnswer }
+  return { ticket: form.id, ratings, finalPractice, diagnosis, listAnswer: existingConsent ? undefined : listAnswer }
 }
 
 function assertReports(tables, subject, expected, submitted) {
+  const diagnoses = tables.diagnoses.filter(d => d.participant_id === subject)
+  expect(isDeepStrictEqual(diagnoses, [{ participant_id: subject, ...expected.diagnosis }])).toBe(true)
   const list = reports(tables)
   function rows(name) {
     const report = list.find(item => item.id === name)
@@ -301,8 +335,11 @@ it.skipIf(!process.env.WLT_TEN_TEST_WORKDIR)('TEN-02: the private ten-chapter st
     select id, 'follow-up-consent/6', clock_timestamp() from auth.users
     where id='${basic.id}' and email='${basic.login.email}' and invited_at is not null
     returning reflection_consent_version is null and reflection_consented_at is null;`)).toBe('t')
-  const full = await session(config, shared, client => course(client, shared, false))
-  const pending = await session(config, basic, client => course(client, basic, true))
+  // Both users start in chapter 2 with distinct answers and independent sessions.
+  const [full, pending] = await Promise.all([
+    session(config, shared, client => course(client, config, shared, false)),
+    session(config, basic, client => course(client, config, basic, true)),
+  ])
   await session(config, shared, async client => {
     const restored = await rpc(client, 'get_experiment_survey')
     expect(restored.id === full.ticket).toBe(true)

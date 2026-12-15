@@ -1,5 +1,5 @@
 -- Empty local ten-chapter stack: provision, code-practice, participant-signup,
--- list-recommendation, then app-survey.
+-- list-recommendation, app-survey, then initial-diagnosis.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -70,6 +70,13 @@ insert into experiment_private.participants(user_id,consent_version,consented_at
 insert into experiment_private.participants(user_id,consent_version,consented_at,reflection_consent_version,reflection_consented_at)
   values ('da100000-0000-4000-8000-000000000001','follow-up-consent/6',statement_timestamp(),
     'metacognition-consent/1',statement_timestamp());
+-- D-073. This learner changed answers before the release. Keep their
+-- original research snapshot and their different current diagnosis.
+insert into experiment_private.initial_assessments(user_id,scope,experience,confidence,concept)
+  select user_id,metrics_scope,'yes','confident','roles_unknown' from experiment_private.participants
+  where user_id = 'da100000-0000-4000-8000-000000000003';
+insert into experiment_private.diagnoses(user_id,programming_experience,rule_confidence,knowledge_concept)
+  values ('da100000-0000-4000-8000-000000000003','yes','confident','roles_correct');
 insert into experiment_private.research_operators values ('da100000-0000-4000-8000-000000000005');
 insert into auth.sessions(id,user_id,created_at) values
   ('da100000-0000-4000-9000-000000000005','da100000-0000-4000-8000-000000000005',now());
@@ -80,9 +87,42 @@ select throws_ok('select public.get_experiment_progress()','42501',null,'no impl
 select lives_ok($$select public.complete_unit_with_metacognition('js-940','metacognition/experiment-ten-v1',
   array['none'],'')$$,'personal progress without consent');
 
+-- Use the same upsert and returned row as the personal diagnosis endpoint.
+create function pg_temp.personal(experience text,confidence text,concept text,version text default 'diagnosis-k/v2')
+returns jsonb language sql as $$
+  insert into public.user_diagnoses as d
+    (user_id,programming_experience,rule_confidence,knowledge_concept,diagnosis_version)
+  values (auth.uid(),experience,confidence,concept,version)
+  on conflict (user_id) do update set programming_experience=excluded.programming_experience,
+    rule_confidence=excluded.rule_confidence,knowledge_concept=excluded.knowledge_concept,
+    diagnosis_version=excluded.diagnosis_version
+  returning to_jsonb(d);
+$$;
+select pg_temp.personal('yes','partial','structure_style','diagnosis-k/v1');
+select is(pg_temp.personal('no','low','roles_unknown')->>'diagnosis_version','diagnosis-k/v2',
+  'replace an incompatible personal diagnosis once');
+select set_config('test.personal',(select to_jsonb(d)::text from public.user_diagnoses d),true);
+select is(pg_temp.personal('no','low','roles_unknown'),current_setting('test.personal')::jsonb,
+  'resending the same personal answer returns the unchanged record and timestamps');
+select throws_ok($$select pg_temp.personal('yes','low','roles_unknown')$$,'PT409','Diagnosis is already fixed',
+  'the personal upsert cannot change an answer');
+select throws_ok($$update public.user_diagnoses set rule_confidence='confident'$$,'PT409','Diagnosis is already fixed',
+  'a direct personal update cannot change an answer');
+select throws_ok($$select pg_temp.personal('yes','partial','structure_style','diagnosis-k/v1')$$,
+  'PT409','Diagnosis is already fixed','a downgrade cannot unlock the personal diagnosis');
+select is((select to_jsonb(d) from public.user_diagnoses d),current_setting('test.personal')::jsonb,
+  'rejected writes leave the original answers and dates intact');
+
 set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000001","role":"authenticated"}';
+select public.save_experiment_diagnosis('no','low','unknown');
 select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
   'no','none','roles_unknown');
+select is(public.get_experiment_progress() #>> '{diagnosis,knowledge_concept}','roles_unknown',
+  'the first valid research diagnosis replaces an incompatible legacy value');
+select throws_ok($$select public.save_experiment_diagnosis('no','low','roles_unknown')$$,
+  'PT409','Diagnosis is already fixed','the unscoped research API cannot change confidence');
+select lives_ok($$select public.save_experiment_diagnosis('no','none','roles_unknown')$$,
+  'the unscoped research API accepts an identical retry');
 select throws_ok($$select public.complete_experiment_unit('html-800')$$,'23514',null,'reject old research completion');
 select throws_ok($$insert into public.user_learning_completions(node_id) values ('css-811')$$,'23514',null,
   'reject old personal completion');
@@ -213,8 +253,20 @@ select throws_ok($$select pg_temp.list_start('{"recommendation_influence":"yes",
 set local "request.jwt.claims" = '{"sub":"da100000-0000-4000-8000-000000000007","role":"authenticated"}';
 select is(public.get_experiment_progress()->'list_recommendation_question','true'::jsonb,
   'the /7 login enables the list question before the first diagnosis');
+select pg_temp.personal('no','none','roles_unknown');
+select throws_ok($$select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','none','roles_unknown')$$,'PT409','Diagnosis is already fixed',
+  'a different research answer cannot race a successful personal save');
+select is(public.get_experiment_progress()->'needs_initial_assessment','true'::jsonb,
+  'failed research save leaves the initial assessment pending');
 select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
   'no','none','roles_unknown');
+select is(public.get_experiment_progress()->'needs_initial_assessment','false'::jsonb,
+  'a matching retry completes the initial assessment');
+select lives_ok($$select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'no','none','roles_unknown')$$,'resend identical /7 answers after a lost reply');
+select throws_ok($$select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'no','none','roles_correct')$$,'PT409','Diagnosis is already fixed','reject a /7 reassessment');
 select throws_ok($$select pg_temp.list_start('{"recommendation_influence":"no",
   "list_display_id":"da100000-0000-4000-9001-000000000002"}')$$,
   '22023',null,'reject another participant display');
@@ -294,6 +346,10 @@ select public.answer_initial_assessment((public.get_experiment_progress()->>'met
   'yes','partial','roles_correct');
 select is(public.get_experiment_progress()->'list_recommendation_question','false'::jsonb,
   'consent /6 without reflection consent also omits the question');
+select throws_ok($$select pg_temp.personal('no','none','roles_unknown')$$,'PT409','Diagnosis is already fixed',
+  'a different personal answer cannot race a successful research save');
+select lives_ok($$select pg_temp.personal('yes','partial','roles_correct')$$,
+  'a missing personal record can be restored with its current research answer');
 select pg_temp.run_course(true);
 select is(public.finish_experiment_learning()->>'initial_node_id','html-910','skip intro with valid diagnosis');
 select is((select count(*)::int from jsonb_array_elements(public.get_experiment_survey()->'questions') q
@@ -328,11 +384,11 @@ select public.complete_experiment_unit(id) from unnest(array[
 ]) as units(id);
 select throws_ok('select public.finish_experiment_learning()','PT409',null,'eight is incomplete even with exemption');
 select public.complete_experiment_unit('js-940');
-select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
-  'yes','confident','roles_unknown');
-select throws_ok('select public.finish_experiment_learning()','PT409',null,'latest diagnosis revokes exemption');
-select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
-  'yes','confident','roles_correct');
+select throws_ok($$select public.answer_initial_assessment((public.get_experiment_progress()->>'metrics_scope')::uuid,
+  'yes','confident','roles_unknown')$$,'PT409','Diagnosis is already fixed',
+  'an old initial answer cannot replace the current /6 diagnosis');
+select is(public.get_experiment_progress() #>> '{diagnosis,knowledge_concept}','roles_correct',
+  'the existing current answer still governs the exemption');
 select throws_ok(format('select pg_temp.metric(pg_temp.visit(%L),%L,%L)',u,'practice','{}'),
   '22023',null,'no editor practice metric on '||u) from unnest(array['html-900','css-912','js-940']) u;
 select throws_ok($$select pg_temp.metric(pg_temp.visit('css-912'),'hint','{}')$$,'22023',null,'no local practice hint');
@@ -397,6 +453,12 @@ select is(public.submit_experiment_survey((public.get_experiment_survey()->>'id'
   pg_temp.ratings())->'answers'->>'app_usability','4','feedback is optional');
 select is(public.finish_experiment_learning(),public.get_experiment_survey(),'same app ticket after submission');
 select is(public.get_experiment_survey()->'answers'->>'material_difficulty_js','not_applicable','not applicable stays distinct');
+select throws_ok($$select public.save_experiment_diagnosis('yes','partial','roles_correct')$$,
+  'PT409','Learning has ended','issuance still closes the research API even for identical retries');
+reset role;
+select is((select concept from experiment_private.initial_assessments
+  where user_id = 'da100000-0000-4000-8000-000000000003'),'roles_unknown',
+  'the historical initial assessment remains unchanged despite retries of the current answer');
 
 select * from finish();
 rollback;

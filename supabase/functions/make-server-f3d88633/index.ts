@@ -551,6 +551,9 @@ app.put("/diagnosis", async (c) => {
       .single()
 
     if (error) {
+      if (error.code === "PT409" && error.message === "Diagnosis is already fixed") {
+        return c.json({ code: "DIAGNOSIS_FIXED", error: "初回診断はすでに保存されています。" }, 409)
+      }
       console.log(`診断保存DBエラー: ${error.code ?? "unknown"}`)
       return c.json({ error: "診断の保存に失敗しました" }, 500)
     }
