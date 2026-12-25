@@ -6,12 +6,14 @@
   padding: clamp(0.75rem, 2vw, 1.25rem);
 }
 
+.survey-confirmation,
 .list-recommendation-question {
   position: fixed;
   inset: 0;
   margin: auto;
   width: min(28rem, calc(100% - 2rem));
   height: fit-content;
+  max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
   box-shadow: 0 0 0 100vmax rgb(12 28 48 / .5);
@@ -197,6 +199,25 @@
   .recommendation-card-layout {
     grid-template-columns: minmax(0, 1fr) minmax(12rem, 28%);
   }
+}
+
+.survey-confirmation {
+  z-index: 70;
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+.survey-confirmation-actions {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+
+.survey-confirmation-actions button {
+  flex: 1 1 10rem;
+  min-height: 2.75rem;
+  height: auto;
+  white-space: normal;
 }
 
 .dashboard-survey {
