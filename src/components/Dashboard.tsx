@@ -311,14 +311,14 @@ export function Dashboard({
                 <AlertDialogTrigger type="button" className={buttonVariants()} disabled={surveyBusy}>
                   学習を終えてアンケートへ
                 </AlertDialogTrigger>
-                <AlertDialogContent>
+                <AlertDialogContent className="survey-confirmation">
                   <AlertDialogHeader>
                     <AlertDialogTitle>今回の学習を終了してアンケートへ進みますか？</AlertDialogTitle>
                     <AlertDialogDescription>
                       終了すると、今回の学習体験について回答する項目が確定します。
                     </AlertDialogDescription>
                   </AlertDialogHeader>
-                  <AlertDialogFooter>
+                  <AlertDialogFooter className="survey-confirmation-actions">
                     <AlertDialogCancel>学習を続ける</AlertDialogCancel>
                     <AlertDialogAction onClick={onFinishLearning}>終了してアンケートへ</AlertDialogAction>
                   </AlertDialogFooter>

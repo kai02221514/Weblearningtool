@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
+import { readFileSync } from 'node:fs'
 import { TEN_CURRICULUM, TEN_NODE_IDS, tenLearningNodes } from './domain/tenCurriculum'
 import { chapterQuestions } from './features/expanded/chapterQuestions'
 import { completePractice, passQuiz, visitOrder } from './App.ten.steps'
@@ -295,6 +296,25 @@ it('describes the saved reflections without promising personal practice check re
   expect(screen.getByText(/振り返りで選んだ概念と学習メモ/)).toBeTruthy()
   expect(screen.getByText(/つまずいた概念を選ぶか学習メモを入力/)).toBeTruthy()
   expect(screen.queryByText(/実践課題/)).toBeNull()
+})
+
+it('keeps survey confirmation fixed above the locked dashboard and allows cancellation', async () => {
+  const style = document.createElement('style')
+  style.textContent = readFileSync('src/components/recommendation-cards.css', 'utf8')
+  document.head.append(style)
+  try {
+    const { user } = await login(false, TEN_NODE_IDS)
+    const start = await screen.findByRole('button', { name: '学習を終えてアンケートへ' })
+    await user.click(start)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(getComputedStyle(dialog).position).toBe('fixed')
+    expect(getComputedStyle(dialog).overflowY).toBe('auto')
+    await user.click(within(dialog).getByRole('button', { name: '学習を続ける' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(start))
+  } finally {
+    style.remove()
+  }
 })
 
 it('requires both branches even when the array chapter is finished first', async () => {
